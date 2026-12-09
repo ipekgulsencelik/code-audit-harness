@@ -1,0 +1,37 @@
+"""Small structural contracts for independent verification components."""
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
+
+from .models import Finding
+
+
+class EngineError(Exception):
+    """An engine could not produce reliable evidence."""
+
+
+@dataclass(frozen=True)
+class AuditContext:
+    cwd: Path
+    files: frozenset[str]
+
+
+@dataclass(frozen=True)
+class ProcessResult:
+    returncode: int
+    stdout: str
+
+
+class ProcessRunner(Protocol):
+    def run(self, module: str, args: tuple[str, ...], cwd: Path) -> ProcessResult:
+        ...
+
+
+class AuditEngine(Protocol):
+    @property
+    def name(self) -> str:
+        ...
+
+    def analyze(self, context: AuditContext) -> tuple[Finding, ...]:
+        """Return normalized findings or raise EngineError on incomplete evidence."""
+        ...
