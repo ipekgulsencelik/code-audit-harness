@@ -1,0 +1,36 @@
+"""Stable built-in rule metadata."""
+from dataclasses import dataclass
+from .models import Finding, Severity
+
+
+@dataclass(frozen=True)
+class Rule:
+    code: str
+    severity: Severity
+    message: str
+    remediation: str
+
+
+RULES = {
+    "dynamic": Rule("SEC001", Severity.HIGH, "Dynamic code execution (eval/exec).", "Remove dynamic execution; use explicit parsing or dispatch."),
+    "shell": Rule("SEC002", Severity.HIGH, "Subprocess uses a shell or os.system.", "Pass a fixed argument vector with shell=False; validate inputs."),
+    "pickle": Rule("SEC003", Severity.HIGH, "Potentially unsafe deserialization.", "Use a data-only format or strictly trusted inputs."),
+    "tls": Rule("SEC004", Severity.HIGH, "TLS certificate verification explicitly disabled.", "Enable certificate verification and configure trusted CAs."),
+    "secret": Rule("SEC005", Severity.HIGH, "Potential hard-coded credential.", "Use environment configuration or a secrets manager; rotate if exposed."),
+    "sql": Rule("SEC006", Severity.HIGH, "SQL execution receives a dynamically constructed string.", "Use parameterized queries; allowlist dynamic identifiers."),
+    "except": Rule("REL001", Severity.MEDIUM, "Broad exception handler silently suppresses errors.", "Catch expected exceptions and handle or log them safely."),
+    "assert": Rule("REL002", Severity.MEDIUM, "Assertion used outside a recognized test file.", "Use explicit validation for runtime checks; assertions can be disabled."),
+    "syntax": Rule("PY001", Severity.HIGH, "Python syntax error.", "Correct the syntax and rerun the audit."),
+    "layer": Rule("ARC001", Severity.HIGH, "Conventional layer imports an outer layer or a domain framework.", "Check the intended architecture and invert the dependency if appropriate."),
+    "complexity": Rule("DES001", Severity.MEDIUM, "Estimated cyclomatic complexity exceeds 10.", "Consider simplifying the function and adding focused tests."),
+    "length": Rule("DES002", Severity.MEDIUM, "Function spans more than 80 source lines.", "Review cohesion and split responsibilities where useful."),
+    "trivial_test": Rule("TST001", Severity.MEDIUM, "Constant assertion is always true.", "Assert an observable result or behavior instead."),
+    "empty_test": Rule("TST002", Severity.HIGH, "Test body contains only placeholders or literal returns.", "Implement an independent behavioral check or explicitly mark the test skipped."),
+    "tests": Rule("QA001", Severity.HIGH, "No conventionally named Python test files found.", "Add tests or configure an independent test gate."),
+}
+
+def finding(key: str, path: str, line: int = 1) -> Finding:
+    rule = RULES[key]
+    return Finding(rule.code, rule.severity, path, max(1, line), rule.message, rule.remediation)
+
+
