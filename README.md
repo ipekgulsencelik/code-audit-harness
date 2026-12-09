@@ -206,6 +206,23 @@ functions. Their process and filesystem dependencies, rule strategies and
 full architecture enforcement remain follow-up work. This step is not an
 OS sandbox or complete Clean Architecture migration.
 
+## Phase 2D.3: extensible AST rule strategies
+
+Built-in source rules now live in the domain layer. Each independent
+strategy implements `RuleStrategy.evaluate(context)`. The shared analyzer
+parses once, resolves import aliases once, and aggregates deterministic
+findings. Existing rule IDs, severities, design opt-in and CLI behavior
+remain unchanged. Trusted Python callers may extend the default rules via
+`analyze(source, path, extra_strategies=(custom_rule,))` without modifying
+the analyzer. The target project cannot register executable plugins.
+
+Nine new regression and architecture tests cover strategy substitution,
+compatibility, deduplication and inward import boundaries. The existing CI
+unit-test step enforces these static boundaries. The checks cover imports
+in migrated domain/application modules; they do not prove all SOLID
+principles or prevent arbitrary dynamic imports. Git and dependency
+process adapters still need further migration.
+
 ## Rules
 
 | Rule | Severity | Detection |
