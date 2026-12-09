@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "status": "fail",
+  "risk_score": 100,
+  "files_scanned": 1,
+  "fail_on": "high",
+  "findings": [
+    {
+      "rule": "SEC005",
+      "severity": "high",
+      "path": "sample.py",
+      "line": 4,
+      "message": "Potential hard-coded credential.",
+      "remediation": "Use environment configuration or a secrets manager; rotate if exposed."
+    },
+    {
+      "rule": "SEC002",
+      "severity": "high",
+      "path": "sample.py",
+      "line": 7,
+      "message": "Subprocess uses a shell or os.system.",
+      "remediation": "Pass a fixed argument vector with shell=False; validate inputs."
+    },
+    {
+      "rule": "SEC004",
+      "severity": "high",
+      "path": "sample.py",
+      "line": 8,
+      "message": "TLS certificate verification explicitly disabled.",
+      "remediation": "Enable certificate verification and configure trusted CAs."
+    },
+    {
+      "rule": "SEC006",
+      "severity": "high",
+      "path": "sample.py",
+      "line": 9,
+      "message": "SQL execution receives a dynamically constructed string.",
+      "remediation": "Use parameterized queries; allowlist dynamic identifiers."
+    }
+  ],
+  "errors": []
+}

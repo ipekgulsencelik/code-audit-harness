@@ -1,0 +1,29 @@
+import argparse
+import json
+from pathlib import Path
+from .models import Severity
+from .scanner import scan
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Static Python audit. Target code is never imported or executed.")
+    parser.add_argument("path", nargs="?", default=".")
+    parser.add_argument("--fail-on", choices=[s.name.lower() for s in Severity], default="high")
+    parser.add_argument("--require-tests", action="store_true", help="Require a conventionally named test file (not execution).")
+    parser.add_argument("--format", choices=["text", "json"], default="text")
+    args = parser.parse_args(argv)
+    report = scan(Path(args.path), Severity[args.fail_on.upper()], args.require_tests)
+    if args.format == "json":
+        print(json.dumps(report.to_dict(), indent=2, ensure_ascii=True))
+    else:
+        for f in report.findings:
+            print(f"{f.severity.name:8} {f.rule} {ascii(f.path)}:{f.line} {f.message}")
+            print(f"         Fix: {f.remediation}")
+        for error in report.errors:
+            print(f"ERROR: {ascii(error)}")
+        print(f"{report.to_dict()['status'].upper()} | files={report.files_scanned} | risk={report.risk_score}/100 | findings={len(report.findings)}")
+    return report.exit_code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

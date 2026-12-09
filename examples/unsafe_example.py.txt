@@ -1,0 +1,9 @@
+import subprocess
+import requests
+
+api_key = 'not-a-real-credential-123'
+
+def process(command, user_id, cursor):
+    subprocess.run(command, shell=True)
+    requests.get('https://example.com', verify=False)
+    cursor.execute(f'SELECT * FROM users WHERE id={user_id}')

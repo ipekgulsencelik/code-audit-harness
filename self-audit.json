@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "status": "pass",
+  "risk_score": 0,
+  "files_scanned": 8,
+  "fail_on": "high",
+  "findings": [],
+  "errors": []
+}
