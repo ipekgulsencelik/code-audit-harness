@@ -11,13 +11,16 @@ import tempfile
 from .models import Finding, Report, Severity
 from .scanner import MAX_BYTES, SKIP, scan
 
-ENGINES = ("ruff", "bandit")
+ENGINES = ("ruff", "bandit", "mypy")
 MAX_TOTAL = 32_000_000
 MAX_FILES = 4000
 COMMANDS = {
     "ruff": ("check", "--isolated", "--no-cache", "--no-fix", "--ignore-noqa",
              "--output-format", "json", "--select", "E4,E7,E9,F", "source"),
     "bandit": ("-r", "source", "-f", "json", "-q", "--ignore-nosec"),
+    "mypy": ("--config-file=", "--no-site-packages", "--no-incremental",
+             "--check-untyped-defs", "--no-error-summary", "--no-color-output",
+             "--no-pretty", "--show-error-codes", "source"),
 }
 
 
@@ -57,6 +60,8 @@ def snapshot(root: Path, destination: Path) -> set[str]:
 
 
 def parse(engine: str, output: str, cwd: Path, files: set[str]) -> list[Finding]:
+    if engine == "mypy":
+        return parse_mypy(output, cwd, files)
     document = json.loads(output)
     if engine == "ruff":
         records = document
@@ -95,13 +100,39 @@ def parse(engine: str, output: str, cwd: Path, files: set[str]) -> list[Finding]
     return findings
 
 
+def parse_mypy(output: str, cwd: Path, files: set[str]) -> list[Finding]:
+    findings = []
+    for line in output.splitlines():
+        if not line.strip():
+            continue
+        match = re.fullmatch(r"(.+?):([0-9]+)(?::[0-9]+)?: (error|note): (.*)", line)
+        if not match:
+            raise EngineError("Unrecognized mypy output.")
+        raw, number, level, message = match.groups()
+        path = (cwd / raw).resolve().relative_to((cwd / "source").resolve()).as_posix()
+        if path not in files or int(number) < 1:
+            raise EngineError("Mypy finding outside snapshot.")
+        if level == "note":
+            continue
+        code = re.search(r"\[([a-z0-9-]+)\]$", message)
+        rule = code.group(1) if code else "error"
+        findings.append(Finding("MYPY-" + rule, Severity.HIGH, path, int(number),
+                                f"Mypy reported rule {rule}.",
+                                "Review the type error using trusted type information."))
+    return findings
+
+
 def run_engine(engine: str, cwd: Path, files: set[str]) -> list[Finding]:
     # A clean cwd and isolated interpreter prevent target configuration/plugin imports.
     # Tools and interpreter must themselves be trusted.
     env = {k: v for k, v in os.environ.items()
            if not k.upper().startswith(("PYTHON", "RUFF", "BANDIT", "MYPY"))}
+    args = COMMANDS[engine]
+    if engine == "mypy":
+        # Explicit files avoid recursive discovery exclusions; OS argument limits fail closed.
+        args = (*args[:-1], *("source/" + name for name in sorted(files)))
     result = subprocess.run(
-        [sys.executable, "-I", "-m", engine, *COMMANDS[engine]],
+        [sys.executable, "-I", "-m", engine, *args],
         cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True,
         timeout=60, shell=False, check=False, encoding="utf-8", errors="strict",
     )

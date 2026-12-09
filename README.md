@@ -90,9 +90,33 @@ This is not OS-level sandboxing. Trust the installed tools and their
 dependencies, interpreter, environment, and stable input directory. There is
 no hard subprocess memory/output limit. Tool discovery and exclusions can
 differ from the built-in scan; engine status means successful invocation, not
-proof of full coverage. External engines are directory-mode only. Mypy,
-dependency vulnerability scanning, locked transitive dependencies and a
-hardened execution boundary are follow-up work.
+proof of full coverage. External engines are directory-mode only. Locked transitive dependencies and a hardened execution boundary remain follow-up work.
+
+## Phase 2B.2: type checks and dependency advisory inventory
+
+```sh
+codeaudit . --engine mypy --format json
+codeaudit . --engine ruff --engine bandit --engine mypy --dependency-lock requirements-audit.txt --format sarif
+```
+
+Mypy runs with trusted fixed arguments, no project config or installed
+third-party type packages, and checks untyped function bodies. Missing
+third-party stubs can create findings; inline type ignores and Any can hide
+errors. Type checking is not a complete hallucination detector.
+
+The explicit dependency-lock option performs an online PyPI advisory lookup:
+package names and versions are sent to the service. Only flat UTF-8 inventories
+with exact numeric pins (e.g. `requests==2.32.5`), blank lines and full-line
+comments are accepted. No URLs, includes, markers, options, duplicate packages,
+extras or version ranges. No pip resolution or target installation. Every
+listed package must appear with its exact version in returned evidence.
+Known advisories are conservatively high severity (not CVSS ratings).
+Unavailable tools, malformed inventory, missing packages or failed lookup
+produce INCOMPLETE. Supply a complete transitive inventory yourself; this is
+not a lockfile generator, and cannot guarantee dependency completeness or
+absence of unknown vulnerabilities. Online advisory lookup is mocked in
+unit tests; CI exercises actual mypy but does not query live PyPI advisories.
+Both additions are directory-mode only.
 
 ## Rules
 
