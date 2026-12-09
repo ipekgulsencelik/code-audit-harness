@@ -34,6 +34,7 @@ class Report:
     scope: str = "directory"
     base_commit: str | None = None
     head_commit: str | None = None
+    engine_status: tuple[tuple[str, str], ...] = ()
 
     @property
     def risk_score(self) -> int:
@@ -50,4 +51,5 @@ class Report:
                 "risk_score": self.risk_score, "files_scanned": self.files_scanned,
                 "fail_on": self.fail_on.name.lower(), "findings": [f.to_dict() for f in self.findings],
                 "errors": list(self.errors), "scope": self.scope,
-                "base_commit": self.base_commit, "head_commit": self.head_commit}
+                "base_commit": self.base_commit, "head_commit": self.head_commit,
+                "engine_status": dict(self.engine_status)}

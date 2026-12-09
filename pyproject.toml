@@ -9,6 +9,9 @@ description = "Fail-closed static quality gate for Python code, including AI-gen
 requires-python = ">=3.11"
 dependencies = []
 
+[project.optional-dependencies]
+verification = ["ruff==0.11.13", "bandit==1.8.3"]
+
 [project.scripts]
 codeaudit = "codeaudit.cli:main"
 

@@ -12,6 +12,12 @@ def to_sarif(report: Report) -> dict:
               "help": {"text": rule.remediation},
               "defaultConfiguration": {"level": levels[rule.severity]}}
              for rule in sorted(RULES.values(), key=lambda r: r.code)]
+    known = {rule['id'] for rule in rules}
+    for finding in report.findings:
+        if finding.rule not in known:
+            rules.append({'id': finding.rule, 'shortDescription': {'text': finding.message},
+                          'help': {'text': finding.remediation}})
+            known.add(finding.rule)
     results = []
     for finding in report.findings:
         result = {"ruleId": finding.rule, "level": levels[finding.severity],
@@ -28,7 +34,7 @@ def to_sarif(report: Report) -> dict:
                       {"level": "error", "message": {"text": error}}
                       for error in report.errors]}
     properties = {"scope": report.scope, "riskScore": report.risk_score,
-                  "filesScanned": report.files_scanned, "status": report.to_dict()["status"]}
+                  "engineStatus": dict(report.engine_status), "filesScanned": report.files_scanned, "status": report.to_dict()["status"]}
     if report.base_commit:
         properties["baseCommit"] = report.base_commit
     if report.head_commit:
