@@ -1,0 +1,144 @@
+"""Opt-in static engines on a Python-only snapshot; never install target dependencies."""
+from dataclasses import replace
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+from .models import Finding, Report, Severity
+from .scanner import MAX_BYTES, SKIP, scan
+
+ENGINES = ("ruff", "bandit")
+MAX_TOTAL = 32_000_000
+MAX_FILES = 4000
+COMMANDS = {
+    "ruff": ("check", "--isolated", "--no-cache", "--no-fix", "--ignore-noqa",
+             "--output-format", "json", "--select", "E4,E7,E9,F", "source"),
+    "bandit": ("-r", "source", "-f", "json", "-q", "--ignore-nosec"),
+}
+
+
+class EngineError(Exception):
+    pass
+
+
+def snapshot(root: Path, destination: Path) -> set[str]:
+    files = set()
+    total = 0
+    def walk_error(exc):
+        raise EngineError("Snapshot traversal failed.") from exc
+
+    for directory, dirs, names in os.walk(root, followlinks=False, onerror=walk_error):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP)
+        if any((Path(directory) / d).is_symlink() for d in dirs):
+            raise EngineError("Snapshot includes a symlink directory.")
+        for name in sorted(names):
+            if not name.endswith(".py"):
+                continue
+            path = Path(directory) / name
+            if path.is_symlink() or not path.is_file():
+                raise EngineError("Snapshot includes non-regular Python file.")
+            with path.open("rb") as stream:
+                data = stream.read(MAX_BYTES + 1)
+            total += len(data)
+            if len(data) > MAX_BYTES or total > MAX_TOTAL or len(files) >= MAX_FILES:
+                raise EngineError("Snapshot resource limit exceeded.")
+            relative = path.relative_to(root)
+            out = destination / relative
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(data)
+            files.add(relative.as_posix())
+    if not files:
+        raise EngineError("No Python files in snapshot.")
+    return files
+
+
+def parse(engine: str, output: str, cwd: Path, files: set[str]) -> list[Finding]:
+    document = json.loads(output)
+    if engine == "ruff":
+        records = document
+    else:
+        if not isinstance(document["errors"], list) or document["errors"]:
+            raise EngineError("Bandit reported scan errors.")
+        records = document["results"]
+        metrics = document["metrics"]
+        if not isinstance(metrics, dict):
+            raise EngineError("Bandit scan metrics missing.")
+    if not isinstance(records, list):
+        raise EngineError("Invalid engine records.")
+    findings = []
+    for item in records:
+        raw = Path(item["filename"])
+        absolute = raw if raw.is_absolute() else cwd / raw
+        path = absolute.resolve().relative_to((cwd / "source").resolve()).as_posix()
+        if path not in files:
+            raise EngineError("Finding outside audited snapshot.")
+        if engine == "ruff":
+            code = item["code"]
+            line = item["location"]["row"]
+            severity = Severity.HIGH if code in {"F821", "F822", "F823"} or code.startswith("E9") else Severity.MEDIUM
+        else:
+            code = item["test_id"]
+            line = item["line_number"]
+            severity = Severity[item["issue_severity"]]
+        if not isinstance(code, str) or not re.fullmatch(r"[A-Z][0-9]{3,4}", code):
+            raise EngineError("Invalid rule identifier.")
+        if type(line) is not int or line < 1:
+            raise EngineError("Invalid finding line.")
+        # Never copy tool messages, source snippets or credential values into reports.
+        findings.append(Finding(f"{engine.upper()}-{code}", severity, path, line,
+                                f"{engine} reported rule {code}.",
+                                f"Review the {engine} rule documentation and fix or independently adjudicate the finding."))
+    return findings
+
+
+def run_engine(engine: str, cwd: Path, files: set[str]) -> list[Finding]:
+    # A clean cwd and isolated interpreter prevent target configuration/plugin imports.
+    # Tools and interpreter must themselves be trusted.
+    env = {k: v for k, v in os.environ.items()
+           if not k.upper().startswith(("PYTHON", "RUFF", "BANDIT", "MYPY"))}
+    result = subprocess.run(
+        [sys.executable, "-I", "-m", engine, *COMMANDS[engine]],
+        cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True,
+        timeout=60, shell=False, check=False, encoding="utf-8", errors="strict",
+    )
+    if result.returncode not in (0, 1):
+        raise EngineError("Tool unavailable or abnormal exit.")
+    findings = parse(engine, result.stdout, cwd, files)
+    if bool(findings) != (result.returncode == 1):
+        raise EngineError("Tool exit code disagrees with diagnostics.")
+    return findings
+
+
+def verify(root: Path, severity: Severity, require_tests: bool, engines: tuple[str, ...]) -> Report:
+    if any(engine not in ENGINES for engine in engines):
+        raise ValueError("Unknown verification engine.")
+    statuses = {}
+    try:
+        with tempfile.TemporaryDirectory(prefix="codeaudit-") as temp:
+            cwd = Path(temp)
+            source = cwd / "source"
+            source.mkdir()
+            files = snapshot(root.resolve(), source)
+            report = scan(source, severity, require_tests)
+            findings = list(report.findings)
+            errors = list(report.errors)
+            statuses["builtin"] = "incomplete" if report.errors else "completed"
+            for engine in dict.fromkeys(engines):
+                try:
+                    findings.extend(run_engine(engine, cwd, files))
+                    statuses[engine] = "completed"
+                except (EngineError, OSError, subprocess.TimeoutExpired, UnicodeError,
+                        ValueError, KeyError, TypeError, AttributeError):
+                    statuses[engine] = "incomplete"
+                    errors.append(f"{engine}: unavailable, failed or returned invalid evidence.")
+            findings.sort(key=lambda f: (-int(f.severity), f.path, f.line, f.rule))
+            return replace(report, findings=tuple(findings), errors=tuple(sorted(errors)),
+                           scope="python-snapshot", engine_status=tuple(statuses.items()))
+    except (EngineError, OSError) as exc:
+        return Report((), (f"Cannot build Python snapshot ({type(exc).__name__}).",),
+                      0, severity, scope="python-snapshot",
+                      engine_status=tuple((engine, "incomplete") for engine in ("builtin", *dict.fromkeys(engines))))

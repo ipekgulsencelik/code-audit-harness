@@ -65,6 +65,35 @@ SARIF 2.1.0 output carries rule IDs, locations, status and scan-error notificati
 A SARIF file alone does not enforce policy: preserve the CLI exit code in CI.
 No external tools, remote upload, or GitHub code scanning setup is enabled here.
 
+## Phase 2B: independent verification engines
+
+Install the optional trusted tool versions in the harness environment, not in
+the target project:
+
+```sh
+uv pip install -e ".[verification]"
+codeaudit /path/to/project --engine ruff --engine bandit --fail-on high --format json
+```
+
+Ruff checks a fixed E4/E7/E9/F rule selection (undefined names and E9 findings
+are high, other findings medium); Bandit supplies its own severity.
+Both ignore inline suppression markers. The built-in scan and selected tools
+analyze the same temporary Python-only copy (32 MB / 4,000 files maximum).
+Target configuration and non-Python files are not copied. External tools are
+opt-in and run with an isolated Python interpreter, fixed argument vectors,
+60-second per-tool timeout, and no target dependency installation. Missing
+tools, invalid evidence, scan errors and unexpected exit codes are INCOMPLETE.
+Raw diagnostics and source lines are intentionally omitted; rule IDs identify
+the corresponding upstream documentation.
+
+This is not OS-level sandboxing. Trust the installed tools and their
+dependencies, interpreter, environment, and stable input directory. There is
+no hard subprocess memory/output limit. Tool discovery and exclusions can
+differ from the built-in scan; engine status means successful invocation, not
+proof of full coverage. External engines are directory-mode only. Mypy,
+dependency vulnerability scanning, locked transitive dependencies and a
+hardened execution boundary are follow-up work.
+
 ## Rules
 
 | Rule | Severity | Detection |

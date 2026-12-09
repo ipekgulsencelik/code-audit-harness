@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: python -m pip install -e .
+      - run: python -m pip install -e ".[verification]"
       - run: python -m unittest discover -s tests -v
       - run: codeaudit . --require-tests --fail-on high --format json
       - name: SARIF self-audit

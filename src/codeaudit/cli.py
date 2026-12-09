@@ -5,6 +5,7 @@ from .models import Severity
 from .scanner import scan
 from .git_scan import scan_git
 from .sarif import to_sarif
+from .engines import ENGINES, verify
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -14,11 +15,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--require-tests", action="store_true", help="Require a conventionally named test file (not execution).")
     parser.add_argument("--format", choices=["text", "json", "sarif"], default="text")
     parser.add_argument("--git-base", help="Compare committed HEAD with this base commit/ref; ignores working tree.")
+    parser.add_argument('--engine', choices=ENGINES, action='append', default=[],
+                        help='Opt in to an installed static engine; repeat to select several.')
     args = parser.parse_args(argv)
+    if args.git_base is not None and args.engine:
+        parser.error('--engine currently requires directory mode')
     if args.git_base is not None and args.require_tests:
         parser.error("--require-tests requires a directory-wide scan; incompatible with --git-base")
     severity = Severity[args.fail_on.upper()]
     report = (scan_git(Path(args.path), args.git_base, severity) if args.git_base is not None
+              else verify(Path(args.path), severity, args.require_tests, tuple(args.engine)) if args.engine
               else scan(Path(args.path), severity, args.require_tests))
     if args.format == "json":
         print(json.dumps(report.to_dict(), indent=2, ensure_ascii=True))
