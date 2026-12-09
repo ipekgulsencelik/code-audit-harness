@@ -42,6 +42,29 @@ Risk score = min(100, sum of per-finding weights): low 5, medium 15, high 35,
 critical 70. No current rule is critical. Score is an uncalibrated triage
 heuristic, not a probability, and is independent of the exit policy.
 
+## Phase 2: committed Git changes and SARIF
+
+```sh
+codeaudit . --git-base origin/main --format json
+codeaudit . --git-base origin/main --format sarif > audit.sarif
+codeaudit . --format sarif > full-audit.sarif
+```
+
+Git mode compares the exact base commit/ref to committed HEAD (not merge-base).
+Use an independently trusted base SHA in CI. It reads added/modified Python
+blobs directly from the object database, including changes in normally excluded
+directories. It ignores uncommitted changes and does not analyze deleted files.
+No changed Python blobs is INCOMPLETE (exit 2), not a successful full audit.
+The report records scope, base and head SHA. Risk only covers the selected scope.
+`--require-tests` is incompatible with Git mode; run the full directory audit
+separately. Git mode requires a locally available Git executable, trusted Git
+metadata/configuration, and both snapshots present locally; use full history
+where needed. It does not establish a sandbox and has no global memory limit.
+Do not run on untrusted .git directories or use an attacker-controlled PATH.
+SARIF 2.1.0 output carries rule IDs, locations, status and scan-error notifications.
+A SARIF file alone does not enforce policy: preserve the CLI exit code in CI.
+No external tools, remote upload, or GitHub code scanning setup is enabled here.
+
 ## Rules
 
 | Rule | Severity | Detection |

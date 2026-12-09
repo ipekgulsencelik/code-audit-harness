@@ -31,6 +31,9 @@ class Report:
     errors: tuple[str, ...]
     files_scanned: int
     fail_on: Severity
+    scope: str = "directory"
+    base_commit: str | None = None
+    head_commit: str | None = None
 
     @property
     def risk_score(self) -> int:
@@ -46,4 +49,5 @@ class Report:
         return {"schema_version": 1, "status": {0: "pass", 1: "fail", 2: "incomplete"}[self.exit_code],
                 "risk_score": self.risk_score, "files_scanned": self.files_scanned,
                 "fail_on": self.fail_on.name.lower(), "findings": [f.to_dict() for f in self.findings],
-                "errors": list(self.errors)}
+                "errors": list(self.errors), "scope": self.scope,
+                "base_commit": self.base_commit, "head_commit": self.head_commit}
