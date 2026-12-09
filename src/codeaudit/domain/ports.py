@@ -1,7 +1,7 @@
 """Small structural contracts for independent verification components."""
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Iterable, Protocol
 
 from .models import Finding
 
@@ -62,4 +62,21 @@ class InventoryReader(Protocol):
 
 class AdvisoryLookup(Protocol):
     def __call__(self, pins: dict[str, str], path: str) -> list[Finding]:
+        ...
+
+
+@dataclass(frozen=True)
+class SourceFile:
+    path: str
+    data: bytes
+
+
+@dataclass(frozen=True)
+class SourceError:
+    message: str
+
+
+class SourceProvider(Protocol):
+    def entries(self) -> Iterable[SourceFile | SourceError]:
+        """Yield bounded source files or explicit read errors, never execute source."""
         ...

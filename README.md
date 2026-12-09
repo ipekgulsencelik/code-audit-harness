@@ -238,6 +238,23 @@ is not yet fully separated into a source provider. This refactor is not a
 sandbox. A live dependency advisory lookup and final architecture review
 remain pending.
 
+## Phase 2D.5: source provider boundary
+
+Directory source discovery is implemented by `FilesystemSourceProvider`.
+The application-level `audit_sources` function consumes typed source/error
+records without walking the filesystem. The existing `scan` facade also
+accepts an injected provider. Snapshot creation reuses the same filesystem
+selection, size and symlink policies. Snapshot mode retains its aggregate
+limits and rejects incomplete input; directory mode retains partial findings
+and fails closed. Nine source/provider tests and one stricter architecture
+test extend the regression suite.
+
+The inner-layer import test uses an explicit standard-library allowlist.
+This guards static imports, not arbitrary dynamic behavior. Stable directory
+trees and trusted provider implementations are still required; filesystem
+race protection and OS-level isolation are not provided. The final
+architecture review and live advisory verification remain follow-up work.
+
 ## Rules
 
 | Rule | Severity | Detection |
