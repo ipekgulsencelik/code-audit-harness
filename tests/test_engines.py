@@ -3,7 +3,8 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock
+from codeaudit.application.verification import EngineRegistry
 
 from codeaudit.engines import EngineError, parse, verify
 from codeaudit.models import Severity
@@ -35,19 +36,23 @@ class EngineTest(unittest.TestCase):
             parse("ruff", json.dumps(payload), self.root, {"a.py"})
 
     def test_missing_engine_is_incomplete(self):
-        with patch("codeaudit.engines.run_engine", side_effect=EngineError("missing")):
-            report = verify(self.root, Severity.HIGH, False, ("ruff",))
+        engine = Mock()
+        engine.name = "ruff"
+        engine.analyze.side_effect = EngineError("missing")
+        report = verify(self.root, Severity.HIGH, False, ("ruff",), registry=EngineRegistry((engine,)))
         self.assertEqual(report.exit_code, 2)
         self.assertEqual(dict(report.engine_status)["ruff"], "incomplete")
 
     def test_snapshot_excludes_config(self):
         (self.root / "ruff.toml").write_text("bad config", encoding="utf-8")
-        def inspect(engine, cwd, files):
-            self.assertFalse((cwd / "source" / "ruff.toml").exists())
-            self.assertEqual(files, {"a.py"})
-            return []
-        with patch("codeaudit.engines.run_engine", side_effect=inspect):
-            report = verify(self.root, Severity.HIGH, False, ("ruff", "bandit"))
+        def inspect(context):
+            self.assertFalse((context.cwd / "source" / "ruff.toml").exists())
+            self.assertEqual(context.files, {"a.py"})
+            return ()
+        engine = Mock()
+        engine.name = "ruff"
+        engine.analyze.side_effect = inspect
+        report = verify(self.root, Severity.HIGH, False, ("ruff",), registry=EngineRegistry((engine,)))
         self.assertEqual(report.exit_code, 0)
 
     @unittest.skipUnless(importlib.util.find_spec("ruff") and importlib.util.find_spec("bandit"),

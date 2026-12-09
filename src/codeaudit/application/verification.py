@@ -1,0 +1,52 @@
+"""Engine orchestration depends only on domain contracts."""
+from dataclasses import replace
+from typing import Iterable
+
+from ..domain.models import Finding, Report
+from ..domain.ports import AuditContext, AuditEngine, EngineError
+
+
+class EngineRegistry:
+    def __init__(self, engines: Iterable[AuditEngine]):
+        self._engines: dict[str, AuditEngine] = {}
+        for engine in engines:
+            if not engine.name or engine.name in self._engines or engine.name in {
+                "builtin", "module-graph", "pip-audit"
+            }:
+                raise ValueError("Invalid or duplicate engine name.")
+            self._engines[engine.name] = engine
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        return tuple(self._engines)
+
+    def get(self, name: str) -> AuditEngine:
+        try:
+            return self._engines[name]
+        except KeyError:
+            raise ValueError("Unknown verification engine.") from None
+
+
+def run_verification(report: Report, context: AuditContext,
+                     registry: EngineRegistry, selected: tuple[str, ...]) -> Report:
+    engines = [registry.get(name) for name in dict.fromkeys(selected)]
+    statuses = dict(report.engine_status)
+    statuses.setdefault("builtin", "incomplete" if report.errors else "completed")
+    findings = list(report.findings)
+    errors = list(report.errors)
+    for engine in engines:
+        try:
+            result = engine.analyze(context)
+            if not isinstance(result, tuple) or any(
+                not isinstance(f, Finding) or f.path not in context.files
+                or type(f.line) is not int or f.line < 1 for f in result
+            ):
+                raise EngineError("Invalid normalized evidence.")
+            findings.extend(result)
+            statuses[engine.name] = "completed"
+        except EngineError:
+            statuses[engine.name] = "incomplete"
+            errors.append(f"{engine.name}: unavailable, failed or returned invalid evidence.")
+    findings.sort(key=lambda f: (-int(f.severity), f.path, f.line, f.rule))
+    return replace(report, findings=tuple(findings), errors=tuple(sorted(errors)),
+                   engine_status=tuple(statuses.items()))

@@ -170,6 +170,26 @@ produce cycles that are harmless at runtime. Package initialization edges
 are approximate; self edges are ignored. The declared source root and package
 must match the project's actual layout.
 
+## Phase 2D.1: engine contracts and dependency inversion
+
+The external static verification path now uses immutable domain models,
+`AuditContext`, small structural `AuditEngine` and `ProcessRunner` protocols,
+an application-level engine registry and orchestrator, and concrete tool
+strategies wired by `bootstrap.py`. Snapshot creation and local process
+execution live in separate infrastructure modules. Existing CLI options
+and the original `codeaudit.models` import path remain supported.
+
+To extend the pipeline, implement the engine contract and supply a registry
+to `verify(..., registry=...)`. The application orchestrator does not need
+to know which tool is used. The default registry is intentionally explicit;
+untrusted projects cannot register plugins. Contract tests exercise
+substitution, malformed evidence, fail-closed errors and basic import boundaries.
+
+This is an incremental refactor of static verification, not a completed Clean
+Architecture migration. Directory/Git scanning, dependency auditing, policy
+loading and CLI composition remain follow-up work. Local process execution
+is not sandboxing.
+
 ## Rules
 
 | Rule | Severity | Detection |
