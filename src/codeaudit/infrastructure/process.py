@@ -8,6 +8,11 @@ from ..domain.ports import EngineError, ProcessResult
 
 
 class LocalProcessRunner:
+    def __init__(self, timeout: int = 60):
+        if timeout <= 0:
+            raise ValueError("Process timeout must be positive.")
+        self.timeout = timeout
+
     def run(self, module: str, args: tuple[str, ...], cwd: Path) -> ProcessResult:
         env = {k: v for k, v in os.environ.items()
                if not k.upper().startswith(("PYTHON", "RUFF", "BANDIT", "MYPY"))}
@@ -15,7 +20,7 @@ class LocalProcessRunner:
             result = subprocess.run(
                 [sys.executable, "-I", "-m", module, *args],
                 cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True,
-                timeout=60, shell=False, check=False, encoding="utf-8", errors="strict",
+                timeout=self.timeout, shell=False, check=False, encoding="utf-8", errors="strict",
             )
         except (OSError, subprocess.TimeoutExpired, UnicodeError) as exc:
             raise EngineError("Tool process failed.") from exc

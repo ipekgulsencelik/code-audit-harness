@@ -223,6 +223,21 @@ in migrated domain/application modules; they do not prove all SOLID
 principles or prevent arbitrary dynamic imports. Git and dependency
 process adapters still need further migration.
 
+## Phase 2D.4: Git and dependency infrastructure ports
+
+Committed Git comparison now depends on the `GitSnapshotReader` protocol;
+the concrete Git reader lives in infrastructure. The application reads blob
+sizes before contents and preserves committed-snapshot semantics. Dependency
+advisory aggregation uses injected inventory and advisory callables; pip-audit
+uses the existing process runner with a 120-second timeout. Legacy public
+functions and CLI flags remain available. Seven additional tests use fake
+readers and runners to exercise failure paths without a live advisory query.
+
+The Git adapter still uses a trusted local subprocess, and directory reading
+is not yet fully separated into a source provider. This refactor is not a
+sandbox. A live dependency advisory lookup and final architecture review
+remain pending.
+
 ## Rules
 
 | Rule | Severity | Detection |
