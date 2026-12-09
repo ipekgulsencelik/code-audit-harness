@@ -9,7 +9,7 @@ SKIP = frozenset({".git", ".venv", "venv", "node_modules", "__pycache__", ".tox"
 MAX_BYTES = 1_000_000
 
 
-def scan(root: Path, fail_on: Severity = Severity.HIGH, require_tests: bool = False) -> Report:
+def scan(root: Path, fail_on: Severity = Severity.HIGH, require_tests: bool = False, design_checks: bool = False) -> Report:
     findings = []
     errors: list[str] = []
     scanned = 0
@@ -46,7 +46,7 @@ def scan(root: Path, fail_on: Severity = Severity.HIGH, require_tests: bool = Fa
                     continue
                 encoding, _ = tokenize.detect_encoding(io.BytesIO(data).readline)
                 source = data.decode(encoding)
-                findings.extend(analyze(source, relative))
+                findings.extend(analyze(source, relative, design_checks))
                 scanned += 1
                 tests += int(is_test(relative))
             except (OSError, UnicodeError, LookupError, SyntaxError, ValueError, RecursionError) as exc:

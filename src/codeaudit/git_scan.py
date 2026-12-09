@@ -60,7 +60,7 @@ class GitReader:
         return output
 
 
-def scan_git(root: Path, base_ref: str, fail_on: Severity = Severity.HIGH) -> Report:
+def scan_git(root: Path, base_ref: str, fail_on: Severity = Severity.HIGH, design_checks: bool = False) -> Report:
     findings = []
     errors = []
     scanned = 0
@@ -83,7 +83,7 @@ def scan_git(root: Path, base_ref: str, fail_on: Severity = Severity.HIGH) -> Re
                 if len(data) != size:
                     raise GitAuditError("Unexpected blob size.")
                 encoding, _ = tokenize.detect_encoding(io.BytesIO(data).readline)
-                findings.extend(analyze(data.decode(encoding), name))
+                findings.extend(analyze(data.decode(encoding), name, design_checks))
                 scanned += 1
             except (GitAuditError, UnicodeError, LookupError, SyntaxError, ValueError, RecursionError) as exc:
                 errors.append(f"{name}: unable to audit committed blob ({type(exc).__name__}).")

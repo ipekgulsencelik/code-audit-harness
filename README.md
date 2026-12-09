@@ -118,6 +118,31 @@ absence of unknown vulnerabilities. Online advisory lookup is mocked in
 unit tests; CI exercises actual mypy but does not query live PyPI advisories.
 Both additions are directory-mode only.
 
+## Phase 2C: opt-in design and test-quality checks
+
+```sh
+codeaudit . --design-checks --fail-on medium --format json
+codeaudit . --git-base origin/main --design-checks --format sarif
+```
+
+The checks also apply to the built-in analysis of the external-engine snapshot.
+They use fixed, conventional layer names and AST heuristics:
+
+| Rule | Severity | Heuristic |
+| --- | --- | --- |
+| ARC001 | high | Domain/application imports an outer conventional layer; domain imports selected frameworks |
+| DES001 | medium | Estimated cyclomatic complexity greater than 10 |
+| DES002 | medium | Function spans more than 80 source lines |
+| TST001 | medium | Certain literal assertions are always true |
+| TST002 | high | Test function contains only placeholders or literal returns |
+
+These are review signals, not proof of SOLID compliance or test adequacy.
+Layer names can be coincidental, and dynamic imports, alternate layouts, test
+helpers, fake mocks, unreachable checks and semantic hallucinations may escape
+detection. Test checks do not execute tests. Thresholds are fixed in this
+iteration; custom layer policies, graph-based checks, mutation testing and
+semantic API validation are follow-ups.
+
 ## Rules
 
 | Rule | Severity | Detection |
