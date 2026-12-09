@@ -190,6 +190,22 @@ Architecture migration. Directory/Git scanning, dependency auditing, policy
 loading and CLI composition remain follow-up work. Local process execution
 is not sandboxing.
 
+## Phase 2D.2: application use case and presentation boundary
+
+`AuditRequest` validates mode combinations independently of CLI parsing.
+`AuditService` dispatches directory/Git audits and optional dependency
+lookup through narrow injected ports. The CLI translates arguments into
+a request and renders the returned report; it no longer controls scan
+sequencing. The composition root wires default adapters, and report
+formatters have a separate presentation module. Existing CLI flags and
+exit codes remain unchanged. Nine regression tests exercise routing,
+validation, incomplete results, injected CLI service and report rendering.
+
+The concrete adapters still delegate to the existing legacy scanning
+functions. Their process and filesystem dependencies, rule strategies and
+full architecture enforcement remain follow-up work. This step is not an
+OS sandbox or complete Clean Architecture migration.
+
 ## Rules
 
 | Rule | Severity | Detection |

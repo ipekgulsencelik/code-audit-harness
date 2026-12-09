@@ -19,3 +19,14 @@ def default_registry(runner: ProcessRunner | None = None) -> EngineRegistry:
                             "--no-pretty", "--show-error-codes"),
                    parse_mypy, runner, explicit_files=True),
     ))
+
+
+def default_audit_service():
+    # Lazy import keeps the legacy engines facade (which imports this module)
+    # compatible while its snapshot orchestration is migrated.
+    from .application.audit import AuditService
+    from .infrastructure.audit_adapters import LocalDirectoryAudit, LocalGitAudit, PinnedDependencyAudit
+
+    registry = default_registry()
+    return AuditService(LocalDirectoryAudit(registry), LocalGitAudit(),
+                        PinnedDependencyAudit(), registry.names)
