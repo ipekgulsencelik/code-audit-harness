@@ -35,3 +35,31 @@ class AuditEngine(Protocol):
     def analyze(self, context: AuditContext) -> tuple[Finding, ...]:
         """Return normalized findings or raise EngineError on incomplete evidence."""
         ...
+
+
+class GitAuditError(Exception):
+    """Committed snapshot evidence is unavailable."""
+
+
+class GitSnapshotReader(Protocol):
+    def commit(self, ref: str) -> str:
+        ...
+
+    def tree(self, commit: str) -> dict[str, tuple[str, str, str]]:
+        ...
+
+    def blob_size(self, oid: str) -> int:
+        ...
+
+    def blob(self, oid: str) -> bytes:
+        ...
+
+
+class InventoryReader(Protocol):
+    def __call__(self, root: Path, relative: str) -> dict[str, str]:
+        ...
+
+
+class AdvisoryLookup(Protocol):
+    def __call__(self, pins: dict[str, str], path: str) -> list[Finding]:
+        ...

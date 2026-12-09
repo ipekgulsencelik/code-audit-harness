@@ -6,7 +6,7 @@ from .models import Report, Severity
 from .rules import analyze, finding, is_test
 
 SKIP = frozenset({".git", ".venv", "venv", "node_modules", "__pycache__", ".tox", ".nox", "build", "dist", ".mypy_cache", ".pytest_cache", ".ruff_cache"})
-MAX_BYTES = 1_000_000
+from .domain.limits import MAX_BYTES
 
 
 def scan(root: Path, fail_on: Severity = Severity.HIGH, require_tests: bool = False, design_checks: bool = False) -> Report:
