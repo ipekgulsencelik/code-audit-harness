@@ -143,6 +143,33 @@ detection. Test checks do not execute tests. Thresholds are fixed in this
 iteration; custom layer policies, graph-based checks, mutation testing and
 semantic API validation are follow-ups.
 
+## Phase 2C.2: trusted architecture policy and local module graph
+
+```sh
+codeaudit /path/to/project --graph-policy /trusted/policy.json --fail-on medium --format sarif
+```
+
+See `examples/architecture-policy.json`. The explicit JSON policy declares a
+single top-level package, a relative source root, and forbidden dotted module
+prefix pairs. Keep it outside the audited checkout or retrieve it from a
+trusted protected ref. It is never automatically discovered in target code.
+
+| Rule | Severity | Evidence |
+| --- | --- | --- |
+| ARC002 | high | Explicit import violates a forbidden prefix pair |
+| ARC003 | medium | Strongly connected component of the static import graph |
+| MOD001 | high | Explicit local module path missing from the declared package or invalid relative import |
+
+The graph and built-in checks share a temporary Python-only snapshot. Syntax
+or indexing failures and invalid policies are INCOMPLETE. Graph mode is
+directory-only, and can be combined with external engines. This is a limited
+local-import consistency check, not a general AI hallucination detector.
+It does not resolve third-party APIs, dynamic imports, attributes, compiled
+extensions or custom import hooks. Conditional and type-only imports can
+produce cycles that are harmless at runtime. Package initialization edges
+are approximate; self edges are ignored. The declared source root and package
+must match the project's actual layout.
+
 ## Rules
 
 | Rule | Severity | Detection |
