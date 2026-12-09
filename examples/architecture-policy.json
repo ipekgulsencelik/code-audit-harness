@@ -1,0 +1,9 @@
+{
+  "package": "app",
+  "source_root": "src",
+  "forbidden": [
+    {"from": "app.domain", "to": "app.infrastructure"},
+    {"from": "app.application", "to": "app.infrastructure"},
+    {"from": "app.domain", "to": "fastapi"}
+  ]
+}

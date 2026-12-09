@@ -9,6 +9,7 @@ import sys
 import tempfile
 
 from .models import Finding, Report, Severity
+from .module_graph import GraphPolicy, merge_graph
 from .scanner import MAX_BYTES, SKIP, scan
 
 ENGINES = ("ruff", "bandit", "mypy")
@@ -144,7 +145,7 @@ def run_engine(engine: str, cwd: Path, files: set[str]) -> list[Finding]:
     return findings
 
 
-def verify(root: Path, severity: Severity, require_tests: bool, engines: tuple[str, ...], design_checks: bool = False) -> Report:
+def verify(root: Path, severity: Severity, require_tests: bool, engines: tuple[str, ...], design_checks: bool = False, graph_policy: GraphPolicy | None = None) -> Report:
     if any(engine not in ENGINES for engine in engines):
         raise ValueError("Unknown verification engine.")
     statuses = {}
@@ -167,9 +168,10 @@ def verify(root: Path, severity: Severity, require_tests: bool, engines: tuple[s
                     statuses[engine] = "incomplete"
                     errors.append(f"{engine}: unavailable, failed or returned invalid evidence.")
             findings.sort(key=lambda f: (-int(f.severity), f.path, f.line, f.rule))
-            return replace(report, findings=tuple(findings), errors=tuple(sorted(errors)),
-                           scope="python-snapshot", engine_status=tuple(statuses.items()))
+            report = replace(report, findings=tuple(findings), errors=tuple(sorted(errors)),
+                             scope="python-snapshot", engine_status=tuple(statuses.items()))
+            return merge_graph(report, source, files, graph_policy) if graph_policy is not None else report
     except (EngineError, OSError) as exc:
         return Report((), (f"Cannot build Python snapshot ({type(exc).__name__}).",),
                       0, severity, scope="python-snapshot",
-                      engine_status=tuple((engine, "incomplete") for engine in ("builtin", *dict.fromkeys(engines))))
+                      engine_status=tuple((engine, "incomplete") for engine in ("builtin", *dict.fromkeys(engines), *(("module-graph",) if graph_policy is not None else ()))))
