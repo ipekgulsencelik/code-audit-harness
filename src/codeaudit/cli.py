@@ -19,6 +19,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--engine', choices=ENGINES, action='append', default=[],
                         help='Opt in to an installed static engine; repeat to select several.')
     parser.add_argument("--dependency-lock", help="Explicit online PyPI advisory lookup of a relative pinned inventory")
+    parser.add_argument('--design-checks', action='store_true', help='Opt in to architecture and test-quality heuristics.')
     args = parser.parse_args(argv)
     if args.git_base is not None and args.dependency_lock is not None:
         parser.error("--dependency-lock requires directory mode")
@@ -27,9 +28,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.git_base is not None and args.require_tests:
         parser.error("--require-tests requires a directory-wide scan; incompatible with --git-base")
     severity = Severity[args.fail_on.upper()]
-    report = (scan_git(Path(args.path), args.git_base, severity) if args.git_base is not None
-              else verify(Path(args.path), severity, args.require_tests, tuple(args.engine)) if args.engine
-              else scan(Path(args.path), severity, args.require_tests))
+    report = (scan_git(Path(args.path), args.git_base, severity, args.design_checks) if args.git_base is not None
+              else verify(Path(args.path), severity, args.require_tests, tuple(args.engine), args.design_checks) if args.engine
+              else scan(Path(args.path), severity, args.require_tests, args.design_checks))
     if args.dependency_lock is not None:
         report = audit_dependencies(report, Path(args.path), args.dependency_lock)
     if args.format == "json":

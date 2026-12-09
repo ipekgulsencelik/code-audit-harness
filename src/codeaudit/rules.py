@@ -3,6 +3,7 @@ import ast
 import re
 from dataclasses import dataclass
 from .models import Finding, Severity
+from .design import design_findings
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,11 @@ RULES = {
     "except": Rule("REL001", Severity.MEDIUM, "Broad exception handler silently suppresses errors.", "Catch expected exceptions and handle or log them safely."),
     "assert": Rule("REL002", Severity.MEDIUM, "Assertion used outside a recognized test file.", "Use explicit validation for runtime checks; assertions can be disabled."),
     "syntax": Rule("PY001", Severity.HIGH, "Python syntax error.", "Correct the syntax and rerun the audit."),
+    "layer": Rule("ARC001", Severity.HIGH, "Conventional layer imports an outer layer or a domain framework.", "Check the intended architecture and invert the dependency if appropriate."),
+    "complexity": Rule("DES001", Severity.MEDIUM, "Estimated cyclomatic complexity exceeds 10.", "Consider simplifying the function and adding focused tests."),
+    "length": Rule("DES002", Severity.MEDIUM, "Function spans more than 80 source lines.", "Review cohesion and split responsibilities where useful."),
+    "trivial_test": Rule("TST001", Severity.MEDIUM, "Constant assertion is always true.", "Assert an observable result or behavior instead."),
+    "empty_test": Rule("TST002", Severity.HIGH, "Test body contains only placeholders or literal returns.", "Implement an independent behavioral check or explicitly mark the test skipped."),
     "tests": Rule("QA001", Severity.HIGH, "No conventionally named Python test files found.", "Add tests or configure an independent test gate."),
 }
 
@@ -86,7 +92,7 @@ def credential(target: ast.AST, value: ast.AST | None) -> bool:
                 not PLACEHOLDER.fullmatch(value.value.strip()))
 
 
-def analyze(source: str, path: str) -> list[Finding]:
+def analyze(source: str, path: str, design_checks: bool = False) -> list[Finding]:
     try:
         tree = ast.parse(source, filename=path)
         compile(tree, path, "exec", dont_inherit=True)  # Validate scope syntax; never execute.
@@ -121,4 +127,6 @@ def analyze(source: str, path: str) -> list[Finding]:
                 emit("except", node)
         elif isinstance(node, ast.Assert) and not is_test(path):
             emit("assert", node)
+    if design_checks:
+        output.extend(finding(key, path, line) for key, line in design_findings(tree, path, is_test(path)))
     return sorted(set(output), key=lambda f: (f.line, f.rule))

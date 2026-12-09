@@ -144,7 +144,7 @@ def run_engine(engine: str, cwd: Path, files: set[str]) -> list[Finding]:
     return findings
 
 
-def verify(root: Path, severity: Severity, require_tests: bool, engines: tuple[str, ...]) -> Report:
+def verify(root: Path, severity: Severity, require_tests: bool, engines: tuple[str, ...], design_checks: bool = False) -> Report:
     if any(engine not in ENGINES for engine in engines):
         raise ValueError("Unknown verification engine.")
     statuses = {}
@@ -154,7 +154,7 @@ def verify(root: Path, severity: Severity, require_tests: bool, engines: tuple[s
             source = cwd / "source"
             source.mkdir()
             files = snapshot(root.resolve(), source)
-            report = scan(source, severity, require_tests)
+            report = scan(source, severity, require_tests, design_checks)
             findings = list(report.findings)
             errors = list(report.errors)
             statuses["builtin"] = "incomplete" if report.errors else "completed"
