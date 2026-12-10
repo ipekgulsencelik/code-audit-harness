@@ -16,10 +16,12 @@ ADVISORY_TIMEOUT = 120
 
 
 def default_advisory_runner() -> ProcessRunner:
+    """Process runner for pip-audit lookups, with the advisory timeout."""
     return LocalProcessRunner(timeout=ADVISORY_TIMEOUT)
 
 
 def default_registry(runner: ProcessRunner | None = None) -> EngineRegistry:
+    """The Ruff, Bandit and mypy engines with their fixed arguments."""
     if runner is None:
         runner = LocalProcessRunner()
     return EngineRegistry((
@@ -36,6 +38,7 @@ def default_registry(runner: ProcessRunner | None = None) -> EngineRegistry:
 
 
 def default_audit_service() -> AuditService:
+    """The fully wired AuditService used by the CLI."""
     registry = default_registry()
     return AuditService(
         LocalDirectoryAudit(registry, default_strategies, load_policy,

@@ -76,7 +76,7 @@ SHA, and the CLI exit code as the gate.
 ## Reporting a vulnerability
 
 Please do not open a public issue for a security problem in the harness itself.
-Contact the maintainer privately through GitHub instead.
+Report it privately as described in [SECURITY.md](../SECURITY.md).
 
 ## Future dynamic execution
 

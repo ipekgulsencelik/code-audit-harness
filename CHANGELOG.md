@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Docs: add `SECURITY.md` (private vulnerability reporting) and link it from
+  the README, CONTRIBUTING and the security model.
+- Docs: update `docs/architecture.md` for the SOLID refactor, and replace the
+  phase-by-phase Docker notes with one current-state table; align the sandbox
+  threat model's status.
+- Docs: explain in the README that the capped risk score saturates quickly.
+- Add docstrings to the domain, application, presentation and composition
+  modules; no code change.
 - Refactor for SOLID, with no change to verdicts or rule results:
   - One report order (`domain.models.ordered`) replaces five copies of the
     sort key.

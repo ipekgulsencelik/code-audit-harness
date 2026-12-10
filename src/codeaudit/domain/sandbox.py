@@ -13,6 +13,7 @@ IMAGE_REFERENCE = re.compile(
 
 @dataclass(frozen=True)
 class SandboxPolicy:
+    """Validated resource policy for a future isolated runner; executes nothing."""
     image: str
     cpu_millis: int = 1000
     memory_mib: int = 512

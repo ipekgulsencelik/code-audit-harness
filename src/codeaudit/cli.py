@@ -9,6 +9,7 @@ from .presentation.formatters import FORMATTERS, render_report
 
 
 def main(argv: list[str] | None = None, *, service: AuditService | None = None) -> int:
+    """Parse ``argv``, run the audit, print the report and return the exit code."""
     if service is None:
         service = default_audit_service()
     parser = argparse.ArgumentParser(

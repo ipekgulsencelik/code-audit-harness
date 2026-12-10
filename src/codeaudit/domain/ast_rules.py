@@ -20,11 +20,13 @@ CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 
 
 def is_test(path: str) -> bool:
+    """Whether a path is a conventionally named test file (``test_*.py`` or ``*_test.py``)."""
     name = path.rsplit("/", 1)[-1]
     return name.startswith("test_") or name.endswith("_test.py")
 
 
 def dotted(node: ast.AST) -> str:
+    """Dotted name of a ``Name``/``Attribute`` chain, or ``""`` for anything else."""
     if isinstance(node, ast.Name):
         return node.id
     if isinstance(node, ast.Attribute):
@@ -34,6 +36,10 @@ def dotted(node: ast.AST) -> str:
 
 
 def imports(tree: ast.AST) -> dict[str, str]:
+    """Map local import names to the fully qualified names they bind.
+
+    Relative and star imports are not resolved.
+    """
     result = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -48,12 +54,14 @@ def imports(tree: ast.AST) -> dict[str, str]:
 
 
 def resolve(node: ast.AST, aliases: Mapping[str, str]) -> str:
+    """Dotted name of ``node`` with its first segment resolved through import aliases."""
     name = dotted(node)
     head, sep, tail = name.partition(".")
     return aliases.get(head, head) + (sep + tail if sep else "")
 
 
 def literal_bool(node: ast.Call, key: str, value: bool) -> bool:
+    """Whether keyword ``key`` is set to the literal ``True`` or ``False`` given by ``value``."""
     return any(k.arg == key and isinstance(k.value, ast.Constant) and k.value.value is value for k in node.keywords)
 
 
@@ -70,21 +78,28 @@ def literal_falsy(node: ast.Call, key: str) -> bool:
 
 
 def unsafe_sql(node: ast.AST) -> bool:
+    """Whether an SQL argument is built inline by f-string, ``+``, ``%`` or ``.format()``."""
     return (isinstance(node, ast.JoinedStr) or
             isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Mod)) or
             isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "format")
 
 
 def secret_name(name: str) -> bool:
+    """Whether an identifier (snake_case or camelCase) names a credential."""
     return bool(SECRET_NAME.search(CAMEL_BOUNDARY.sub("_", name)))
 
 
 def secret_value(value: ast.AST | None) -> bool:
+    """Whether a node is a string literal of 6+ characters that is not a placeholder."""
     return (isinstance(value, ast.Constant) and isinstance(value.value, str)
             and len(value.value.strip()) >= 6 and not PLACEHOLDER.fullmatch(value.value.strip()))
 
 
 def credential(target: ast.AST, value: ast.AST | None) -> bool:
+    """Whether an assignment target and value form a hard-coded credential.
+
+    Tuple and list assignments are matched element by element.
+    """
     if isinstance(target, (ast.Tuple, ast.List)) and isinstance(value, (ast.Tuple, ast.List)):
         return (len(target.elts) == len(value.elts)
                 and any(credential(t, v) for t, v in zip(target.elts, value.elts)))
@@ -95,6 +110,7 @@ def credential(target: ast.AST, value: ast.AST | None) -> bool:
 
 @dataclass(frozen=True)
 class RuleContext:
+    """Per-file input shared by every rule: the parsed tree, path, aliases and test flag."""
     tree: ast.AST
     path: str
     aliases: Mapping[str, str]
@@ -102,16 +118,20 @@ class RuleContext:
 
 
 class RuleStrategy(Protocol):
+    """A rule set member: turns one file's context into findings, with no I/O."""
     def evaluate(self, context: RuleContext) -> tuple[Finding, ...]:
+        """Return the findings for one file."""
         ...
 
 
 @dataclass(frozen=True)
 class NodeRule:
+    """A rule that reports every AST node for which ``predicate`` is true."""
     key: str
     predicate: Callable[[ast.AST, RuleContext], bool]
 
     def evaluate(self, context: RuleContext) -> tuple[Finding, ...]:
+        """Walk the tree and report each matching node at its line."""
         return tuple(finding(self.key, context.path, getattr(node, "lineno", 1))
                      for node in ast.walk(context.tree) if self.predicate(node, context))
 
@@ -132,6 +152,7 @@ def node_rule(key: str) -> Callable[[NodePredicate], NodePredicate]:
         raise ValueError(f"Rule key {key!r} is already registered.")
 
     def register(predicate: NodePredicate) -> NodePredicate:
+        """Append the predicate to the built-in registry and return it unchanged."""
         _NODE_RULES.append(NodeRule(key, predicate))
         return predicate
     return register
@@ -139,6 +160,7 @@ def node_rule(key: str) -> Callable[[NodePredicate], NodePredicate]:
 
 @node_rule("dynamic")
 def dynamic(node, context):
+    """SEC001: ``eval``/``exec`` calls, including through ``builtins`` or an alias."""
     return isinstance(node, ast.Call) and resolve(node.func, context.aliases) in {
         "eval", "exec", "builtins.eval", "builtins.exec"}
 
@@ -156,6 +178,7 @@ SHELL_OPTIONAL = frozenset({
 
 @node_rule("shell")
 def shell(node, context):
+    """SEC002: always-shell calls, or subprocess calls with a truthy literal ``shell``."""
     if not isinstance(node, ast.Call):
         return False
     name = resolve(node.func, context.aliases)
@@ -176,6 +199,7 @@ UNSAFE_YAML_LOADERS = frozenset({
 
 
 def yaml_loader(node: ast.Call) -> ast.AST | None:
+    """The ``Loader`` argument of a ``yaml.load`` call, by keyword or position."""
     for keyword in node.keywords:
         if keyword.arg == "Loader":
             return keyword.value
@@ -184,6 +208,7 @@ def yaml_loader(node: ast.Call) -> ast.AST | None:
 
 @node_rule("pickle")
 def pickle_call(node, context):
+    """SEC003: unsafe deserializers, and ``yaml.load`` with an unsafe loader."""
     if not isinstance(node, ast.Call):
         return False
     name = resolve(node.func, context.aliases)
@@ -205,6 +230,7 @@ HTTP_VERIFY_CALLS = frozenset({
 
 @node_rule("tls")
 def tls(node, context):
+    """SEC004: certificate or hostname verification disabled by call or assignment."""
     if isinstance(node, ast.Assign):
         return any(tls_assignment(target, node.value, context) for target in node.targets)
     if not isinstance(node, ast.Call):
@@ -230,6 +256,7 @@ def tls_assignment(target, value, context):
 
 @node_rule("sql")
 def sql(node, context):
+    """SEC006: ``execute``-style calls whose first argument is built inline."""
     return (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
             and node.func.attr in {"execute", "executemany", "executescript"}
             and bool(node.args) and unsafe_sql(node.args[0]))
@@ -237,6 +264,7 @@ def sql(node, context):
 
 @node_rule("secret")
 def secret(node, context):
+    """SEC005: credential literals in assignments, keyword arguments and dict literals."""
     if isinstance(node, ast.Assign):
         return any(credential(target, node.value) for target in node.targets)
     if isinstance(node, ast.AnnAssign):
@@ -254,6 +282,7 @@ def secret(node, context):
 
 @node_rule("except")
 def swallowed_exception(node, context):
+    """REL001: a bare or ``Exception``/``BaseException`` handler with only ``pass``/``...``."""
     if not isinstance(node, ast.ExceptHandler):
         return False
     broad = node.type is None or resolve(node.type, context.aliases) in {
@@ -265,6 +294,7 @@ def swallowed_exception(node, context):
 
 @node_rule("assert")
 def runtime_assert(node, context):
+    """REL002: an ``assert`` statement outside a test file."""
     return isinstance(node, ast.Assert) and not context.is_test_file
 
 
@@ -277,6 +307,7 @@ class DesignCheckRule:
     check: DesignCheck
 
     def evaluate(self, context: RuleContext) -> tuple[Finding, ...]:
+        """Run the wrapped design check and convert its (key, line) pairs to findings."""
         return tuple(finding(key, context.path, line)
                      for key, line in self.check(context.tree, context.path, context.is_test_file))
 
@@ -288,6 +319,7 @@ DESIGN_STRATEGIES: tuple[RuleStrategy, ...] = tuple(DesignCheckRule(check) for c
 class DesignStrategy:
     """All opt-in design checks as one strategy (kept for compatibility)."""
     def evaluate(self, context: RuleContext) -> tuple[Finding, ...]:
+        """Run every opt-in design check."""
         return tuple(f for strategy in DESIGN_STRATEGIES for f in strategy.evaluate(context))
 
 
@@ -304,6 +336,11 @@ RuleSet = Callable[[bool], tuple[RuleStrategy, ...]]
 
 
 def analyze_ast(source: str, path: str, strategies: tuple[RuleStrategy, ...]) -> list[Finding]:
+    """Parse and compile ``source`` (never execute it) and run every strategy.
+
+    A syntax error yields a single PY001 finding. Findings are de-duplicated
+    and sorted by line and rule.
+    """
     try:
         tree = ast.parse(source, filename=path)
         compile(tree, path, "exec", dont_inherit=True)

@@ -10,6 +10,7 @@ Formatter = Callable[[Report], str]
 
 
 def render_text(report: Report) -> str:
+    """Human-readable report; paths and errors are ASCII-escaped."""
     lines = []
     for finding in report.findings:
         lines.append(f"{finding.severity.name:8} {finding.rule} {ascii(finding.path)}:{finding.line} {finding.message}")
@@ -21,10 +22,12 @@ def render_text(report: Report) -> str:
 
 
 def render_json(report: Report) -> str:
+    """The JSON report, ASCII-only."""
     return json.dumps(report.to_dict(), indent=2, ensure_ascii=True)
 
 
 def render_sarif(report: Report) -> str:
+    """The SARIF 2.1.0 report, ASCII-only."""
     return json.dumps(to_sarif(report), indent=2, ensure_ascii=True)
 
 
@@ -35,6 +38,7 @@ FORMATTERS: Mapping[str, Formatter] = MappingProxyType({
 
 
 def render_report(report: Report, format_name: str) -> str:
+    """Render ``report`` with the formatter registered as ``format_name``."""
     try:
         formatter = FORMATTERS[format_name]
     except KeyError:

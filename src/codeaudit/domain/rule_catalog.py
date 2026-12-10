@@ -5,6 +5,7 @@ from .models import Finding, Severity
 
 @dataclass(frozen=True)
 class Rule:
+    """Public metadata of a built-in rule: stable ID, severity, message and fix."""
     code: str
     severity: Severity
     message: str
@@ -30,6 +31,7 @@ RULES = {
 }
 
 def finding(key: str, path: str, line: int = 1) -> Finding:
+    """Build a finding for catalog ``key`` at ``path``; lines below 1 become 1."""
     rule = RULES[key]
     return Finding(rule.code, rule.severity, path, max(1, line), rule.message, rule.remediation)
 

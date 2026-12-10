@@ -12,6 +12,7 @@ REGULAR_MODES = frozenset({"100644", "100755"})
 
 
 def analyze(source: str, path: str, design_checks: bool):
+    """Analyze one source string with the default rules (compatibility helper)."""
     return analyze_ast(source, path, default_strategies(design_checks))
 
 
@@ -39,6 +40,12 @@ def audit_git(root: Path, base_ref: str, fail_on: Severity, design_checks: bool,
               reader_factory: Callable[[Path], GitSnapshotReader],
               allow_no_python_changes: bool = False, *,
               strategies: tuple[RuleStrategy, ...] | None = None) -> Report:
+    """Audit Python blobs added or modified between ``base_ref`` and ``HEAD``.
+
+    The working tree is ignored. A diff with no analyzed blob is incomplete
+    unless ``allow_no_python_changes`` is set and the diff verifiably has no
+    Python change.
+    """
     if strategies is None:
         strategies = default_strategies(design_checks)
     findings: list[Finding] = []
