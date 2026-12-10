@@ -1,6 +1,25 @@
 # Changelog
 
-## Unreleased
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
+follows [Semantic Versioning](https://semver.org/) from 0.2.0 on. While the
+version is below 1.0, a minor release may contain breaking changes; they are
+marked **Breaking**.
+
+## [Unreleased]
+
+## [0.2.0] - 2026-12-10
+
+First tagged release. It contains every change since the 0.1.0 development
+history below. **Breaking:** Python import paths and the audit adapter
+contract changed (see the first entries); the command line is unchanged.
+
+### Licensing and release
+
+- License the project under the MIT License (`LICENSE`).
+- Set the package version to 0.2.0.
+
+### Review follow-ups (#19–#23)
 
 - **Breaking (Python import paths):** remove the root-level compatibility
   modules. The `codeaudit` and `codeaudit-sandbox-plan` commands, their
@@ -64,29 +83,28 @@
   marked incomplete.
 - Add five regression tests.
 
-
-## Phase 3.2B (unreleased)
+### Phase 3.2B
 
 - Add bounded read-only local Docker CLI transport and reported prerequisite checks.
 - Add stopped-probe lifecycle contract with fake create/remove tests and explicit cleanup evidence.
 - Add seventeen tests; no real container mutation or target execution.
 
 
-## Phase 3.2A (unreleased)
+### Phase 3.2A
 
 - Add pure Docker create argv builder with fixed probe and restricted mount syntax.
 - Validate supplied image identity, platform and absence of declared volumes.
 - Add eleven contract tests; no Docker process or target execution.
 
 
-## Phase 3.1 (unreleased)
+### Phase 3.1
 
 - Add immutable sandbox policy with digest-only image references and bounded resource limits.
 - Add separate plan-only CLI and deterministic JSON contract; no runtime or target execution.
 - Document threat model and runtime acceptance criteria; add eleven contract tests.
 
 
-## Architecture reconciliation (unreleased)
+### Architecture reconciliation
 
 - Preserve current main architecture and verdict priority while validating malformed engine findings and source records.
 - Share the architecture policy between the unit tests and the CLI SARIF self-audit.
@@ -94,15 +112,6 @@
 - Add eight regression tests for invalid records and quality-gate evidence.
 
 
-All notable changes to this project are documented here. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
-aims to follow [Semantic Versioning](https://semver.org/) once it makes its
-first tagged release.
-
-The package version is still `0.1.0`. Development so far was delivered in
-phases through pull requests; each entry below names its phase and PR.
-
-## [Unreleased]
 
 ### Changed — SOLID refactor (no behavior change)
 

@@ -37,4 +37,5 @@ Out of scope, unless they break a guarantee above:
 
 ## Supported versions
 
-The project is in alpha (`0.1.x`). Fixes are made on `main` only.
+The project is in alpha. Only the latest release (currently `0.2.x`) and
+`main` receive security fixes.
