@@ -192,7 +192,7 @@ Python, installs the harness from the action's own ref into a virtual
 environment under `RUNNER_TEMP`, runs `codeaudit`, optionally uploads SARIF,
 and then enforces the exit code. The audited project is never installed.
 
-Pin the action to a release tag or a full commit SHA, never to a branch.
+Pin the action to an independently reviewed full commit SHA, not a mutable tag or branch.
 
 ### Inputs
 
@@ -203,7 +203,7 @@ Pin the action to a release tag or a full commit SHA, never to a branch.
 | `fail-on` | `high` | `--fail-on` |
 | `upload-sarif` | `false` | Upload to code scanning; needs `format: sarif` and `security-events: write` |
 | `sarif-category` | `codeaudit` | Code scanning category |
-| `output-file` | `$RUNNER_TEMP/codeaudit-report.<ext>` | Where the report is written |
+| `output-file` | `codeaudit-report.<ext>` | Optional simple basename (1–128 ASCII letters, digits, dots, underscores or hyphens; starts with a letter or digit), never a path |
 | `git-base` | | `--git-base` |
 | `git-trust-owner` | `false` | `--git-trust-owner` |
 | `allow-no-python-changes` | `false` | `--allow-no-python-changes` |
@@ -215,7 +215,19 @@ Pin the action to a release tag or a full commit SHA, never to a branch.
 | `python-version` | `3.12` | Python used to run the harness |
 
 The pinned engine versions from the `verification` extra are installed only
-when `engines` or `dependency-lock` is set.
+when `engines` or `dependency-lock` is set. Installation uses a unique private
+runner-temp directory, a clean environment, the explicit PyPI index and
+wheel-only third-party dependencies. The trusted local harness is built from
+its own source. System/user pip configuration is disabled. This is not a
+hash-locked transitive dependency installation.
+
+**Breaking (action input):** `output-file` is a basename, not an absolute or
+relative path. Each invocation writes into a new private directory under
+`RUNNER_TEMP`. Use the `report-file` output to locate it; do not assume a fixed
+path. The action runs the installed harness in Python isolated mode with a
+minimal environment. Custom package indexes and inherited proxies are not
+supported by this default installation path. The trusted Linux runner,
+action ref, workflow inputs, Git metadata and policy remain trust assumptions.
 
 ### Outputs
 
@@ -223,7 +235,7 @@ when `engines` or `dependency-lock` is set.
 | --- | --- |
 | `status` | `PASS`, `FAIL` or `INCOMPLETE` |
 | `exit-code` | The CLI exit code |
-| `report-file` | Path of the report, for example to upload as an artifact |
+| `report-file` | Path of the report, for example to upload as an artifact; empty if no report was produced |
 
 The final step fails unless the exit code is 0. To keep the job going and act
 on the outputs yourself, set `continue-on-error: true` on the step.
