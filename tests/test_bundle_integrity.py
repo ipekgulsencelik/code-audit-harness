@@ -34,9 +34,9 @@ class BundleIntegrityTest(unittest.TestCase):
 
     def test_order_independent(self):
         target = self.target()
-        suite = self.suite()
+        suite = replace(self.suite(), files=self.suite().files + (SourceFile("helpers.py", b""),))
         self.assertEqual(target_digest(target), target_digest(TargetBundle(target.files[::-1])))
-        self.assertEqual(suite_digest(suite), suite_digest(replace(suite, case_ids=suite.case_ids[::-1])))
+        self.assertEqual(suite_digest(suite), suite_digest(replace(suite, files=suite.files[::-1], case_ids=suite.case_ids[::-1])))
 
     def test_path_and_content_changes_change_digest(self):
         original = self.target()
@@ -94,8 +94,9 @@ class BundleIntegrityTest(unittest.TestCase):
             TargetBundle(tuple(SourceFile(f"f{index}.py", block) for index in range(33)))
 
     def test_requires_immutable_exact_types(self):
+        mutable_data: Any = bytearray(b"x")
         invalid: tuple[Any, ...] = ([SourceFile("x.py", b"")], (None,),
-                                    (SourceFile("x.py", bytearray(b"x")),))
+                                    (SourceFile("x.py", mutable_data),))
         for files in invalid:
             with self.subTest(files=files), self.assertRaises(ValueError):
                 TargetBundle(files)
