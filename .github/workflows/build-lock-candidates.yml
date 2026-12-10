@@ -7,6 +7,8 @@ on:
       - 'requirements/build-roots.txt'
       - 'scripts/generate_dependency_lock.py'
       - 'scripts/compare_builds.py'
+      - 'scripts/normalize_sdist.py'
+      - 'tests/test_normalize_sdist.py'
       - '.github/workflows/build-lock-candidates.yml'
   push:
     branches:
@@ -51,6 +53,16 @@ jobs:
             "$interpreter" -m pip --isolated install --disable-pip-version-check --no-input --no-cache-dir --index-url https://pypi.org/simple --only-binary=:all: --require-hashes --ignore-installed -r "$evidence/build-py3.12-linux-x86_64.txt"
             "$interpreter" -m pip check
             "$interpreter" -m build --no-isolation --outdir "$evidence/$run" "$work/$run/source"
+            # Deterministic packaging is an explicit build step, not a
+            # comparison-time rewrite. Retain the original sdist for review.
+            shopt -s nullglob
+            sdists=("$evidence/$run/"*.tar.gz)
+            [[ ${#sdists[@]} -eq 1 ]]
+            raw="$work/$run/raw.tar.gz"
+            mv -- "${sdists[0]}" "$raw"
+            mkdir -p "$evidence/raw-$run"
+            cp -- "$raw" "$evidence/raw-$run/$(basename "${sdists[0]}")"
+            "$interpreter" scripts/normalize_sdist.py "$raw" "${sdists[0]}" --epoch "$SOURCE_DATE_EPOCH"
             "$interpreter" -m twine check --strict "$evidence/$run/"*
           done
           printf '%s\n' "Both locked installations and package metadata checks completed." > "$evidence/build-verification.txt"
