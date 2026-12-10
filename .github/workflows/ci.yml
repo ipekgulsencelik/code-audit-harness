@@ -17,7 +17,22 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install verified locked dependencies
         run: bash scripts/install_locked_verification.sh
-      - run: python -m unittest discover -s tests -v
+      - name: Verify dependency-free signed approval fallback
+        run: |
+          python -m unittest discover -s tests -p test_signed_approval.py -v
+          python -c 'import importlib.util; assert importlib.util.find_spec("cryptography") is None'
+      - name: Install locked signature dependencies
+        run: |
+          set -euo pipefail
+          lock="$(python -m scripts.check_dependency_lock --profile signature)"
+          python -m pip --isolated install --disable-pip-version-check --no-input --no-cache-dir --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r "$lock"
+          python -m pip check
+      - name: Audit locked signature dependencies
+        run: pip-audit --require-hashes -r "$(python -m scripts.check_dependency_lock --profile signature)"
+      - name: Run full test suite with mandatory signature backend
+        env:
+          CODEAUDIT_REQUIRE_ED25519: '1'
+        run: python -m unittest discover -s tests -v
       - name: Architecture and design self-audit
         run: codeaudit . --require-tests --design-checks --graph-policy config/self-architecture.json --fail-on high --format sarif > audit.sarif
       - name: Verify self-audit evidence
