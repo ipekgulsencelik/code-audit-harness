@@ -10,6 +10,9 @@ marked **Breaking**.
 
 ### Self-audit remediation
 
+- Separate the typed stacks of the two Kosaraju traversal passes to address the remaining two Mypy diagnostics.
+- Resolve the Git executable in two test fixtures and document the complete 27-finding Bandit review in `docs/self-audit-review.md`; no blanket suppressions. Revalidation pending.
+
 - Address the 31 Mypy diagnostics identified by the initial multi-engine inventory: typed collections, AST node narrowing, nullable probe identities, Git executable validation and heterogeneous SARIF records.
 - Preserve malformed-input regression tests with explicitly typed fixtures and narrowly scoped casts for deliberately invalid arguments. No production rule suppression or severity changes. Re-run all engines to verify remediation; findings remain diagnostic until independently reviewed.
 
