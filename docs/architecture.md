@@ -193,3 +193,13 @@ state and the selected resource, privilege, mount and command configuration
 before reporting success. Lifecycle failure categories remain fixed; cleanup
 continues on validation failure. CI schema v2 requires configuration evidence
 and cleanup, without claiming effective runtime isolation or execution.
+
+## Phase 3.3B — fixed synthetic runtime integration
+
+The CI-only runtime script specializes the private stopped probe for a single
+constant Python fixture. The existing configuration validator checks the exact
+expected command and all selected stopped controls before attachment. The
+fixed program collects bounded kernel data; a separate pure validator checks
+eight control groups. Clean exit, exact identity and cleanup are mandatory.
+No generic runtime execution port or target input is exposed. The report does
+not claim comprehensive runtime verification.
