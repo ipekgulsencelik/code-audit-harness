@@ -222,3 +222,10 @@ round trip and ENETUNREACH for a fixed numeric external IPv4 route lookup
 without sending a datagram. The host verifier requires exact typed outcomes
 and retains only allowlisted diagnostics. Existing filesystem, privilege,
 resource and cleanup checks remain mandatory.
+
+Runtime evidence schema v4 adds CPU and PID behavior groups, independent of
+the existing configured-limit observations. The fixed fixture checks exact
+cgroup prerequisites, then uses bounded hashing and waiting-thread workloads.
+The host requires positive throttling evidence, PID rejection at the fixed
+limit and task-count recovery; it exposes only bounded numeric/boolean
+outcomes. All previous controls and cleanup remain mandatory.
