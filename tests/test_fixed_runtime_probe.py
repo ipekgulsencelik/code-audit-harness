@@ -1,4 +1,6 @@
 """Synthetic evidence and mocked runtime lifecycle; no daemon in unit tests."""
+import ast
+import json
 from pathlib import Path
 import tempfile
 from typing import Any
@@ -72,7 +74,7 @@ class FixedRuntimeProbeTest(unittest.TestCase):
         self.assertFalse(validate_controls(row, SandboxPolicy(FIXTURE_IMAGE))["filesystem_mounts"])
 
     def test_fixture_is_fixed_and_syntactically_valid(self):
-        compile(PROBE_CODE, "<fixed-runtime-fixture>", "exec")
+        ast.parse(PROBE_CODE)
         with tempfile.TemporaryDirectory() as directory:
             self.assertEqual(_RuntimeProbe(Path(directory))._probe_code, PROBE_CODE)
 
@@ -121,3 +123,36 @@ class FixedRuntimeProbeTest(unittest.TestCase):
             self.assertFalse(result["cleanup_verified"])
             self.assertTrue(result["discard_worker_required"])
             self.assertEqual(result["status"], "incomplete")
+
+    def test_success_does_not_claim_full_runtime_or_quality_gate(self):
+        with patch("scripts.verify_runtime_probe.inspect_prerequisites",
+                   return_value={"image_id": "sha256:" + "b" * 64}), patch(
+                "scripts.verify_runtime_probe._RuntimeProbe") as adapter:
+            probe = adapter.return_value
+            probe.create.return_value = "a" * 64
+            probe.is_stopped.return_value = True
+            probe.execute.return_value = json.dumps(self.evidence()).encode()
+            probe.exited_cleanly.return_value = True
+            probe.absent.return_value = True
+            result = run_probe()
+            self.assertEqual(result["status"], "fixed-runtime-probe-cleaned")
+            self.assertTrue(result["effective_controls_verified"])
+            self.assertTrue(result["cleanup_verified"])
+            self.assertFalse(result["runtime_verified"])
+            self.assertFalse(result["quality_gate_passed"])
+            self.assertFalse(result["discard_worker_required"])
+            probe.remove.assert_called_once_with("a" * 64)
+
+    def test_failed_configuration_never_starts(self):
+        with patch("scripts.verify_runtime_probe.inspect_prerequisites",
+                   return_value={"image_id": "sha256:" + "b" * 64}), patch(
+                "scripts.verify_runtime_probe._RuntimeProbe") as adapter:
+            probe = adapter.return_value
+            probe.create.return_value = "a" * 64
+            probe.is_stopped.return_value = False
+            probe.absent.return_value = True
+            result = run_probe()
+            self.assertEqual(result["status"], "incomplete")
+            self.assertFalse(result["execution_attempted"])
+            self.assertTrue(result["discard_worker_required"])
+            probe.execute.assert_not_called()
