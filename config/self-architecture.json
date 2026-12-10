@@ -1,0 +1,250 @@
+{
+  "package": "codeaudit",
+  "source_root": "src",
+  "forbidden": [
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.engines"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.scanner"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.rules"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.design"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.git_scan"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.dependencies"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.models"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.sarif"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.module_graph"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.engines"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.scanner"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.rules"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.design"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.git_scan"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.dependencies"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.models"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.sarif"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.module_graph"
+    },
+    {
+      "from": "codeaudit.infrastructure",
+      "to": "codeaudit.engines"
+    },
+    {
+      "from": "codeaudit.infrastructure",
+      "to": "codeaudit.scanner"
+    },
+    {
+      "from": "codeaudit.infrastructure",
+      "to": "codeaudit.rules"
+    },
+    {
+      "from": "codeaudit.infrastructure",
+      "to": "codeaudit.design"
+    },
+    {
+      "from": "codeaudit.infrastructure",
+      "to": "codeaudit.git_scan"
+    },
+    {
+      "from": "codeaudit.infrastructure",
+      "to": "codeaudit.dependencies"
+    },
+    {
+      "from": "codeaudit.infrastructure",
+      "to": "codeaudit.models"
+    },
+    {
+      "from": "codeaudit.infrastructure",
+      "to": "codeaudit.sarif"
+    },
+    {
+      "from": "codeaudit.infrastructure",
+      "to": "codeaudit.module_graph"
+    },
+    {
+      "from": "codeaudit.presentation",
+      "to": "codeaudit.engines"
+    },
+    {
+      "from": "codeaudit.presentation",
+      "to": "codeaudit.scanner"
+    },
+    {
+      "from": "codeaudit.presentation",
+      "to": "codeaudit.rules"
+    },
+    {
+      "from": "codeaudit.presentation",
+      "to": "codeaudit.design"
+    },
+    {
+      "from": "codeaudit.presentation",
+      "to": "codeaudit.git_scan"
+    },
+    {
+      "from": "codeaudit.presentation",
+      "to": "codeaudit.dependencies"
+    },
+    {
+      "from": "codeaudit.presentation",
+      "to": "codeaudit.models"
+    },
+    {
+      "from": "codeaudit.presentation",
+      "to": "codeaudit.sarif"
+    },
+    {
+      "from": "codeaudit.presentation",
+      "to": "codeaudit.module_graph"
+    },
+    {
+      "from": "codeaudit.bootstrap",
+      "to": "codeaudit.engines"
+    },
+    {
+      "from": "codeaudit.bootstrap",
+      "to": "codeaudit.scanner"
+    },
+    {
+      "from": "codeaudit.bootstrap",
+      "to": "codeaudit.rules"
+    },
+    {
+      "from": "codeaudit.bootstrap",
+      "to": "codeaudit.design"
+    },
+    {
+      "from": "codeaudit.bootstrap",
+      "to": "codeaudit.git_scan"
+    },
+    {
+      "from": "codeaudit.bootstrap",
+      "to": "codeaudit.dependencies"
+    },
+    {
+      "from": "codeaudit.bootstrap",
+      "to": "codeaudit.models"
+    },
+    {
+      "from": "codeaudit.bootstrap",
+      "to": "codeaudit.sarif"
+    },
+    {
+      "from": "codeaudit.bootstrap",
+      "to": "codeaudit.module_graph"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.application"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.infrastructure"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.presentation"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.bootstrap"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.cli"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.infrastructure"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.presentation"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.bootstrap"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.cli"
+    },
+    {
+      "from": "codeaudit.infrastructure",
+      "to": "codeaudit.presentation"
+    },
+    {
+      "from": "codeaudit.infrastructure",
+      "to": "codeaudit.cli"
+    },
+    {
+      "from": "codeaudit.infrastructure",
+      "to": "codeaudit.bootstrap"
+    },
+    {
+      "from": "codeaudit.presentation",
+      "to": "codeaudit.application"
+    },
+    {
+      "from": "codeaudit.presentation",
+      "to": "codeaudit.infrastructure"
+    },
+    {
+      "from": "codeaudit.presentation",
+      "to": "codeaudit.bootstrap"
+    },
+    {
+      "from": "codeaudit.presentation",
+      "to": "codeaudit.cli"
+    }
+  ]
+}
