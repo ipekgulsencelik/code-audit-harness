@@ -96,3 +96,10 @@ class StoppedProbeTest(unittest.TestCase):
                    return_value=outcome):
             result = probe_stopped_container(self.policy, trusted_disposable_worker=True)
         self.assertTrue(result["discard_worker_required"])
+
+    def test_unexpected_state_requires_worker_discard_even_after_cleanup(self):
+        outcome = {"creation_attempted": True, "cleanup_verified": True, "status": "incomplete"}
+        with patch("codeaudit.infrastructure.docker_stopped_probe.prepare_stopped_probe",
+                   return_value=outcome):
+            result = probe_stopped_container(self.policy, trusted_disposable_worker=True)
+        self.assertTrue(result["discard_worker_required"])
