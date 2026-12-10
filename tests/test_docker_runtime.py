@@ -234,6 +234,29 @@ class DockerRuntimeTest(unittest.TestCase):
         self.assertEqual(result["status"], "failed")
         self.assertEqual(result["tests_ran"], 4)
 
+    def test_oversized_counts_in_output_are_incomplete(self):
+        digits = b"9" * 5000
+        for runner, output in (("unittest", b"Ran " + digits + b" tests in 0s\n"),
+                               ("pytest", digits + b" passed in 0s\n")):
+            with self.subTest(runner=runner):
+                self.containers = FakeContainers(self.policy)
+                self.containers.output = output
+                result = self.run_sandbox(runner)
+                self.assert_incomplete(result)
+                self.assertTrue(result["cleanup_verified"])
+
+    def test_unexpected_error_is_incomplete(self):
+        self.containers.inspect = Mock(side_effect=KeyError("boom"))
+        result = self.run_sandbox()
+        self.assert_incomplete(result)
+        self.assertTrue(result["cleanup_verified"])
+
+    def test_pytest_makes_snapshot_root_importable(self):
+        self.run_sandbox("pytest")
+        (_, args), = self.containers.called("create")
+        self.assertIn("pythonpath=/workspace", args)
+        self.assertIn("-I", args)
+
     def test_unknown_runner_rejected(self):
         with self.assertRaises(ValueError):
             self.run_sandbox("tox")

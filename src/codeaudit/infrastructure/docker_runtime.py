@@ -142,11 +142,12 @@ def _prepare_workspace(root: Path, destination: Path) -> int:
 
 
 def _summarise(output: bytes, runner: str) -> int | None:
+    """Read the test count from untrusted output; counts are bounded to 9 digits."""
     text = output.decode("utf-8", "replace")
     if runner == "unittest":
-        found = re.findall(r"^Ran (\d+) tests? in ", text, re.MULTILINE)
+        found = re.findall(r"^Ran ([0-9]{1,9}) tests? in ", text, re.MULTILINE)
         return int(found[-1]) if found else None
-    found = re.findall(r"(\d+) (?:passed|failed|error|errors)\b", text)
+    found = re.findall(r"(?<![0-9])([0-9]{1,9}) (?:passed|failed|error|errors)\b", text)
     return sum(int(x) for x in found) if found else None
 
 
@@ -257,6 +258,9 @@ def run_tests_in_sandbox(policy: SandboxPolicy, root: Path, runner: str = "unitt
         name = "codeaudit-" + uuid.uuid4().hex
         try:
             _execute(result, policy, runner, evidence["image_id"], source, name, containers)
+        except Exception as exc:  # fail closed: never escape as a crash or exit 1
+            result["status"] = "incomplete"
+            result["reason"] = f"Sandbox run failed unexpectedly ({type(exc).__name__})."
         finally:
             result["cleanup_verified"] = _cleanup(containers, name)
     if not result["cleanup_verified"]:

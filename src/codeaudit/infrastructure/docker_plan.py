@@ -19,8 +19,10 @@ PROBE_COMMAND = ("-I", "-B", "-c", "print('codeaudit-probe')")
 TEST_COMMANDS = {
     "unittest": ("-I", "-B", "-m", "unittest", "discover",
                  "-s", WORKSPACE, "-t", WORKSPACE),
+    # -I drops the working directory from sys.path; pythonpath restores only
+    # the read-only snapshot root so `import app` works from tests/.
     "pytest": ("-I", "-B", "-m", "pytest", "-p", "no:cacheprovider", "-q",
-               "--rootdir=" + WORKSPACE, WORKSPACE),
+               "--rootdir=" + WORKSPACE, "-o", "pythonpath=" + WORKSPACE, WORKSPACE),
 }
 ALLOWED_COMMANDS = frozenset((PROBE_COMMAND, *TEST_COMMANDS.values()))
 

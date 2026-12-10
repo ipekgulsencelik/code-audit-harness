@@ -129,7 +129,8 @@ Steps, each of which makes the result INCOMPLETE on failure:
 3. **Create.** `docker create` from the verified local image ID (not the
    mutable reference) with a harness-generated name and the fixed test
    command: `python -I -B -m unittest discover` or
-   `python -I -B -m pytest -p no:cacheprovider`. Target files cannot choose
+   `python -I -B -m pytest -p no:cacheprovider -o pythonpath=/workspace` (the
+   snapshot root stays importable despite `-I`). Target files cannot choose
    the entrypoint, arguments, image or flags.
 4. **Verify.** `docker container inspect` must report network `none`,
    read-only root, no privileged mode or added capabilities, `ALL`
