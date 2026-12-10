@@ -11,10 +11,14 @@ on:
       - security/runtime-resource-behavior
       - security/runtime-oom-behavior
       - security/runtime-timeout-behavior
+      - security/isolated-test-contract
   pull_request:
     paths:
       - 'src/codeaudit/infrastructure/docker_*.py'
       - 'src/codeaudit/domain/sandbox.py'
+      - 'src/codeaudit/domain/isolated_tests.py'
+      - 'src/codeaudit/application/isolated_test_evidence.py'
+      - 'tests/test_isolated_test_evidence.py'
       - 'config/stopped-probe-image.txt'
       - 'scripts/verify_stopped_probe.py'
       - 'tests/test_docker_stopped_probe.py'
