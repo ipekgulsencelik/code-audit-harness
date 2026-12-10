@@ -279,3 +279,30 @@ disposable worker. Runtime schema v4 requires twelve control groups and
 bounded numeric/boolean resource diagnostics. Actual enforcement remains
 pending new CI. No deliberate OOM, external traffic, arbitrary code, general
 runtime approval or daemon-side timeout cancellation is introduced.
+
+### Phase 3.3B — bounded memory/OOM acceptance
+
+PR #43 verified all twelve preceding control groups, including a CPU throttling
+counter delta of 9, PID baseline 2, peak 64, one rejection event and recovery, in
+[push run 48638908623](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48638908623)
+and [PR run 48638951769](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48638951769).
+The separate OOM workflow uses a fresh GitHub-hosted disposable Linux worker,
+the existing digest-pinned test image and an empty read-only snapshot. Fork
+PRs are excluded. Its policy reduces memory to 128 MiB, disallows additional
+swap, retains all other stopped configuration controls and requires the exact
+fixed program. The program checks private cgroup and resource prerequisites,
+UID/GID and loopback-only interface inventory before allocating. It has a
+finite allocation ceiling of 160 MiB and a three-second monotonic deadline
+checked before each allocation, with no child processes, disk or network I/O.
+The host verifies stopped configuration immediately before starting the owned
+container, then requires a successful bounded Docker wait command returning
+137 and an independent inspection of the exact container ID, name and image
+with exited state, OOMKilled true, ExitCode 137, PID zero and no daemon error.
+Normal completion, Python MemoryError, timeout or exit 137 without OOMKilled
+cannot pass. Non-force removal and verified absence are required. Ambiguous
+creation, execution or cleanup requires worker discard; no retry or daemon-side
+kill fallback. The report retains only fixed booleans and failure stages.
+The twelve earlier control groups remain separately required. Actual OOM
+acceptance is pending new CI; daemon state is not an independent kernel event
+trace. No comprehensive runtime approval, arbitrary target execution, live
+image vulnerability attestation or daemon-side timeout cancellation is claimed.
