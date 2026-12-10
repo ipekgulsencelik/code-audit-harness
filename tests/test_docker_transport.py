@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 from codeaudit.domain.sandbox import SandboxPolicy
 from codeaudit.infrastructure.docker_preflight import inspect_prerequisites, validate_daemon_info
-from codeaudit.infrastructure.docker_transport import DockerTransportError, LocalDockerInspector, _decode, _read_bounded, _run_readonly
+from codeaudit.infrastructure.docker_transport import DockerTransportError, LocalDockerInspector, _decode, _failure_category, _read_bounded, _run_readonly
 
 
 IMAGE = "docker.io/library/python@sha256:" + "a" * 64
@@ -171,3 +171,14 @@ class DockerTransportTest(unittest.TestCase):
         with subprocess.Popen([sys.executable, "-I", "-c", code], stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, shell=False) as process:
             self.assertEqual(_read_bounded(process, 5, 128), b"fixture\n")
+
+    def test_mount_failure_categories_are_specific(self):
+        cases = (
+            (b"invalid mount config: bind source path does not exist: fixture", "mount-source-missing"),
+            (b"invalid mount config: bind-recursive=readonly requires bind-propagation=rprivate", "mount-propagation-rejected"),
+            (b"invalid mount config: recursively read-only unsupported", "mount-recursive-readonly-rejected"),
+            (b"invalid mount config: other", "mount-rejected"),
+        )
+        for message, category in cases:
+            with self.subTest(category=category):
+                self.assertEqual(_failure_category(message), category)
