@@ -212,3 +212,22 @@ adapter remains non-starting when used by its existing entry point. The
 initial real runtime CI is pending. Full runtime isolation, image approval,
 worker disposal enforcement outside hosted CI and arbitrary target execution
 remain out of scope.
+
+### Phase 3.3B — filesystem behavior acceptance
+
+The eight initial kernel control groups, clean exit and cleanup were verified in
+[push run 48631384527](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48631384527)
+and [PR run 48631428242](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48631428242)
+(PR #40). These were observations, not active write-denial tests.
+The next fixed fixture attempts exclusive creation at two fixed synthetic paths
+under the root filesystem and the empty snapshot mount. Only EROFS at creation
+counts as read-only evidence; EACCES, existing files and other errors are not
+accepted. Unexpected creation is a failure even if a later write fails; the
+fixture attempts to remove only the file it just created. A positive control
+creates, reads and deletes a small fixed file in /tmp. Nothing is overwritten.
+The new filesystem_behavior verdict is independently required in addition to
+all eight previous control groups. The report schema is version 2. A failure
+remains incomplete even with verified container cleanup; worker discard is
+required. Actual write-denial verification awaits new CI. Network behavior,
+CPU/PID/memory exhaustion, timeout, OOM, arbitrary target execution and full
+runtime isolation remain unverified.
