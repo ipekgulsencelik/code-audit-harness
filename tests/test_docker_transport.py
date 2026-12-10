@@ -1,5 +1,6 @@
 """Transport and preflight tests use mocks, not a Docker daemon."""
 import json
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -115,3 +116,28 @@ class DockerTransportTest(unittest.TestCase):
             finally:
                 if process.poll() is None:
                     process.kill()
+
+    def test_api_pin_applies_only_to_image_inspection(self):
+        transport = "codeaudit.infrastructure.docker_transport"
+        for args in (("info", "--format", "{{json .}}"), ("image", "inspect", IMAGE)):
+            with self.subTest(args=args), patch(transport + ".sys.platform", "linux"), patch(
+                    transport + ".Path.stat", return_value=Mock(st_mode=stat.S_IFSOCK)), patch(
+                    transport + ".tempfile.TemporaryDirectory") as temp, patch(
+                    transport + ".subprocess.Popen") as popen, patch(
+                    transport + "._read_bounded", return_value=b"fixture"):
+                temp.return_value.__enter__.return_value = "/fixture"
+                popen.return_value.__enter__.return_value.poll.return_value = 0
+                self.assertEqual(_run_readonly(args), b"fixture")
+                env = popen.call_args.kwargs["env"]
+                if args[0] == "image":
+                    self.assertEqual(env["DOCKER_API_VERSION"], "1.44")
+                else:
+                    self.assertNotIn("DOCKER_API_VERSION", env)
+
+    def test_image_inspect_reports_fixed_validation_reason(self):
+        document = [{"Id": IDENTITY, "RepoDigests": [IMAGE], "Os": "linux",
+                     "Architecture": "amd64", "Config": {}}]
+        with patch("codeaudit.infrastructure.docker_transport._run_readonly",
+                   return_value=json.dumps(document).encode()):
+            with self.assertRaisesRegex(DockerTransportError, "volume evidence absent"):
+                LocalDockerInspector().image_identity(SandboxPolicy(IMAGE))
