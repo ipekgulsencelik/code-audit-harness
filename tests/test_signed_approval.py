@@ -106,3 +106,28 @@ class SignedApprovalTest(unittest.TestCase):
         self.assertFalse(self.assess(store=store).approval_matched)
         target = TargetBundle((SourceFile("app.py", b"x = 2"),))
         self.assertFalse(self.assess(target=target).approval_matched)
+
+    @unittest.skipIf(Ed25519PrivateKey is None, "optional Ed25519 backend unavailable")
+    def test_rfc8032_known_answer(self):
+        # RFC 8032 section 7.1, TEST 1 (empty message).
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+        from cryptography.exceptions import InvalidSignature
+        public = bytes.fromhex(
+            "d75a980182b10ab7d54bfed3c964073a"
+            "0ee172f3daa62325af021a68f707511a")
+        signature = bytes.fromhex(
+            "e5564300c360ac729086e2cc806e828a"
+            "84877f1eb8e5d974d873e06522490155"
+            "5fb8821590a33bacc61e39701cf9b46b"
+            "d25bf5f0595bbe24655141438e7a100b")
+        key = Ed25519PublicKey.from_public_bytes(public)
+        key.verify(signature, b"")
+        with self.assertRaises(InvalidSignature):
+            key.verify(signature, b"changed")
+
+    @unittest.skipIf(Ed25519PrivateKey is None, "optional Ed25519 backend unavailable")
+    def test_wrong_public_key_rejected(self):
+        other = Ed25519PrivateKey.generate().public_key().public_bytes(
+            Encoding.Raw, PublicFormat.Raw)
+        registry = TrustedSignerRegistry((replace(self.signer, public_key=other),))
+        self.assertEqual(self.assess(signers=registry).reason, "signature-unverified")
