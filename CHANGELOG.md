@@ -10,6 +10,8 @@ marked **Breaking**.
 
 ### Real Docker stopped-probe integration
 
+- Subsequent real CI passed daemon and image prerequisites but reported incomplete lifecycle and unverified cleanup. Capture bounded dual-stream Docker diagnostics and emit fixed failure-stage/category evidence, with nine regression tests. No raw daemon output, retry, security-control relaxation or runtime execution. The exact failed command remains undetermined until new CI.
+
 - Address the initial live image-evidence validation failure using the documented Docker API 1.44 image-inspect compatibility shape and exact Docker Hub official repository name equivalence. Preserve explicit empty-volume validation, no API fallback, and fixed diagnostic categories. Six additional regression tests. New live CI pending.
 
 - Add a dedicated GitHub-hosted disposable-worker workflow with a fixed Docker Hub official Python digest fixture, explicitly provisioned outside the harness. Exclude fork PR jobs; never start or execute a container, and never mount target files.
