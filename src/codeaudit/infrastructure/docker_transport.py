@@ -61,6 +61,11 @@ def _invoke_local(args: tuple[str, ...]) -> bytes:
         with tempfile.TemporaryDirectory(prefix="codeaudit-docker-") as config:
             # Do not inherit Docker contexts, credentials, proxies or host env.
             env = {"PATH": "/usr/bin:/bin", "HOME": config, "LANG": "C"}
+            # API 1.52+ omits empty image Config fields, including Volumes.
+            # Request the Docker 25 baseline only for read-only image inspect.
+            # Require explicit volume evidence; no fallback on API failure.
+            if args[:2] == ("image", "inspect"):
+                env["DOCKER_API_VERSION"] = "1.44"
             with subprocess.Popen(
                 [DOCKER, "--config", config, "--host", "unix://" + SOCKET, *args],
                 cwd=config, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -96,4 +101,4 @@ class LocalDockerInspector:
         try:
             return validate_image_evidence(policy, document)
         except ValueError as exc:
-            raise DockerTransportError("Approved image evidence unavailable.") from exc
+            raise DockerTransportError(str(exc)) from exc
