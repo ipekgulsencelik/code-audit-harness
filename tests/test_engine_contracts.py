@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import tempfile
 import unittest
+from typing import Any, cast
 
 from codeaudit.application.verification import EngineRegistry, run_verification
 from codeaudit.bootstrap import default_registry
@@ -94,10 +95,10 @@ class ContractTest(unittest.TestCase):
                     self.assertFalse({"infrastructure", "bootstrap", "engines", "subprocess"} & set(parts), str(path))
 
     def test_malformed_finding_fields_fail_closed(self):
-        for finding in (Finding("BAD", "high", "a.py", 1, "issue", "fix"),
-                        Finding("BAD", Severity.HIGH, [], 1, "issue", "fix"),
+        for finding in (Finding("BAD", cast(Any, "high"), "a.py", 1, "issue", "fix"),
+                        Finding("BAD", Severity.HIGH, cast(Any, []), 1, "issue", "fix"),
                         Finding("", Severity.HIGH, "a.py", 1, "issue", "fix"),
-                        Finding("BAD", Severity.HIGH, "a.py", 1, None, "fix")):
+                        Finding("BAD", Severity.HIGH, "a.py", 1, cast(Any, None), "fix")):
             with self.subTest(finding=finding):
                 registry = EngineRegistry((FakeEngine("bad", (finding,)),))
                 report = run_verification(self.report, self.context, registry, ("bad",))
