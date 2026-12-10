@@ -58,7 +58,9 @@ Available helpers:
 For a check that needs more than one node at a time, implement the
 `RuleStrategy` protocol directly: a class with
 `evaluate(self, context) -> tuple[Finding, ...]`. Build findings with
-`finding(key, context.path, line)`.
+`finding(key, context.path, line)`. Make it a built-in rule with
+`builtin_strategy(MyRule())` before `DEFAULT_STRATEGIES` is built;
+`SqlVariableRule` is an example.
 
 Keep the domain layer pure: allowed imports are the domain package and the
 standard-library modules allowlisted in

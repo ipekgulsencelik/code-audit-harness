@@ -7,19 +7,23 @@ credential values are never copied into a finding.
 
 Findings with the same rule, file and line are reported once. Import aliases
 (`import subprocess as sp`, `from os import system`) are resolved per file,
-without lexical-scope tracking.
+without lexical-scope tracking. Literal dynamic lookups are resolved too:
+`getattr(os, "system")`, `__import__("os")` and
+`importlib.import_module("subprocess")`. A star import (`from subprocess
+import *`) binds only the risky public names the rules look for, and never a
+name the file imports explicitly or defines at module level.
 
 ## Built-in rules (always on)
 
 | ID | Severity | Detects | Known blind spots |
 | --- | --- | --- | --- |
-| SEC001 | high | Calls to `eval` / `exec` (including `builtins.eval`) | `getattr(builtins, "eval")`, `__import__`, `compile` + indirect execution |
-| SEC002 | high | `os.system`, `os.popen`, `subprocess.getoutput`, `subprocess.getstatusoutput`, `asyncio.create_subprocess_shell`; `subprocess.run/Popen/call/check_call/check_output` with a truthy literal `shell` | `shell` passed through a variable or `**kwargs` |
+| SEC001 | high | Calls to `eval` / `exec` (including `builtins.eval`, `getattr(builtins, "eval")(...)` and `__import__("builtins").eval(...)`) | A lookup name held in a variable, a looked-up function stored and called later, `compile` + indirect execution |
+| SEC002 | high | `os.system`, `os.popen`, `subprocess.getoutput`, `subprocess.getstatusoutput`, `asyncio.create_subprocess_shell`; `subprocess.run/Popen/call/check_call/check_output` with a truthy literal `shell` | `shell` passed through a variable or `**kwargs`; a looked-up function stored in a variable and called later |
 | SEC003 | high | `pickle`/`_pickle`/`cPickle`/`dill`/`cloudpickle` load functions and Unpicklers, `marshal.load(s)`, `shelve.open`, `jsonpickle.decode`, `pandas.read_pickle`, `yaml.unsafe_load(_all)`, `yaml.full_load(_all)`, `yaml.load(_all)` with `Loader`, `UnsafeLoader`, `FullLoader` or their C variants | A loader passed through a variable; `torch.load` and other framework loaders |
 | SEC004 | high | `verify` set to a falsy literal (not `None`) on `requests.*`/`httpx.*` or on session/client calls (`get`, `post`, `request`, `send`, `Session`, `Client`, …); `ssl._create_unverified_context()`; `x.check_hostname = False`; `x.verify_mode = ssl.CERT_NONE`; `x.verify = False` | Verification disabled through environment variables or config objects |
-| SEC005 | high | String literal of 6+ characters assigned to a credential-like name (`password`, `passwd`, `api_key`, `token`, `access_token`, `secret`, `secret_key`, `client_secret`, `private_key`). Covers assignments, annotated and tuple assignments, keyword arguments, string dict keys and camelCase names | Secrets under unrelated names, in comments, or encoded/concatenated |
-| SEC006 | high | `execute` / `executemany` / `executescript` whose first argument is an f-string, `+` or `%` expression, or `.format()` call | Queries built in a variable first; ORMs' raw-SQL helpers |
-| REL001 | medium | Bare `except:` or `except Exception/BaseException:` whose body is only `pass` or `...` | Tuple handlers, bodies that only `continue` or `return` |
+| SEC005 | high | String literal of 6+ characters assigned to a credential-like name (`password`, `passwd`, `api_key`, `token`, `access_token`, `secret`, `secret_key`, `client_secret`, `private_key`). Covers assignments, annotated and tuple assignments, keyword arguments, string dict keys, string subscript targets (`os.environ["API_KEY"] = ...`), `os.putenv` / `os.environ.setdefault` and camelCase names | Secrets under unrelated names or computed keys, in comments, or encoded/concatenated |
+| SEC006 | high | `execute` / `executemany` / `executescript` whose first argument is an f-string, `+` or `%` expression, or `.format()` call; or a local variable that the same function (or module level) assigns such an expression with a non-literal part (`q = f"... {x}"`, `q += " AND " + name`) | Queries built in another function, passed in as a parameter, or copied through a second variable; ORMs' raw-SQL helpers |
+| REL001 | medium | Bare `except:` or `except Exception/BaseException:` (also inside a tuple such as `except (Exception, ValueError):`) whose body is only `pass` or `...` | Bodies that only `continue` or `return` |
 | REL002 | medium | `assert` outside a test file (`test_*.py`, `*_test.py`); asserts are stripped under `python -O` | Test helpers and `conftest.py` are not recognized as test files |
 | PY001 | high | Syntax errors from the parser or compiler | — |
 | QA001 | high | No test file found (only with `--require-tests`) | Presence check only: an empty test file satisfies it |

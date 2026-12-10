@@ -7,7 +7,7 @@ from typing import Callable, Iterable, Mapping, Protocol
 
 from .models import Finding
 from .rule_catalog import RULES, finding
-from .design_rules import DESIGN_CHECKS
+from .design_rules import DESIGN_CHECKS, local_nodes
 
 
 SECRET_NAME = re.compile(r"(?:^|_)(?:password|passwd|api_?key|access_?token|auth_?token|token|secret(?:_?key)?|client_?secret|private_?key)(?:$|_)", re.I)
@@ -25,22 +25,81 @@ def is_test(path: str) -> bool:
     return name.startswith("test_") or name.endswith("_test.py")
 
 
+def literal_str_arg(node: ast.Call, index: int) -> str | None:
+    """Positional argument ``index`` of a call when it is a string literal."""
+    if len(node.args) > index:
+        arg = node.args[index]
+        if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+            return arg.value
+    return None
+
+
+def dynamic_name(node: ast.Call) -> str:
+    """Dotted name produced by a literal dynamic lookup, or ``""``.
+
+    ``getattr(os, "system")`` gives ``os.system``; ``__import__("os")`` gives
+    ``os`` (the top-level package, as ``__import__`` returns it); and
+    ``importlib.import_module("os.path")`` gives ``os.path``.
+    """
+    func = dotted(node.func)
+    if func in {"getattr", "builtins.getattr"} and len(node.args) in (2, 3):
+        prefix, attr = dotted(node.args[0]), literal_str_arg(node, 1)
+        return f"{prefix}.{attr}" if prefix and attr and attr.isidentifier() else ""
+    module = literal_str_arg(node, 0)
+    if not module or not all(part.isidentifier() for part in module.split(".")):
+        return ""
+    if func in {"__import__", "builtins.__import__"}:
+        return module.split(".")[0]
+    if func == "importlib.import_module":
+        return module
+    return ""
+
+
 def dotted(node: ast.AST) -> str:
-    """Dotted name of a ``Name``/``Attribute`` chain, or ``""`` for anything else."""
+    """Dotted name of a ``Name``/``Attribute`` chain, or ``""`` for anything else.
+
+    Literal dynamic lookups (``getattr``, ``__import__``,
+    ``importlib.import_module``) inside the chain are resolved too.
+    """
     if isinstance(node, ast.Name):
         return node.id
     if isinstance(node, ast.Attribute):
         prefix = dotted(node.value)
         return f"{prefix}.{node.attr}" if prefix else ""
+    if isinstance(node, ast.Call):
+        return dynamic_name(node)
     return ""
+
+
+def module_bindings(tree: ast.AST) -> set[str]:
+    """Names a module binds itself at top level (definitions and assignments)."""
+    names: set[str] = set()
+    for node in getattr(tree, "body", ()):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            names.update(n.id for t in targets for n in ast.walk(t) if isinstance(n, ast.Name))
+    return names
+
+
+def star_aliases(module: str) -> dict[str, str]:
+    """Risky public names that ``from module import *`` brings into scope."""
+    prefix = module + "."
+    return {name[len(prefix):]: name for name in STAR_RESOLVABLE
+            if name.startswith(prefix) and "." not in name[len(prefix):]
+            and not name[len(prefix):].startswith("_")}
 
 
 def imports(tree: ast.AST) -> dict[str, str]:
     """Map local import names to the fully qualified names they bind.
 
-    Relative and star imports are not resolved.
+    Relative imports are not resolved. A star import binds only the risky
+    names the built-in rules know (``STAR_RESOLVABLE``), and never a name the
+    module imports explicitly or defines itself.
     """
-    result = {}
+    result: dict[str, str] = {}
+    starred: dict[str, str] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -48,8 +107,14 @@ def imports(tree: ast.AST) -> dict[str, str]:
                 result[local] = alias.name if alias.asname else local
         elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
             for alias in node.names:
-                if alias.name != "*":
+                if alias.name == "*":
+                    starred.update(star_aliases(node.module))
+                else:
                     result[alias.asname or alias.name] = f"{node.module}.{alias.name}"
+    own = module_bindings(tree)
+    for local, qualified in starred.items():
+        if local not in result and local not in own:
+            result[local] = qualified
     return result
 
 
@@ -103,7 +168,12 @@ def credential(target: ast.AST, value: ast.AST | None) -> bool:
     if isinstance(target, (ast.Tuple, ast.List)) and isinstance(value, (ast.Tuple, ast.List)):
         return (len(target.elts) == len(value.elts)
                 and any(credential(t, v) for t, v in zip(target.elts, value.elts)))
-    name = dotted(target).rsplit(".", 1)[-1]
+    if (isinstance(target, ast.Subscript) and isinstance(target.slice, ast.Constant)
+            and isinstance(target.slice.value, str)):
+        # os.environ["API_KEY"] = "..." and settings["password"] = "..."
+        name = target.slice.value
+    else:
+        name = dotted(target).rsplit(".", 1)[-1]
     return bool(name and secret_name(name) and secret_value(value))
 
 
@@ -156,6 +226,15 @@ def node_rule(key: str) -> Callable[[NodePredicate], NodePredicate]:
         _NODE_RULES.append(NodeRule(key, predicate))
         return predicate
     return register
+
+
+_EXTRA_RULES: list[RuleStrategy] = []
+
+
+def builtin_strategy(strategy: RuleStrategy) -> RuleStrategy:
+    """Register a whole-file built-in strategy (for checks that need scope context)."""
+    _EXTRA_RULES.append(strategy)
+    return strategy
 
 
 @node_rule("dynamic")
@@ -262,6 +341,74 @@ def sql(node, context):
             and bool(node.args) and unsafe_sql(node.args[0]))
 
 
+SQL_CALLS = frozenset({"execute", "executemany", "executescript"})
+
+
+def interpolated(node: ast.AST) -> bool:
+    """Whether an expression builds a string from a non-literal value.
+
+    Unlike ``unsafe_sql``, constant-only concatenation (``"a" + "b"``) does not
+    count, so splitting a fixed query over several lines is not reported.
+    """
+    if isinstance(node, ast.JoinedStr):
+        return any(isinstance(part, ast.FormattedValue) for part in node.values)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Mod)):
+        return interpolated(node.left) or interpolated(node.right) or not all(
+            isinstance(side, ast.Constant) or isinstance(side, (ast.JoinedStr, ast.BinOp))
+            for side in (node.left, node.right))
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "format":
+        return bool(node.args or node.keywords)
+    return False
+
+
+def tainted_names(scope: ast.AST) -> set[str]:
+    """Local names that a scope assigns an interpolated string to."""
+    names: set[str] = set()
+    for node in local_nodes(scope):
+        if isinstance(node, ast.Assign) and interpolated(node.value):
+            names.update(t.id for t in node.targets if isinstance(t, ast.Name))
+        elif isinstance(node, ast.AnnAssign) and node.value is not None and interpolated(node.value):
+            if isinstance(node.target, ast.Name):
+                names.add(node.target.id)
+        elif (isinstance(node, ast.AugAssign) and isinstance(node.op, (ast.Add, ast.Mod))
+              and isinstance(node.target, ast.Name) and not isinstance(node.value, ast.Constant)):
+            names.add(node.target.id)
+    return names
+
+
+@dataclass(frozen=True)
+class SqlVariableRule:
+    """SEC006 for queries built in a local variable first.
+
+    ``query = f"... {x}"`` followed by ``cursor.execute(query)`` in the same
+    function (or at module level) is reported at the call. Names passed in
+    from elsewhere, and queries assembled only from literals, are not.
+    """
+    key: str = "sql"
+
+    def evaluate(self, context: RuleContext) -> tuple[Finding, ...]:
+        """Report execute-style calls whose first argument is a tainted local name."""
+        output = []
+        scopes = [context.tree, *(n for n in ast.walk(context.tree)
+                                  if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)))]
+        for scope in scopes:
+            tainted = tainted_names(scope)
+            if not tainted:
+                continue
+            for node in local_nodes(scope):
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                        and node.func.attr in SQL_CALLS and node.args
+                        and isinstance(node.args[0], ast.Name) and node.args[0].id in tainted):
+                    output.append(finding(self.key, context.path, node.lineno))
+        return tuple(output)
+
+
+builtin_strategy(SqlVariableRule())
+
+
+ENV_SETTERS = frozenset({"os.putenv", "os.environ.setdefault"})
+
+
 @node_rule("secret")
 def secret(node, context):
     """SEC005: credential literals in assignments, keyword arguments and dict literals."""
@@ -270,6 +417,11 @@ def secret(node, context):
     if isinstance(node, ast.AnnAssign):
         return credential(node.target, node.value)
     if isinstance(node, ast.Call):
+        # os.putenv("API_KEY", "...") and os.environ.setdefault("TOKEN", "...")
+        if resolve(node.func, context.aliases) in ENV_SETTERS and len(node.args) == 2:
+            name = literal_str_arg(node, 0)
+            if name and secret_name(name) and secret_value(node.args[1]):
+                return True
         # connect(password="...") and dict(api_key="...")
         return any(k.arg and secret_name(k.arg) and secret_value(k.value) for k in node.keywords)
     if isinstance(node, ast.Dict):
@@ -280,13 +432,19 @@ def secret(node, context):
     return False
 
 
+BROAD_EXCEPTIONS = frozenset({"Exception", "BaseException", "builtins.Exception", "builtins.BaseException"})
+
+
 @node_rule("except")
 def swallowed_exception(node, context):
     """REL001: a bare or ``Exception``/``BaseException`` handler with only ``pass``/``...``."""
     if not isinstance(node, ast.ExceptHandler):
         return False
-    broad = node.type is None or resolve(node.type, context.aliases) in {
-        "Exception", "BaseException", "builtins.Exception", "builtins.BaseException"}
+    if node.type is None:
+        broad = True
+    else:
+        handled = node.type.elts if isinstance(node.type, ast.Tuple) else [node.type]
+        broad = any(resolve(t, context.aliases) in BROAD_EXCEPTIONS for t in handled)
     return broad and all(isinstance(s, ast.Pass) or
                          isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant)
                          and s.value.value is Ellipsis for s in node.body)
@@ -324,7 +482,14 @@ class DesignStrategy:
 
 
 # Built-in rules in registration order, frozen once every predicate is defined.
-DEFAULT_STRATEGIES: tuple[RuleStrategy, ...] = tuple(_NODE_RULES)
+DEFAULT_STRATEGIES: tuple[RuleStrategy, ...] = (*_NODE_RULES, *_EXTRA_RULES)
+
+# Fully qualified names the built-in rules look for; ``from module import *``
+# binds the public ones among them (see ``imports``).
+STAR_RESOLVABLE = frozenset({
+    *ALWAYS_SHELL, *SHELL_OPTIONAL, *UNSAFE_DESERIALIZERS, *UNSAFE_YAML_LOADERS,
+    "yaml.load", "yaml.load_all", "ssl.CERT_NONE", "builtins.eval", "builtins.exec",
+})
 
 
 def default_strategies(design_checks: bool = False) -> tuple[RuleStrategy, ...]:

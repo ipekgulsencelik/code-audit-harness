@@ -9,7 +9,7 @@ from codeaudit.application.audit import (
     DIRECTORY_MODE_CONSTRAINTS, GIT_MODE_CONSTRAINTS, AuditRequest, InvalidAuditRequest,
 )
 from codeaudit.application.source_audit import checked_source, safe_python_path
-from codeaudit.domain.ast_rules import DEFAULT_STRATEGIES, NodeRule, node_rule
+from codeaudit.domain.ast_rules import DEFAULT_STRATEGIES, NodeRule, SqlVariableRule, node_rule
 from codeaudit.domain.models import Finding, Severity, ordered
 from codeaudit.domain.ports import SourceError, SourceFile
 from codeaudit.domain.rule_catalog import RULES
@@ -17,9 +17,11 @@ from codeaudit.domain.rule_catalog import RULES
 
 class RuleRegistrationTest(unittest.TestCase):
     def test_default_rules_come_from_registrations(self):
-        keys = [rule.key for rule in DEFAULT_STRATEGIES]
+        node_rules = [rule for rule in DEFAULT_STRATEGIES if isinstance(rule, NodeRule)]
+        keys = [rule.key for rule in node_rules]
         self.assertEqual(keys, ["dynamic", "shell", "pickle", "tls", "sql", "secret", "except", "assert"])
-        self.assertTrue(all(isinstance(rule, NodeRule) and rule.key in RULES for rule in DEFAULT_STRATEGIES))
+        self.assertTrue(all(rule.key in RULES for rule in node_rules))
+        self.assertIn(SqlVariableRule(), DEFAULT_STRATEGIES)
 
     def test_unknown_key_is_rejected(self):
         with self.assertRaises(ValueError):
