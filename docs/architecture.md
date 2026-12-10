@@ -139,3 +139,5 @@ does not depend on any of it.
 
 See the [sandbox threat model](sandbox-threat-model.md) before adding any
 runtime adapter.
+
+Phase 3.2C adds the internal `infrastructure/docker_stopped_probe.py` adapter for stopped-container lifecycle checks. It is not wired to the static audit or sandbox-plan CLI. The read-only inspector retains its separate command allowlist. No target execution is implemented.
