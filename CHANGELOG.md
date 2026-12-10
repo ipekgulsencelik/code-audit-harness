@@ -8,6 +8,14 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Build integrity candidates
+
+- Diagnose the initial reproducibility failure from PR #36 run 48616562046: wheels matched, source distribution timestamps differed (93 members; payloads and other reviewed metadata matched). Add explicit deterministic sdist packaging, preserving raw archives and comparing the final distribution bytes. Nine additional regression tests; new CI verification pending.
+
+- Add exact build-tool root profile and reuse the strict pip-report lock generator for build candidates.
+- Add a CPython 3.12 Linux x86_64 workflow with two fresh hash-checked build environments, independent committed source copies, metadata checks and wheel/sdist SHA-256 comparison. Preserve mismatch evidence and fail the comparison.
+- Add nine regression tests for build comparison and build root validation. Build lock adoption, release integration and cross-platform reproducibility remain pending.
+
 ### Verified dependency locks
 
 - Adopt three exact verification lock candidates (35 packages each) from the successful PR #34 Linux x86_64 matrix; retain original bytes and record artifact provenance.

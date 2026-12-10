@@ -24,8 +24,12 @@ def canonical(name: str) -> str:
 
 def roots(project: dict) -> dict[str, str]:
     """Derive exact direct verification pins from the trusted project file."""
+    return exact_roots(project["project"]["optional-dependencies"]["verification"])
+
+
+def exact_roots(requirements: list[str]) -> dict[str, str]:
+    """Validate exact direct pins from a trusted profile."""
     pins: dict[str, str] = {}
-    requirements = project["project"]["optional-dependencies"]["verification"]
     if not isinstance(requirements, list) or not requirements:
         raise ValueError("Missing verification requirements.")
     for requirement in requirements:
@@ -109,12 +113,20 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, default=Path("pyproject.toml"))
     parser.add_argument("--roots", action="store_true")
+    parser.add_argument("--roots-file", type=Path, help="Trusted exact-pin build profile")
     parser.add_argument("--report", type=Path)
     parser.add_argument("--python-version")
     args = parser.parse_args()
     try:
-        with args.project.open("rb") as stream:
-            expected = roots(tomllib.load(stream))
+        if args.roots_file is None:
+            with args.project.open("rb") as stream:
+                expected = roots(tomllib.load(stream))
+        else:
+            with args.roots_file.open("rb") as stream:
+                raw = stream.read(128_001)
+            if len(raw) > 128_000:
+                raise ValueError("Root profile exceeds size limit.")
+            expected = exact_roots(raw.decode("utf-8").splitlines())
         if args.roots and args.report is None and args.python_version is None:
             output = "".join(f"{name}=={version}\n" for name, version in sorted(expected.items()))
         elif not args.roots and args.report is not None and args.python_version is not None:

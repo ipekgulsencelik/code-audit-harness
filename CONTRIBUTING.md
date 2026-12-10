@@ -102,3 +102,22 @@ with `python -m scripts.check_dependency_lock` and install it in a clean
 virtual environment with `python -m pip install --require-hashes --only-binary=:all: -r <lock>`.
 Install the trusted local project separately with `--no-deps` and run
 `python -m pip check`. Build-system dependencies are not yet hash-locked.
+
+## Build lock and reproducibility candidates
+
+The `Build lock and reproducibility candidates` workflow uses the exact build
+profile in `requirements/build-roots.txt`. It resolves PyPI wheel digests via
+pip report v1, verifies the resulting candidate by installing into two fresh
+virtual environments with `--require-hashes`, and builds both distributions
+from separate copies of the same `git archive` source with build isolation
+disabled. `SOURCE_DATE_EPOCH` is the commit timestamp; timezone, locale and
+Python hash seed are fixed. Before checking both package sets with Twine, each independent build
+normalizes its own sdist archive metadata using `scripts/normalize_sdist.py`.
+Original sdists remain in the artifact; file payloads and ordinary permission
+modes are preserved. The final wheel and sdist bytes are then compared using
+raw SHA-256 digests, without comparison-time rewriting. Evidence is
+uploaded even on failure. A non-matching wheel or sdist fails the comparison.
+Review the package inventory, archive provenance, metadata and comparison
+report before adopting a build lock. The profile's versions are selected
+candidate pins, not a vulnerability assessment. This workflow neither
+publishes packages nor changes the existing release installation path.
