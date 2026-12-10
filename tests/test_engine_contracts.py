@@ -92,3 +92,14 @@ class ContractTest(unittest.TestCase):
                     else:
                         continue
                     self.assertFalse({"infrastructure", "bootstrap", "engines", "subprocess"} & set(parts), str(path))
+
+    def test_malformed_finding_fields_fail_closed(self):
+        for finding in (Finding("BAD", "high", "a.py", 1, "issue", "fix"),
+                        Finding("BAD", Severity.HIGH, [], 1, "issue", "fix"),
+                        Finding("", Severity.HIGH, "a.py", 1, "issue", "fix"),
+                        Finding("BAD", Severity.HIGH, "a.py", 1, None, "fix")):
+            with self.subTest(finding=finding):
+                registry = EngineRegistry((FakeEngine("bad", (finding,)),))
+                report = run_verification(self.report, self.context, registry, ("bad",))
+                self.assertEqual(report.exit_code, 2)
+                self.assertEqual(dict(report.engine_status)["bad"], "incomplete")

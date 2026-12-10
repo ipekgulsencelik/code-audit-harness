@@ -2,7 +2,7 @@
 from dataclasses import replace
 from typing import Iterable
 
-from ..domain.models import Finding, Report
+from ..domain.models import Finding, Report, Severity
 from ..domain.ports import AuditContext, AuditEngine, EngineError
 
 
@@ -38,7 +38,10 @@ def run_verification(report: Report, context: AuditContext,
         try:
             result = engine.analyze(context)
             if not isinstance(result, tuple) or any(
-                not isinstance(f, Finding) or f.path not in context.files
+                not isinstance(f, Finding) or not isinstance(f.path, str)
+                or f.path not in context.files or not isinstance(f.severity, Severity)
+                or not isinstance(f.rule, str) or not f.rule
+                or not isinstance(f.message, str) or not isinstance(f.remediation, str)
                 or type(f.line) is not int or f.line < 1 for f in result
             ):
                 raise EngineError("Invalid normalized evidence.")

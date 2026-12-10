@@ -1,5 +1,13 @@
 # Changelog
 
+## Architecture reconciliation (unreleased)
+
+- Preserve current main architecture and verdict priority while validating malformed engine findings and source records.
+- Share the architecture policy between the unit tests and the CLI SARIF self-audit.
+- Reject incomplete self-audit evidence and static dependency cycles in CI.
+- Add eight regression tests for invalid records and quality-gate evidence.
+
+
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 aims to follow [Semantic Versioning](https://semver.org/) once it makes its
