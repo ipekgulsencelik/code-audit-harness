@@ -202,8 +202,10 @@ medium/low findings remain visible. See
 
 A separate CI workflow generates reviewable SHA-256-pinned verification
 requirements for CPython 3.11–3.13 on Linux x86_64 and verifies their clean
-installation. Candidates require review before adoption; the default
-installation, build dependencies and other platforms are not yet locked.
+installation. The first three reviewed verification locks are committed under `requirements/`
+and required by repository CI and the release test stage. Local default and
+composite action installation, build dependencies and other platforms are
+not yet locked.
 See [contributing](CONTRIBUTING.md#dependency-lock-candidates).
 
 ## Roadmap
