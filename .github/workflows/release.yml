@@ -26,8 +26,10 @@ jobs:
           fi
       - name: Run the test suite
         run: |
-          python -m pip install -e .
-          python -m unittest discover -s tests
+          python -m pip install -e ".[verification]"
+          python -m unittest discover -s tests -v
+          codeaudit . --require-tests --design-checks --graph-policy config/self-architecture.json --fail-on high --format sarif > audit.sarif
+          python scripts/check_self_audit.py audit.sarif
       - name: Build sdist and wheel
         run: |
           python -m pip install build twine

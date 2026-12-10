@@ -25,6 +25,16 @@ jobs:
         uses: ./
         with:
           path: ${{ runner.temp }}/audit-demo
+          format: sarif
+      - name: Reject an invalid audit combination (expects INCOMPLETE)
+        id: incomplete
+        continue-on-error: true
+        uses: ./
+        with:
+          path: src
+          format: sarif
+          git-base: HEAD
+          require-tests: true
       - name: Check action outputs
         env:
           PASS_STATUS: ${{ steps.pass.outputs.status }}
@@ -32,6 +42,11 @@ jobs:
           FAIL_STATUS: ${{ steps.fail.outputs.status }}
           FAIL_CODE: ${{ steps.fail.outputs.exit-code }}
           FAIL_OUTCOME: ${{ steps.fail.outcome }}
+          FAIL_REPORT: ${{ steps.fail.outputs.report-file }}
+          INCOMPLETE_STATUS: ${{ steps.incomplete.outputs.status }}
+          INCOMPLETE_CODE: ${{ steps.incomplete.outputs.exit-code }}
+          INCOMPLETE_REPORT: ${{ steps.incomplete.outputs.report-file }}
+          INCOMPLETE_OUTCOME: ${{ steps.incomplete.outcome }}
         run: |
           set -euo pipefail
           test "$PASS_STATUS" = PASS
@@ -39,4 +54,10 @@ jobs:
           test "$FAIL_STATUS" = FAIL
           test "$FAIL_CODE" = 1
           test "$FAIL_OUTCOME" = failure
+          test "$PASS_REPORT" != "$FAIL_REPORT"
+          test -s "$FAIL_REPORT"
+          test "$INCOMPLETE_STATUS" = INCOMPLETE
+          test "$INCOMPLETE_CODE" = 2
+          test -z "$INCOMPLETE_REPORT"
+          test "$INCOMPLETE_OUTCOME" = failure
           echo "Action outputs verified."

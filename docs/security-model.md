@@ -84,3 +84,16 @@ The separate sandbox planner is deliberately non-executing. Its output
 specifies required controls but does not verify their enforcement. Read the
 [threat model](sandbox-threat-model.md) before implementing or enabling any
 runtime adapter. The current static audit trust boundary is unchanged.
+
+## Composite action hardening
+
+Each action invocation creates separate private installation and report
+directories under the trusted Linux runner's `RUNNER_TEMP`. Report names are
+restricted to basenames. Audit invocation uses Python isolated mode and a
+minimal environment; invalid options and missing output cannot produce a
+PASS. The action installs from its own trusted ref with pip configuration
+disabled and an explicit PyPI index. External workflow actions are pinned
+to full commit SHAs. These controls do not protect against an already
+compromised runner, trusted workflow or dependency, or a concurrent attacker
+with the same OS identity. They are not an OS sandbox. Transitive packages
+and build dependencies still require reproducible hash locking and review.
