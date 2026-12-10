@@ -1,6 +1,7 @@
 import tempfile
 from pathlib import Path
 import unittest
+from typing import Any, cast
 
 from codeaudit.application.source_audit import audit_sources
 from codeaudit.domain.limits import MAX_BYTES
@@ -75,10 +76,10 @@ class SourceProviderTest(unittest.TestCase):
                 snapshot(Path(tmp) / "missing", Path(tmp) / "copy")
 
     def test_invalid_path_type_is_incomplete(self):
-        report = audit_sources(MemorySource([SourceFile(None, b"x=1")]))
+        report = audit_sources(MemorySource([SourceFile(cast(Any, None), b"x=1")]))
         self.assertEqual(report.exit_code, 2)
 
     def test_invalid_error_record_is_incomplete(self):
-        report = audit_sources(MemorySource([SourceFile("a.py", b"x=1"), SourceError(None)]))
+        report = audit_sources(MemorySource([SourceFile("a.py", b"x=1"), SourceError(cast(Any, None))]))
         self.assertEqual(report.exit_code, 2)
         self.assertIsInstance(report.errors[0], str)
