@@ -1,5 +1,6 @@
 """Fixed, CI-only bounded memory fixture; never accepts workload input."""
 OOM_CODE = """import os
+import time
 from pathlib import Path
 
 def read(path):
@@ -26,7 +27,10 @@ if not 0 < current < 64 * 1024 * 1024:
 # Finite committed allocations, at most 160 MiB; no fork, disk or network.
 # A normal completion or MemoryError is NOT accepted as an OOM kill.
 blocks = []
+deadline = time.monotonic() + 3.0
 for _ in range(20):
+    if time.monotonic() >= deadline:
+        raise SystemExit(4)
     blocks.append(bytearray(b'x') * (8 * 1024 * 1024))
 raise SystemExit(4)
 """
