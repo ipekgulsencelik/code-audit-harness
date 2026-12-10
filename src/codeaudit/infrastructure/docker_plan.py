@@ -57,10 +57,22 @@ def validate_image_evidence(policy: SandboxPolicy, document: object) -> str:
     identity = image.get("Id")
     digests = image.get("RepoDigests")
     config = image.get("Config")
-    if (not isinstance(identity, str) or re.fullmatch(r"sha256:[0-9a-f]{64}", identity) is None
-            or not isinstance(digests, list) or policy.image not in digests
-            or image.get("Os") != "linux" or image.get("Architecture") != "amd64"
-            or not isinstance(config, dict) or "Volumes" not in config
-            or config["Volumes"] not in (None, {})):
-        raise ValueError("Image identity, platform or volume configuration is unverified.")
+    if not isinstance(identity, str) or re.fullmatch(r"sha256:[0-9a-f]{64}", identity) is None:
+        raise ValueError("Image ID evidence invalid.")
+    # Docker Hub official images may be represented by their familiar name.
+    # Do not generalize this equivalence to arbitrary registries or namespaces.
+    approved = {policy.image}
+    official = re.fullmatch(r"docker\.io/library/([a-z0-9]+(?:[._-][a-z0-9]+)*@sha256:[0-9a-f]{64})", policy.image)
+    if official is not None:
+        approved.update((official[1], "library/" + official[1]))
+    if (not isinstance(digests, list) or not all(isinstance(d, str) for d in digests)
+            or not any(d in approved for d in digests)):
+        raise ValueError("Approved repository digest absent.")
+    if image.get("Os") != "linux" or image.get("Architecture") != "amd64":
+        raise ValueError("Image platform evidence invalid.")
+    if not isinstance(config, dict) or "Volumes" not in config:
+        raise ValueError("Explicit image volume evidence absent.")
+    volumes = config["Volumes"]
+    if volumes is not None and not (isinstance(volumes, dict) and not volumes):
+        raise ValueError("Image declares volumes or invalid volume evidence.")
     return identity
