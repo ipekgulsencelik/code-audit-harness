@@ -32,6 +32,19 @@ def filesystem_diagnostics(evidence: object) -> dict[str, str | bool]:
     return details
 
 
+def network_diagnostics(evidence: object) -> dict[str, str | bool]:
+    """Only fixed, typed outcome categories are published."""
+    if not isinstance(evidence, dict):
+        return {}
+    row = evidence.get("network_behavior")
+    if not isinstance(row, dict) or set(row) != {"loopback_round_trip", "external_ipv4_route"}:
+        return {}
+    route = row["external_ipv4_route"]
+    allowed = ("network-unreachable", "unexpected-route", "interface-mismatch", "other-error")
+    return {"loopback_round_trip": row["loopback_round_trip"] is True,
+            "external_ipv4_route": route if isinstance(route, str) and route in allowed else "invalid-evidence"}
+
+
 def _integer(value: object, expected: int) -> bool:
     return type(value) is int and value == expected
 
@@ -54,7 +67,7 @@ def validate_controls(evidence: object, policy: SandboxPolicy) -> dict[str, bool
     expected = {"uid", "euid", "gid", "egid", "groups", "no_new_privileges", "seccomp",
                 "capabilities", "interfaces", "cgroup", "cpu_max", "memory_max",
                 "swap_max", "pids_max", "mounts", "tmp_bytes", "shm_bytes",
-                "root_write", "workspace_write", "tmp_round_trip"}
+                "root_write", "workspace_write", "tmp_round_trip", "network_behavior"}
     if set(evidence) != expected:
         return {}
     caps = evidence["capabilities"]
@@ -76,7 +89,11 @@ def validate_controls(evidence: object, policy: SandboxPolicy) -> dict[str, bool
                        and _mount(mounts["/dev/shm"], {"rw"}, filesystem="tmpfs")
                        and _integer(evidence["tmp_bytes"], 64 * 1024 * 1024)
                        and _integer(evidence["shm_bytes"], 16 * 1024 * 1024))
+    network = network_diagnostics(evidence)
     return {"privileges": privilege, "network_interfaces": evidence["interfaces"] == ["lo"],
+            "network_behavior": (evidence["interfaces"] == ["lo"]
+                                 and network.get("loopback_round_trip") is True
+                                 and network.get("external_ipv4_route") == "network-unreachable"),
             "cgroup_namespace": evidence["cgroup"] == "0::/",
             "cpu_limit": cpu_ok, "memory_limit": evidence["memory_max"] == str(policy.memory_mib * 1024 * 1024),
             "swap_limit": evidence["swap_max"] == "0", "pids_limit": evidence["pids_max"] == str(policy.pids),
@@ -125,12 +142,12 @@ class _RuntimeProbe(_StoppedProbe):
 def run_probe() -> dict:
     # No external policy/command/target input. This image is a test fixture only.
     policy = SandboxPolicy(FIXTURE_IMAGE)
-    result: dict = {"schema_version": 2, "status": "incomplete", "image_reference": FIXTURE_IMAGE,
+    result: dict = {"schema_version": 3, "status": "incomplete", "image_reference": FIXTURE_IMAGE,
                     "creation_attempted": False, "configuration_verified": False,
                     "execution_attempted": False, "execution_performed": False,
                     "effective_controls_verified": False, "cleanup_verified": False,
                     "discard_worker_required": False, "runtime_verified": False,
-                    "quality_gate_passed": False, "controls": {}, "filesystem_diagnostics": {}}
+                    "quality_gate_passed": False, "controls": {}, "filesystem_diagnostics": {}, "network_diagnostics": {}}
     with tempfile.TemporaryDirectory(prefix="codeaudit-runtime-", dir="/tmp") as directory:
         probe = _RuntimeProbe(Path(directory))
         identity: str | None = None
@@ -154,6 +171,7 @@ def run_probe() -> dict:
             stage = "kernel-evidence"
             evidence = _decode(output)
             result["filesystem_diagnostics"] = filesystem_diagnostics(evidence)
+            result["network_diagnostics"] = network_diagnostics(evidence)
             controls = validate_controls(evidence, policy)
             result["controls"] = controls
             result["effective_controls_verified"] = bool(controls) and all(controls.values())

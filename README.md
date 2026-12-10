@@ -252,3 +252,5 @@ controls for one trusted, digest-pinned fixture on a disposable GitHub-hosted
 Linux VM. It does not run audited source or certify general runtime isolation.
 
 The initial eight fixed runtime control groups and cleanup passed real CI in PR #40. The next fixed fixture additionally requires read-only filesystem creation failures and a successful temporary-file round trip; that behavior gate awaits live CI.
+
+PR #41 verified the ninth fixed runtime control (filesystem behavior) in real CI. The next fixture adds an IPv4 loopback UDP round trip and a no-payload external route lookup; live verification is pending. This is not general network isolation certification.

@@ -215,3 +215,10 @@ synthetic workspace child with write/search DAC bits inside a private parent.
 The bind mount remains recursive read-only. The report retains bounded
 per-operation outcome categories so permission denial cannot be mistaken for
 read-only filesystem enforcement.
+
+Runtime evidence schema v3 adds an independent network behavior group. The
+fixed fixture verifies two loopback-only interface inventories, a local UDP
+round trip and ENETUNREACH for a fixed numeric external IPv4 route lookup
+without sending a datagram. The host verifier requires exact typed outcomes
+and retains only allowlisted diagnostics. Existing filesystem, privilege,
+resource and cleanup checks remain mandatory.
