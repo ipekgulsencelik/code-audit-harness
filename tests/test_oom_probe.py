@@ -1,0 +1,134 @@
+"""Synthetic OOM evidence and mocked lifecycle; no memory stress in unit tests."""
+import ast
+import tempfile
+from pathlib import Path
+from typing import Any
+import unittest
+from unittest.mock import patch
+
+from codeaudit.domain.sandbox import SandboxPolicy
+from codeaudit.infrastructure.docker_transport import DockerTransportError
+from scripts.oom_probe_fixture import OOM_CODE
+from scripts.verify_oom_probe import MEMORY_MIB, _OOMProbe, run_oom_probe, validate_oom_exit
+from scripts.verify_runtime_probe import FIXTURE_IMAGE
+
+CID = "a" * 64
+IMAGE_ID = "sha256:" + "b" * 64
+NAME = "codeaudit-fixture"
+TRANSPORT = "scripts.verify_oom_probe._invoke_local"
+
+
+class OOMProbeTest(unittest.TestCase):
+    def evidence(self) -> list[dict[str, Any]]:
+        return [{"Id": CID, "Name": "/" + NAME, "Image": IMAGE_ID,
+                 "State": {"Status": "exited", "Running": False, "Pid": 0,
+                           "ExitCode": 137, "OOMKilled": True, "Error": ""}}]
+
+    def test_exact_oom_exit(self):
+        self.assertTrue(validate_oom_exit(self.evidence(), CID, NAME, IMAGE_ID))
+
+    def test_exit_137_without_oom_rejected(self):
+        row = self.evidence()
+        row[0]["State"]["OOMKilled"] = False
+        self.assertFalse(validate_oom_exit(row, CID, NAME, IMAGE_ID))
+
+    def test_exit_state_drift_rejected(self):
+        cases: tuple[tuple[str, object], ...] = (
+            ("Status", "running"), ("Running", True), ("Pid", False),
+            ("ExitCode", "137"), ("ExitCode", 0), ("OOMKilled", 1), ("Error", "fixture"))
+        for key, value in cases:
+            with self.subTest(key=key):
+                row = self.evidence()
+                row[0]["State"][key] = value
+                self.assertFalse(validate_oom_exit(row, CID, NAME, IMAGE_ID))
+
+    def test_identity_drift_rejected(self):
+        for key in ("Id", "Name", "Image"):
+            with self.subTest(key=key):
+                row = self.evidence()
+                row[0][key] = "unexpected"
+                self.assertFalse(validate_oom_exit(row, CID, NAME, IMAGE_ID))
+
+    def test_invalid_document_rejected(self):
+        values: tuple[object, ...] = (None, {}, [], [None], [self.evidence()[0]] * 2)
+        for value in values:
+            with self.subTest(value=value):
+                self.assertFalse(validate_oom_exit(value, CID, NAME, IMAGE_ID))
+
+    def test_fixture_syntax_and_fixed_policy(self):
+        ast.parse(OOM_CODE)
+        with tempfile.TemporaryDirectory() as directory:
+            probe = _OOMProbe(Path(directory))
+            self.assertEqual(probe._probe_code, OOM_CODE)
+            self.assertEqual(MEMORY_MIB, 128)
+
+    def test_unowned_or_unverified_or_wrong_policy_never_starts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            probe = _OOMProbe(Path(directory))
+            with patch(TRANSPORT) as invoke:
+                with self.assertRaises(DockerTransportError):
+                    probe.execute(CID)
+                probe._identity = CID
+                probe._policy = SandboxPolicy(FIXTURE_IMAGE)
+                with self.assertRaises(DockerTransportError):
+                    probe.execute(CID)
+                probe._policy = SandboxPolicy(FIXTURE_IMAGE, memory_mib=128)
+                with patch.object(probe, "is_stopped", return_value=False):
+                    with self.assertRaises(DockerTransportError):
+                        probe.execute(CID)
+                invoke.assert_not_called()
+
+    def test_fixed_start_and_wait(self):
+        with tempfile.TemporaryDirectory() as directory:
+            probe = _OOMProbe(Path(directory))
+            probe._identity = CID
+            probe._policy = SandboxPolicy(FIXTURE_IMAGE, memory_mib=128)
+            with patch.object(probe, "is_stopped", return_value=True), patch(
+                    TRANSPORT, side_effect=[b"fixture", b"137\n"]) as invoke:
+                self.assertTrue(probe.execute(CID))
+                self.assertEqual([call.args for call in invoke.call_args_list],
+                                 [(("container", "start", CID),), (("container", "wait", CID),)])
+
+    def test_wait_requires_exact_expected_code(self):
+        with tempfile.TemporaryDirectory() as directory:
+            probe = _OOMProbe(Path(directory))
+            probe._identity = CID
+            probe._policy = SandboxPolicy(FIXTURE_IMAGE, memory_mib=128)
+            with patch.object(probe, "is_stopped", return_value=True), patch(
+                    TRANSPORT, side_effect=[b"fixture", b"4\n"]):
+                self.assertFalse(probe.execute(CID))
+
+    def test_success_requires_both_exit_evidence_and_cleanup(self):
+        for wait_ok, oom_ok, cleanup_ok in ((True, True, True), (False, True, True),
+                                            (True, False, True), (True, True, False)):
+            with self.subTest(wait_ok=wait_ok, oom_ok=oom_ok, cleanup_ok=cleanup_ok), patch(
+                    "scripts.verify_oom_probe.inspect_prerequisites",
+                    return_value={"image_id": IMAGE_ID}), patch(
+                    "scripts.verify_oom_probe._OOMProbe") as adapter:
+                probe = adapter.return_value
+                probe.create.return_value = CID
+                probe.is_stopped.return_value = True
+                probe.execute.return_value = wait_ok
+                probe.oom_exited.return_value = oom_ok
+                probe.absent.return_value = cleanup_ok
+                result = run_oom_probe()
+                passed = wait_ok and oom_ok and cleanup_ok
+                self.assertEqual(result["status"], "fixed-oom-probe-cleaned" if passed else "incomplete")
+                self.assertEqual(result["discard_worker_required"], not passed)
+                self.assertFalse(result["runtime_verified"])
+                self.assertFalse(result["quality_gate_passed"])
+                probe.remove.assert_called_once_with(CID)
+
+    def test_wait_timeout_cannot_be_reinterpreted_as_oom(self):
+        with patch("scripts.verify_oom_probe.inspect_prerequisites", return_value={"image_id": IMAGE_ID}), patch(
+                "scripts.verify_oom_probe._OOMProbe") as adapter:
+            probe = adapter.return_value
+            probe.create.return_value = CID
+            probe.is_stopped.return_value = True
+            probe.execute.side_effect = DockerTransportError("fixture timeout", "timeout")
+            probe.remove.side_effect = DockerTransportError("fixture running")
+            result = run_oom_probe()
+            self.assertEqual(result["status"], "incomplete")
+            self.assertFalse(result["oom_exit_verified"])
+            self.assertTrue(result["discard_worker_required"])
+            probe.oom_exited.assert_not_called()
