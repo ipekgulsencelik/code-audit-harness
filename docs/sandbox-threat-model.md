@@ -176,3 +176,7 @@ checks are not an exhaustive container policy attestation, effective kernel
 control verification or a live vulnerability assessment. Configuration shape
 compatibility on the actual daemon remains to be tested. Runtime, execution
 and quality-gate flags remain false.
+
+### Initial live configuration evidence
+
+PR #39 runs [48627522633](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48627522633) and [48627569138](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48627569138) both reported configuration_verified and cleanup_verified true, with execution_performed and runtime_verified false. The separate multi-engine self-audit blocked merge on two MYPY-index findings in docker_isolation.py (lines 58 and 69 in head 26be9803d8bc488a07e82dedd6a62b3795509506). The Python 3.13 SARIF artifact 16443779636 confirms the locations. Replace helper-based mount shape checks with explicit guards so the type checker can narrow the list before indexing; add malformed-list coverage. No evidence requirements have been weakened. Fresh full CI remains necessary before merge or the next runtime stage.
