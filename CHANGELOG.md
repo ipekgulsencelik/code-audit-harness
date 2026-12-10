@@ -8,6 +8,11 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Fixed runtime filesystem behavior
+
+- Record verified eight-group live runtime evidence from PR #40. Add fixed exclusive file creation denial tests for root and workspace (EROFS only) plus a positive /tmp round trip. Require ninth behavior verdict in runtime schema v2; preserve existing kernel checks and fail-closed cleanup.
+- Add four regression tests. Live behavior evidence pending; no arbitrary execution or full runtime attestation.
+
 ### Phase 3.3B — fixed runtime probe
 
 - Add a CI-only digest-pinned synthetic runtime fixture, requiring the verified stopped configuration before attached start. Validate selected kernel-reported privilege, network, cgroup and mount controls; require clean exit and verified cleanup.
