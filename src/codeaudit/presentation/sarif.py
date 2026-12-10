@@ -1,5 +1,6 @@
 """SARIF 2.1.0 serialization for static audit evidence."""
 from urllib.parse import quote
+from typing import Any
 
 from ..domain.models import Report, Severity
 from ..domain.rule_catalog import RULES
@@ -21,7 +22,7 @@ def to_sarif(report: Report) -> dict:
             known.add(finding.rule)
     results = []
     for finding in report.findings:
-        result = {"ruleId": finding.rule, "level": levels[finding.severity],
+        result: dict[str, Any] = {"ruleId": finding.rule, "level": levels[finding.severity],
                   "message": {"text": finding.message},
                   "properties": {"severity": finding.severity.name.lower()}}
         if finding.path != ".":
