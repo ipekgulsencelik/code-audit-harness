@@ -218,6 +218,14 @@ Mismatches in the final distributions fail that workflow and preserve evidence. 
 stage; the same script runs on every push and PR without publishing. The
 verification-stage editable installation's build backend is not yet locked. See [contributing](CONTRIBUTING.md#build-lock-and-reproducibility-candidates).
 
+## Docker stopped-probe integration
+
+A dedicated GitHub-hosted integration workflow provisions a fixed digest-pinned
+Python fixture and checks real daemon prerequisites, never-started container
+creation and cleanup. It does not execute target code or any container process,
+and does not certify effective isolation. Initial CI verification is pending.
+See [sandbox threat model](docs/sandbox-threat-model.md#phase-32e--real-stopped-container-integration).
+
 ## Roadmap
 
 - Isolated test execution with restricted network, resource limits, hidden
