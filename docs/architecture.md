@@ -184,3 +184,12 @@ checks strict typed evidence, and stores the JSON result. No audited input is
 mounted and no container starts. Fork PR jobs are excluded. The fixture
 provisioning step is outside the harness's no-pull transport. This is a lifecycle
 integration test, not verification of effective runtime isolation.
+
+## Phase 3.3A — reported stopped isolation
+
+`infrastructure/docker_isolation.py` is a pure configuration validator for
+container inspect evidence. The concrete stopped probe validates identity,
+state and the selected resource, privilege, mount and command configuration
+before reporting success. Lifecycle failure categories remain fixed; cleanup
+continues on validation failure. CI schema v2 requires configuration evidence
+and cleanup, without claiming effective runtime isolation or execution.
