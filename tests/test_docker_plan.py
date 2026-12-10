@@ -1,10 +1,10 @@
 """Docker argv contract; tests never contact a daemon."""
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 import unittest
 from unittest.mock import patch
 
 from codeaudit.domain.sandbox import SandboxPolicy
-from codeaudit.infrastructure.docker_plan import build_create_args
+from codeaudit.infrastructure.docker_plan import build_create_args, validate_image_evidence
 
 
 IMAGE = "docker.io/library/python@sha256:" + "a" * 64
@@ -28,7 +28,7 @@ class DockerPlanTest(unittest.TestCase):
         for flag in ("--pull=never", "--network=none", "--ipc=private",
                      "--cgroupns=private", "--user=65532:65532", "--read-only",
                      "--cap-drop=ALL", "--security-opt=no-new-privileges=true",
-                     "--restart=no", "--log-driver=none"):
+                     "--restart=no", "--log-driver=none", "--no-healthcheck", "--shm-size=16m"):
             self.assertIn(flag, argv)
 
     def test_resource_flags(self):
@@ -70,3 +70,18 @@ class DockerPlanTest(unittest.TestCase):
     def test_spaces_remain_one_argument(self):
         argv = self.args(snapshot=PurePosixPath("/tmp/snapshot with spaces"))
         self.assertIn("type=bind,src=/tmp/snapshot with spaces,dst=/workspace,readonly,bind-recursive=readonly", argv)
+
+
+    def test_image_evidence_matches_digest_and_platform(self):
+        identity = "sha256:" + "c" * 64
+        evidence = [{"Id": identity, "RepoDigests": [IMAGE], "Os": "linux",
+                     "Architecture": "amd64", "Config": {"Volumes": None}}]
+        self.assertEqual(validate_image_evidence(SandboxPolicy(IMAGE), evidence), identity)
+
+    def test_reject_unverified_image_evidence(self):
+        valid = {"Id": "sha256:" + "c" * 64, "RepoDigests": [IMAGE], "Os": "linux",
+                 "Architecture": "amd64", "Config": {"Volumes": None}}
+        for override in ({"RepoDigests": []}, {"Os": "windows"}, {"Architecture": "arm64"},
+                         {"Config": {"Volumes": {"/data": {}}}}, {"Config": {}}, {"Id": "bad"}):
+            with self.subTest(override=override), self.assertRaises(ValueError):
+                validate_image_evidence(SandboxPolicy(IMAGE), [{**valid, **override}])
