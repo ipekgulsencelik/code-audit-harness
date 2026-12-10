@@ -128,7 +128,7 @@ def cyclic_components(graph):
             visited.add(node)
             stack.append((node, True))
             stack.extend((n, False) for n in sorted(graph[node], reverse=True) if n not in visited)
-    reverse = {name: set() for name in graph}
+    reverse: dict[str, set[str]] = {name: set() for name in graph}
     for source, targets in graph.items():
         for target in targets:
             reverse[target].add(source)
@@ -155,7 +155,7 @@ def analyze_graph(sources: Mapping[str, bytes], policy: GraphPolicy) -> list[Fin
     """Analyze in-memory Python sources keyed by snapshot-relative path."""
     modules, packages = index_modules(set(sources), policy)
     known = set(modules) | packages
-    graph = {name: set() for name in modules}
+    graph: dict[str, set[str]] = {name: set() for name in modules}
     findings = []
     for module, filename in sorted(modules.items()):
         data = sources[filename]
@@ -163,6 +163,8 @@ def analyze_graph(sources: Mapping[str, bytes], policy: GraphPolicy) -> list[Fin
         tree = ast.parse(data.decode(encoding), filename=filename)
         is_package = PurePosixPath(filename).name == "__init__.py"
         for node in ast.walk(tree):
+            if not isinstance(node, (ast.Import, ast.ImportFrom)):
+                continue
             for target in import_targets(node, module, is_package, known):
                 if target is None or (within(target, policy.package) and target not in known):
                     findings.append(Finding("MOD001", Severity.HIGH, filename, node.lineno,
