@@ -1,5 +1,12 @@
 # Changelog
 
+## Phase 3.2B (unreleased)
+
+- Add bounded read-only local Docker CLI transport and reported prerequisite checks.
+- Add stopped-probe lifecycle contract with fake create/remove tests and explicit cleanup evidence.
+- Add seventeen tests; no real container mutation or target execution.
+
+
 ## Phase 3.2A (unreleased)
 
 - Add pure Docker create argv builder with fixed probe and restricted mount syntax.

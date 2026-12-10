@@ -1,0 +1,114 @@
+"""Transport and preflight tests use mocks, not a Docker daemon."""
+import json
+import subprocess
+import sys
+from pathlib import Path
+import unittest
+from unittest.mock import Mock, patch
+
+from codeaudit.domain.sandbox import SandboxPolicy
+from codeaudit.infrastructure.docker_preflight import inspect_prerequisites, validate_daemon_info
+from codeaudit.infrastructure.docker_transport import DockerTransportError, LocalDockerInspector, _decode, _read_bounded, _run_readonly
+
+
+IMAGE = "docker.io/library/python@sha256:" + "a" * 64
+IDENTITY = "sha256:" + "b" * 64
+INFO = {"OSType": "linux", "Architecture": "x86_64", "ServerVersion": "28.0.1",
+        "KernelVersion": "6.8.0", "MemoryLimit": True, "SwapLimit": True,
+        "CpuCfsQuota": True, "PidsLimit": True, "CgroupVersion": "2",
+        "SecurityOptions": ["name=seccomp,profile=builtin"]}
+
+
+class DockerTransportTest(unittest.TestCase):
+    def test_info_uses_fixed_readonly_command(self):
+        with patch("codeaudit.infrastructure.docker_transport._run_readonly",
+                   return_value=json.dumps(INFO).encode()) as run:
+            self.assertEqual(LocalDockerInspector().info(), INFO)
+        run.assert_called_once_with(("info", "--format", "{{json .}}"))
+
+    def test_image_inspect_uses_approved_reference(self):
+        document = [{"Id": IDENTITY, "RepoDigests": [IMAGE], "Os": "linux",
+                     "Architecture": "amd64", "Config": {"Volumes": None}}]
+        with patch("codeaudit.infrastructure.docker_transport._run_readonly",
+                   return_value=json.dumps(document).encode()) as run:
+            self.assertEqual(LocalDockerInspector().image_identity(SandboxPolicy(IMAGE)), IDENTITY)
+        run.assert_called_once_with(("image", "inspect", IMAGE))
+
+    def test_invalid_json_rejected(self):
+        with self.assertRaises(DockerTransportError):
+            _decode(b"not json")
+
+    def test_prerequisites_do_not_claim_runtime(self):
+        inspector = Mock()
+        inspector.info.return_value = INFO
+        inspector.image_identity.return_value = IDENTITY
+        result = inspect_prerequisites(SandboxPolicy(IMAGE), inspector)
+        self.assertEqual(result["status"], "prerequisites-reported")
+        self.assertFalse(result["runtime_verified"])
+        self.assertFalse(result["execution_performed"])
+        self.assertFalse(result["quality_gate_passed"])
+
+    def test_reject_unsupported_daemon(self):
+        for override in ({"OSType": "windows"}, {"Architecture": "arm64"},
+                         {"ServerVersion": "24.0"}, {"KernelVersion": "5.11"},
+                         {"MemoryLimit": False}, {"SwapLimit": False},
+                         {"CpuCfsQuota": False}, {"PidsLimit": False},
+                         {"CgroupVersion": "1"}, {"SecurityOptions": []},
+                         {"SecurityOptions": ["name=seccomp,profile=unconfined"]}):
+            with self.subTest(override=override), self.assertRaises(DockerTransportError):
+                validate_daemon_info({**INFO, **override})
+
+    def test_failed_preflight_does_not_inspect_image(self):
+        inspector = Mock()
+        inspector.info.return_value = {}
+        with self.assertRaises(DockerTransportError):
+            inspect_prerequisites(SandboxPolicy(IMAGE), inspector)
+        inspector.image_identity.assert_not_called()
+
+    def test_invalid_image_id_rejected(self):
+        inspector = Mock()
+        inspector.info.return_value = INFO
+        inspector.image_identity.return_value = "bad"
+        with self.assertRaises(DockerTransportError):
+            inspect_prerequisites(SandboxPolicy(IMAGE), inspector)
+
+    def test_non_linux_never_invokes_docker(self):
+        with patch("codeaudit.infrastructure.docker_transport.sys.platform", "win32"):
+            with patch("subprocess.Popen") as popen:
+                with self.assertRaises(DockerTransportError):
+                    LocalDockerInspector().info()
+                popen.assert_not_called()
+
+    def test_missing_socket_never_invokes_docker(self):
+        with patch("codeaudit.infrastructure.docker_transport.sys.platform", "linux"):
+            with patch.object(Path, "stat", side_effect=FileNotFoundError):
+                with patch("subprocess.Popen") as popen:
+                    with self.assertRaises(DockerTransportError):
+                        LocalDockerInspector().info()
+                    popen.assert_not_called()
+
+
+    def test_transport_rejects_mutating_commands(self):
+        for args in (("start", "container"), ("run", IMAGE), ("pull", IMAGE),
+                     ("image", "inspect", "python:latest"), ("container", "rm", "id")):
+            with self.subTest(args=args), patch("subprocess.Popen") as popen:
+                with self.assertRaises(DockerTransportError):
+                    _run_readonly(args)
+                popen.assert_not_called()
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux pipe selector required")
+    def test_bounded_read_with_trusted_fixture(self):
+        with subprocess.Popen([sys.executable, "-I", "-c", "print('fixture')"],
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, shell=False) as process:
+            self.assertEqual(_read_bounded(process, 5, 32), b"fixture\n")
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux pipe selector required")
+    def test_oversized_response_rejected(self):
+        with subprocess.Popen([sys.executable, "-I", "-c", "print('x' * 64)"],
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, shell=False) as process:
+            try:
+                with self.assertRaises(DockerTransportError):
+                    _read_bounded(process, 5, 16)
+            finally:
+                if process.poll() is None:
+                    process.kill()
