@@ -31,7 +31,7 @@ inputs:
     required: false
     default: codeaudit
   output-file:
-    description: Where to write the report. Default is a file under RUNNER_TEMP.
+    description: Optional simple report basename (not a path), under a unique RUNNER_TEMP directory.
     required: false
     default: ''
   git-base:
@@ -99,6 +99,7 @@ runs:
     # ref you pin decides the harness version. The audited project is never
     # installed.
     - name: Install CodeAudit Harness
+      id: install
       shell: bash
       env:
         PYTHON: ${{ steps.python.outputs.python-path }}
@@ -106,24 +107,28 @@ runs:
         DEPENDENCY_LOCK: ${{ inputs.dependency-lock }}
       run: |
         set -euo pipefail
-        venv="$RUNNER_TEMP/codeaudit-venv"
-        src="$RUNNER_TEMP/codeaudit-src"
-        # Build from a copy so no build output lands in the action checkout,
-        # which is the audited workspace when the action is used as "./".
-        rm -rf "$src" && mkdir -p "$src"
+        umask 077
+        [[ "$RUNNER_TEMP" = /* && "$RUNNER_TEMP" != *$'\n'* && "$RUNNER_TEMP" != *$'\r'* ]]
+        root="$(mktemp -d "$RUNNER_TEMP/codeaudit-install.XXXXXXXX")"
+        venv="$root/venv"
+        src="$root/src"
+        mkdir -m 700 "$src" "$root/home" "$root/tmp"
         cp -R "$GITHUB_ACTION_PATH"/{pyproject.toml,README.md,LICENSE,src} "$src/"
-        "$PYTHON" -m venv "$venv"
+        cd "$root"
+        clean_env=(env -i PATH=/usr/bin:/bin HOME="$root/home" TMPDIR="$root/tmp" LANG=C.UTF-8 PIP_CONFIG_FILE=/dev/null)
+        "${clean_env[@]}" "$PYTHON" -I -m venv "$venv"
         spec="$src"
         if [[ -n "${ENGINES//[[:space:],]/}" || -n "$DEPENDENCY_LOCK" ]]; then
           spec="$src[verification]"
         fi
-        "$venv/bin/python" -m pip install --disable-pip-version-check --quiet "$spec"
-        echo "CODEAUDIT_VENV=$venv" >> "$GITHUB_ENV"
+        "${clean_env[@]}" "$venv/bin/python" -I -m pip install --disable-pip-version-check --no-input --no-cache-dir --index-url https://pypi.org/simple --only-binary=:all: --quiet "$spec"
+        printf 'venv=%s\n' "$venv" >> "$GITHUB_OUTPUT"
 
     - name: Run CodeAudit Harness
       id: audit
       shell: bash
       env:
+        CODEAUDIT_VENV: ${{ steps.install.outputs.venv }}
         INPUT_PATH: ${{ inputs.path }}
         INPUT_FORMAT: ${{ inputs.format }}
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
