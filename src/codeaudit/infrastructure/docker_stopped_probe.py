@@ -54,6 +54,7 @@ class _StoppedProbe:
             raise DockerTransportError("Container not owned by this probe.")
 
     def is_stopped(self, container_id: str) -> bool:
+        self.configuration_verified = False
         self._require_owned(container_id)
         document = _decode(_invoke_local(("container", "inspect", container_id)))
         if not isinstance(document, list) or len(document) != 1 or not isinstance(document[0], dict):
@@ -64,7 +65,6 @@ class _StoppedProbe:
                 and row.get("Image") == self._image_id and isinstance(state, dict)
                 and state.get("Status") == "created" and state.get("Running") is False
                 and type(state.get("Pid")) is int and state["Pid"] == 0)
-        self.configuration_verified = False
         if stopped:
             if self._policy is None:
                 raise DockerTransportError("Missing probe policy.")
