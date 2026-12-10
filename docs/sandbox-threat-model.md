@@ -143,3 +143,16 @@ or a runtime isolation result.
 ### Lifecycle failure diagnostics
 
 Runs [48622260019](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48622260019) and [48622268256](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48622268256) passed reported daemon and image prerequisites but returned incomplete lifecycle evidence with creation attempted, cleanup unverified and worker discard required. The failed operation is not identifiable from that report. To diagnose the next attempt, the transport drains stdout and stderr concurrently under the existing shared 1 MiB limit and deadline. It emits only fixed failure categories, never raw stderr. Incomplete lifecycle reports now identify the failed stage (preflight, create, identity, inspection/state, remove or absence) and a bounded diagnostic category. Cleanup failures take precedence in this diagnostic. These categories are hints, not proof of the daemon's actual state. Successful evidence has the unchanged exact schema. No create retry, force removal, start or relaxation of the isolation plan is introduced. The CI worker must still be discarded whenever required. Real lifecycle validation remains pending.
+
+### Recursive read-only mount compatibility
+
+Real CI runs 48622982794 and 48622993247 reported `create / mount-rejected`.
+The mount builder now explicitly sets `bind-propagation=rprivate` in addition
+to `readonly,bind-recursive=readonly`, rather than relying on the default.
+See [Docker bind mount documentation](https://docs.docker.com/engine/storage/bind-mounts/).
+This is a compatibility correction, not a proven root cause; the previous
+category did not distinguish missing sources or rejected recursive options.
+New fixed categories distinguish source absence, propagation rejection and
+recursive-read-only rejection. No fallback to writable or non-recursive
+mounts is introduced; ambiguous creation still requires worker discard.
+Live validation remains pending.
