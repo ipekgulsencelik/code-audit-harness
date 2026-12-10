@@ -23,7 +23,11 @@ def normalized_members(archive: tarfile.TarFile) -> list[tarfile.TarInfo]:
         if (not member.name or path.is_absolute() or ".." in path.parts
                 or str(path) != member.name or "\\" in member.name
                 or any(ord(ch) < 32 for ch in member.name)
-                or not (member.isdir() or member.isreg())
+                or member.type not in (tarfile.REGTYPE, tarfile.AREGTYPE, tarfile.DIRTYPE)
+                or (member.isdir() and member.size != 0)
+                or member.mode & ~0o777
+                or set(member.pax_headers) - {"path", "mtime", "atime", "ctime", "uid", "gid",
+                                             "uname", "gname", "size"}
                 or member.name in names or member.size < 0
                 or not path.parts or len(members) >= MAX_MEMBERS):
             raise ValueError("Invalid source distribution member.")
