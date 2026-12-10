@@ -118,8 +118,8 @@ python scripts/check_self_audit.py audit.sarif
 
 This is a repository regression gate, not a general SARIF schema validator
 or a formal SOLID proof. The policy, workflow and tests must be protected
-through independent repository review. External engines are not yet required
-for the full repository self-audit. The documented FAIL-before-INCOMPLETE
+through independent repository review. The separate multi-engine inventory requires complete evidence from Ruff,
+Bandit and Mypy; its findings are initially diagnostic, not a severity gate. The documented FAIL-before-INCOMPLETE
 exit-code priority remains unchanged.
 
 ## Dynamic verification (planning and inspection only)
@@ -149,3 +149,24 @@ Phase 3.2C adds the internal `infrastructure/docker_stopped_probe.py` adapter fo
 `RuleContext.aliases` is the module-scope view. No filesystem or execution
 access is introduced. This is flow-insensitive and not full Python name or
 symbol resolution; see [rule limitations](rules.md).
+
+## Multi-engine self-audit inventory
+
+Each Python matrix job runs the existing blocking architecture gate first,
+then audits the repository with Ruff, Bandit and Mypy on a Python-only
+snapshot. The second run must contain complete evidence from all five
+sources (builtin, module-graph, Ruff, Bandit and Mypy). The evidence checker
+rejects incomplete runs, inconsistent CLI/SARIF verdicts, malformed findings
+and missing engine statuses. A coherent FAIL verdict is retained as a FAIL
+in the artifact but does not yet block CI in this inventory stage. There are
+no finding suppressions or accepted baselines. Review the full SARIF report
+and severity/rule counts before promoting this stage to a blocking finding
+gate. The first architecture gate remains blocking. Engine completion is
+reported execution evidence, not proof of full rule coverage or a clean
+repository. The advisory network lookup is not included.
+
+```sh
+codeaudit . --require-tests --design-checks --graph-policy config/self-architecture.json --engine ruff --engine bandit --engine mypy --fail-on high --format sarif > multi-engine-audit.sarif
+code=$?
+python scripts/check_engine_evidence.py multi-engine-audit.sarif "$code"
+```
