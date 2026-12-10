@@ -1,5 +1,5 @@
 """Non-executing contracts for future isolated test acceptance."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 import re
 from typing import Protocol
@@ -71,8 +71,8 @@ class TestEvidenceAssessment:
     """Consistency assessment only; never a runtime authorization or gate."""
     status: ReportedTestStatus
     reason: str
-    runtime_verified: bool = False
-    quality_gate_passed: bool = False
+    runtime_verified: bool = field(default=False, init=False)
+    quality_gate_passed: bool = field(default=False, init=False)
 
 
 class IsolatedTestRunner(Protocol):
