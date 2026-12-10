@@ -27,11 +27,16 @@ def denied_write(directory):
     # this particular write was blocked by a read-only filesystem.
     path = Path(directory) / '.codeaudit-synthetic-write-probe'
     try:
-        with path.open('xb') as stream:
-            stream.write(b'fixture')
+        stream = path.open('xb')
     except OSError as error:
         return 'read-only' if error.errno == errno.EROFS else 'other-error'
-    path.unlink()
+    # Exclusive creation itself is a mutation. Once it succeeds, never
+    # interpret a subsequent write/close failure as read-only evidence.
+    try:
+        with stream:
+            stream.write(b'fixture')
+    finally:
+        path.unlink()
     return 'unexpected-write'
 
 def tmp_round_trip():
