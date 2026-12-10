@@ -87,5 +87,6 @@ def probe_stopped_container(policy: SandboxPolicy, *, trusted_disposable_worker:
     with tempfile.TemporaryDirectory(prefix="codeaudit-probe-", dir="/tmp") as tmp:
         lifecycle = _StoppedProbe(Path(tmp))
         result = prepare_stopped_probe(policy, LocalDockerInspector(), lifecycle)
-    result["discard_worker_required"] = result["creation_attempted"] and not result["cleanup_verified"]
+    result["discard_worker_required"] = (result["creation_attempted"]
+                                         and result["status"] != "stopped-probe-cleaned")
     return result
