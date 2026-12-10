@@ -2,6 +2,7 @@
 import importlib
 from pathlib import Path
 import unittest
+from typing import Any
 
 from codeaudit.application.audit import (
     DIRECTORY_MODE_CONSTRAINTS, GIT_MODE_CONSTRAINTS, AuditRequest, InvalidAuditRequest,
@@ -43,15 +44,17 @@ class OptionConstraintTest(unittest.TestCase):
         for field, message in DIRECTORY_MODE_CONSTRAINTS:
             with self.subTest(field=field):
                 with self.assertRaisesRegex(InvalidAuditRequest, message):
-                    AuditRequest(Path("."), **{field: True}).validate()
+                    options: dict[str, Any] = {field: True}
+                    AuditRequest(Path("."), **options).validate()
 
     def test_every_git_constraint(self):
-        values = {"graph_policy": Path("p.json"), "dependency_lock": "r.txt",
+        values: dict[str, Any] = {"graph_policy": Path("p.json"), "dependency_lock": "r.txt",
                   "engines": ("ruff",), "require_tests": True}
         for field, message in GIT_MODE_CONSTRAINTS:
             with self.subTest(field=field):
                 with self.assertRaisesRegex(InvalidAuditRequest, message):
-                    AuditRequest(Path("."), git_base="main", **{field: values[field]}).validate()
+                    options: dict[str, Any] = {field: values[field]}
+                    AuditRequest(Path("."), git_base="main", **options).validate()
 
     def test_valid_requests(self):
         AuditRequest(Path("."), git_base="main", git_trust_owner=True,
