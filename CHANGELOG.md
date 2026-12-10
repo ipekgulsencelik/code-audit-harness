@@ -8,6 +8,11 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Phase 3.3A — stopped isolation evidence
+
+- Verify the daemon-reported isolation configuration of the never-started probe, including selected resource, privilege, namespace, mount and fixed-command controls. Reject missing or mismatched required evidence.
+- Add a strict configuration_verified flag to the CI evidence schema v2 and nine regression tests. No container execution or runtime isolation claims; actual configuration validation awaits CI.
+
 ### Real Docker stopped-probe integration
 
 - Real lifecycle diagnostics identified `create / mount-rejected`. Explicitly set private recursive bind propagation while preserving forced recursive read-only mounting. Distinguish missing source, propagation and recursive-read-only failures. Add three regression tests. The underlying rejection reason and compatibility correction still require real CI verification.
