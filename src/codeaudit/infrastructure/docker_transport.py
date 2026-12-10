@@ -1,7 +1,4 @@
-"""Bounded, read-only Docker CLI transport for trusted Linux workers.
-
-No create, start, exec, pull, or remove command is exposed here.
-"""
+"""Bounded private Docker CLI transport and read-only inspector."""
 import json
 import os
 from pathlib import Path
@@ -51,6 +48,11 @@ def _run_readonly(args: tuple[str, ...]) -> bytes:
              and isinstance(args[2], str) and len(args[2]) <= 255
              and IMAGE_REFERENCE.fullmatch(args[2]) is not None)):
         raise DockerTransportError("Unsupported Docker inspection command.")
+    return _invoke_local(args)
+
+
+def _invoke_local(args: tuple[str, ...]) -> bytes:
+    """Private subprocess primitive; callers must construct restricted argv."""
     if sys.platform != "linux":
         raise DockerTransportError("A trusted Linux worker is required.")
     try:
