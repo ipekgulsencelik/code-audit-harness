@@ -41,7 +41,7 @@ class DockerPlanTest(unittest.TestCase):
         argv = self.args()
         self.assertEqual(argv.count("--mount"), 1)
         self.assertEqual(argv[argv.index("--mount") + 1],
-                         f"type=bind,src={SNAPSHOT},dst=/workspace,readonly,bind-recursive=readonly")
+                         f"type=bind,src={SNAPSHOT},dst=/workspace,readonly,bind-propagation=rprivate,bind-recursive=readonly")
         self.assertIn("/tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777", argv)
 
     def test_no_host_escape_flags(self):
@@ -69,7 +69,7 @@ class DockerPlanTest(unittest.TestCase):
 
     def test_spaces_remain_one_argument(self):
         argv = self.args(snapshot=PurePosixPath("/tmp/snapshot with spaces"))
-        self.assertIn("type=bind,src=/tmp/snapshot with spaces,dst=/workspace,readonly,bind-recursive=readonly", argv)
+        self.assertIn("type=bind,src=/tmp/snapshot with spaces,dst=/workspace,readonly,bind-propagation=rprivate,bind-recursive=readonly", argv)
 
 
     def test_image_evidence_matches_digest_and_platform(self):
@@ -120,3 +120,11 @@ class DockerPlanTest(unittest.TestCase):
                      "Architecture": "amd64", "Config": {}}]
         with self.assertRaisesRegex(ValueError, "volume evidence absent"):
             validate_image_evidence(SandboxPolicy(IMAGE), evidence)
+
+    def test_bind_propagation_and_recursive_readonly_are_explicit(self):
+        mount = self.args()[self.args().index("--mount") + 1].split(",")
+        self.assertIn("readonly", mount)
+        self.assertIn("bind-propagation=rprivate", mount)
+        self.assertIn("bind-recursive=readonly", mount)
+        self.assertNotIn("bind-recursive=writable", mount)
+        self.assertNotIn("bind-propagation=shared", mount)
