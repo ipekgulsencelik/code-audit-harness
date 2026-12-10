@@ -2,9 +2,13 @@
 
 ## Current status
 
-Planning only. No target code, Docker daemon, image pull or container is
-executed by this phase. A plan is not a runtime preflight, a passing test,
-or proof of isolation. The static audit remains the default and unchanged.
+Planning and read-only inspection only. No target code, image pull or
+container is executed. Phase 3.2B adds a read-only transport that can query
+the local Docker daemon (`docker info`, `docker image inspect`), but it is not
+wired into any command. A plan is not a runtime preflight, a passing test, or
+proof of isolation. The static audit remains the default and unchanged. See
+[architecture](architecture.md#dynamic-verification-planning-and-inspection-only)
+for the modules of each phase.
 
 ## Trust boundary
 

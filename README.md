@@ -95,7 +95,11 @@ not enforce anything.
 
 The report also has a **risk score**: the sum of per-finding weights (low 5,
 medium 15, high 35, critical 70), capped at 100. It is an uncalibrated triage
-signal and does not affect the exit code.
+signal and does not affect the exit code. Because it is capped, it saturates
+quickly: three high findings, or seven medium ones, already reach 100. A
+PASS can therefore still show `risk=100/100` when many findings sit below the
+`--fail-on` threshold. Compare finding counts by severity rather than the
+score.
 
 ## Rules
 
@@ -128,6 +132,7 @@ dependency (`DEP-*`) rules are opt-in. See the full
 | [Sandbox threat model](docs/sandbox-threat-model.md) | Phase 3.1 plan contract and requirements before dynamic execution |
 | [Adding a rule](docs/adding-a-rule.md) | How to add an AST rule or a verification engine |
 | [Contributing](CONTRIBUTING.md) | Development setup, checks and pull request conventions |
+| [Security policy](SECURITY.md) | How to report a vulnerability privately |
 | [Changelog](CHANGELOG.md) | Release and development history |
 
 ## Scope and limitations

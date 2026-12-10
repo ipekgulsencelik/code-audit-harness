@@ -52,6 +52,7 @@ class SourceTally:
         self.tests = 0
 
     def add(self, entry: object) -> None:
+        """Validate and analyze one provider entry, recording findings or an error."""
         entry = checked_source(entry, self.seen)
         if isinstance(entry, str):
             self.errors.append(entry)

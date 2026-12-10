@@ -6,6 +6,7 @@ from ..domain.rule_catalog import RULES
 
 
 def to_sarif(report: Report) -> dict:
+    """SARIF 2.1.0 document with rules, results, invocation status and run properties."""
     levels = {Severity.LOW: "note", Severity.MEDIUM: "warning",
               Severity.HIGH: "error", Severity.CRITICAL: "error"}
     rules = [{"id": rule.code, "shortDescription": {"text": rule.message},

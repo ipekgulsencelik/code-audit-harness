@@ -79,6 +79,6 @@ To add a rule or an engine, follow [adding a rule](docs/adding-a-rule.md).
 
 ## Reporting security issues
 
-Do not open a public issue for a vulnerability in the harness. Contact the
-maintainer privately through GitHub. See the
+Do not open a public issue for a vulnerability in the harness. Report it
+privately as described in [SECURITY.md](SECURITY.md). See the
 [security model](docs/security-model.md) for what is in and out of scope.

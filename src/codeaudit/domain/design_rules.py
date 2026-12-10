@@ -25,6 +25,7 @@ def local_nodes(function):
 
 
 def complexity(function):
+    """Estimated cyclomatic complexity of one function, excluding nested scopes."""
     score = 1
     for node in local_nodes(function):
         if isinstance(node, BRANCHES):
@@ -40,10 +41,12 @@ def complexity(function):
 
 
 def layer(parts):
+    """The first conventional layer name in a path, or None."""
     return next((part for part in parts if part in LAYER_RANK), None)
 
 
 def imports_in(node, path):
+    """Import targets of one node as name parts, with relative imports made absolute."""
     if isinstance(node, ast.Import):
         return [alias.name.split(".") for alias in node.names]
     if isinstance(node, ast.ImportFrom):
@@ -60,6 +63,7 @@ def imports_in(node, path):
 
 
 def constant_assertion(node):
+    """Whether a node is an always-true assertion (``assert True``, ``assertEqual(1, 1)``)."""
     if isinstance(node, ast.Assert):
         test = node.test
         if isinstance(test, ast.Constant):
@@ -116,6 +120,7 @@ def size_violations(tree, path, is_test_file):
 def placeholder_body(function):
     # Only empty/literal-only bodies are definite placeholders. Tests without
     # an assert can still be valid (raises, helpers, smoke tests).
+    """Whether a function body holds only ``pass``, literals or literal returns."""
     return all(isinstance(item, ast.Pass) or
                isinstance(item, ast.Expr) and isinstance(item.value, ast.Constant)
                or isinstance(item, ast.Return) and
@@ -124,6 +129,7 @@ def placeholder_body(function):
 
 
 def test_function_violations(function):
+    """TST001/TST002 findings for one test function."""
     body = list(local_nodes(function))
     for item in body:
         if constant_assertion(item):
@@ -147,5 +153,6 @@ DESIGN_CHECKS = (layer_violations, size_violations, test_quality_violations)
 
 
 def design_findings(tree, path, is_test_file):
+    """All design-check (rule key, line) pairs for one file."""
     for check in DESIGN_CHECKS:
         yield from check(tree, path, is_test_file)

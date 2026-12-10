@@ -8,6 +8,10 @@ from ..domain.ports import AdvisoryLookup, EngineError, InventoryReader
 
 def audit_inventory(report: Report, root: Path, relative: str,
                     reader: InventoryReader, advisory: AdvisoryLookup) -> Report:
+    """Merge advisory findings for the inventory at ``relative`` into ``report``.
+
+    Any read or lookup failure marks ``pip-audit`` incomplete.
+    """
     statuses = dict(report.engine_status)
     statuses.setdefault("builtin", "incomplete" if report.errors else "completed")
     try:

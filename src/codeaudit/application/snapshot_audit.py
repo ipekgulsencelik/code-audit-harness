@@ -18,6 +18,7 @@ class EntrySource:
     items: tuple[SourceFile | SourceError, ...]
 
     def entries(self) -> Iterator[SourceFile | SourceError]:
+        """Yield the recorded entries in their original order."""
         yield from self.items
 
 
@@ -25,6 +26,11 @@ def audit_snapshot(root: Path, severity: Severity, require_tests: bool, engines:
                    design_checks: bool, graph_policy: GraphPolicy | None, *,
                    snapshot_factory: SnapshotFactory, registry: EngineRegistry,
                    strategies: tuple[RuleStrategy, ...] | None = None) -> Report:
+    """Audit one snapshot with built-in rules, selected engines and the module graph.
+
+    A snapshot that cannot be built yields an incomplete report for every
+    selected evidence source.
+    """
     for engine in engines:
         registry.get(engine)
     try:

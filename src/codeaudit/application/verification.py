@@ -12,6 +12,7 @@ RESERVED_ENGINE_NAMES = frozenset({"builtin", "module-graph", "pip-audit"})
 
 
 class EngineRegistry:
+    """Named verification engines; names are unique and not reserved."""
     def __init__(self, engines: Iterable[AuditEngine]):
         self._engines: dict[str, AuditEngine] = {}
         for engine in engines:
@@ -21,9 +22,11 @@ class EngineRegistry:
 
     @property
     def names(self) -> tuple[str, ...]:
+        """Registered engine names in registration order."""
         return tuple(self._engines)
 
     def get(self, name: str) -> AuditEngine:
+        """The engine called ``name``; raises ValueError if unknown."""
         try:
             return self._engines[name]
         except KeyError:
@@ -32,6 +35,10 @@ class EngineRegistry:
 
 def run_verification(report: Report, context: AuditContext,
                      registry: EngineRegistry, selected: tuple[str, ...]) -> Report:
+    """Run the selected engines and merge their validated findings into ``report``.
+
+    An engine that fails or returns invalid evidence is marked incomplete.
+    """
     engines = [registry.get(name) for name in dict.fromkeys(selected)]
     statuses = dict(report.engine_status)
     statuses.setdefault("builtin", "incomplete" if report.errors else "completed")

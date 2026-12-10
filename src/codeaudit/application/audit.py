@@ -12,6 +12,7 @@ class InvalidAuditRequest(ValueError):
 
 @dataclass(frozen=True)
 class AuditRequest:
+    """User-selected audit options, independent of the CLI."""
     root: Path
     severity: Severity = Severity.HIGH
     require_tests: bool = False
@@ -24,6 +25,7 @@ class AuditRequest:
     allow_no_python_changes: bool = False
 
     def validate(self) -> None:
+        """Reject options the selected mode does not support (InvalidAuditRequest)."""
         constraints = DIRECTORY_MODE_CONSTRAINTS if self.git_base is None else GIT_MODE_CONSTRAINTS
         for field, message in constraints:
             if getattr(self, field):
@@ -44,28 +46,36 @@ GIT_MODE_CONSTRAINTS: tuple[tuple[str, str], ...] = (
 
 
 class DirectoryAudit(Protocol):
+    """Audits a directory tree."""
     def run(self, request: AuditRequest) -> Report:
+        """Return a report; failures become report errors, never exceptions."""
         ...
 
 
 class GitAudit(Protocol):
+    """Audits the Python files changed between two commits."""
     def run(self, request: AuditRequest) -> Report:
+        """Return a report; failures become report errors, never exceptions."""
         ...
 
 
 class DependencyAudit(Protocol):
+    """Adds advisory evidence for a pinned inventory to a report."""
     def run(self, report: Report, root: Path, relative: str) -> Report:
+        """Return ``report`` with advisory findings or an incomplete status merged in."""
         ...
 
 
 @dataclass(frozen=True)
 class AuditService:
+    """Entry use case: validates a request and routes it to the right audit."""
     directory: DirectoryAudit
     git: GitAudit
     dependencies: DependencyAudit
     engine_names: tuple[str, ...]
 
     def execute(self, request: AuditRequest) -> Report:
+        """Run the audit described by ``request`` and return its report."""
         request.validate()
         if any(name not in self.engine_names for name in request.engines):
             raise InvalidAuditRequest("Unknown verification engine.")

@@ -13,12 +13,14 @@ MAX_POLICY_BYTES = 65536
 
 @dataclass(frozen=True)
 class GraphPolicy:
+    """Trusted architecture policy: the package, its source root and forbidden edges."""
     package: str
     source_root: str
     forbidden: tuple[tuple[str, str], ...] = ()
 
 
 def valid_module(name):
+    """Whether ``name`` is a dotted sequence of Python identifiers."""
     return isinstance(name, str) and all(part.isidentifier() for part in name.split("."))
 
 
@@ -48,10 +50,15 @@ def parse_policy(data: object) -> GraphPolicy:
 
 
 def within(name, prefix):
+    """Whether module ``name`` is ``prefix`` or inside it."""
     return name == prefix or name.startswith(prefix + ".")
 
 
 def index_modules(files, policy):
+    """Map module names of the declared package to files, plus all package names.
+
+    Raises ValueError on an ambiguous layout or when no module is found.
+    """
     root = PurePosixPath(policy.source_root)
     modules = {}
     packages = set()
@@ -82,6 +89,7 @@ def index_modules(files, policy):
 
 
 def import_targets(node, module, is_package, known):
+    """Absolute modules imported by one node; None marks an unresolvable relative import."""
     if isinstance(node, ast.Import):
         return [a.name for a in node.names]
     if not isinstance(node, ast.ImportFrom):

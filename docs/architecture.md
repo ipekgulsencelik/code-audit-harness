@@ -22,22 +22,22 @@ cli.py ──► bootstrap.py (composition root)
 
 | Path | Responsibility |
 | --- | --- |
-| `domain/models.py` | Immutable `Finding` and `Report`, severity weights, risk score and exit-code policy |
+| `domain/models.py` | Immutable `Finding` and `Report`, severity weights, risk score, exit-code policy and the single report order (`ordered`) |
 | `domain/ports.py` | Structural contracts: `SourceProvider`, `AuditEngine`, `ProcessRunner`, `GitSnapshotReader`, `InventoryReader`, `AdvisoryLookup` |
 | `domain/rule_catalog.py` | Rule IDs, severities, messages and remediation for built-in rules |
-| `domain/ast_rules.py` | `RuleStrategy` protocol, built-in AST rule strategies and the shared `analyze_ast` analyzer |
+| `domain/ast_rules.py` | `RuleStrategy` protocol, the `@node_rule` registry that builds `DEFAULT_STRATEGIES`, built-in rule predicates and the shared `analyze_ast` analyzer |
 | `domain/design_rules.py` | Opt-in design checks (`DESIGN_CHECKS`): layer, size and test-quality heuristics, each independent |
 | `domain/module_graph.py` | Graph policy model and validation, module indexing, import resolution and cycle detection over in-memory sources |
 | `domain/limits.py` | Shared size limits |
-| `application/audit.py` | `AuditRequest` validation and `AuditService`, which routes to directory, Git and dependency audits |
-| `application/source_audit.py` | Analyzes typed source records from any `SourceProvider` |
-| `application/git_audit.py` | Compares two committed trees through a `GitSnapshotReader` |
+| `application/audit.py` | `AuditRequest` with table-driven option checks per mode, and `AuditService`, which routes to directory, Git and dependency audits |
+| `application/source_audit.py` | Validates typed source records from any `SourceProvider` and analyzes them; `analyze_bytes` is shared with Git mode |
+| `application/git_audit.py` | Compares two committed trees through a `GitSnapshotReader` and reads bounded, regular blobs |
 | `application/snapshot_audit.py` | Snapshot audit: built-in rules, selected engines and the module graph over one snapshot |
 | `application/graph_audit.py` | Merges module-graph evidence into a report |
-| `application/verification.py` | `EngineRegistry` and engine orchestration with evidence validation |
+| `application/verification.py` | `EngineRegistry`, reserved evidence names and engine orchestration with evidence validation |
 | `application/dependency_audit.py` | Merges advisory evidence into a report |
 | `infrastructure/source_provider.py` | `FilesystemSourceProvider`: bounded, symlink-safe directory reading |
-| `infrastructure/snapshot.py` | `temporary_snapshot`: Python-only temporary copy used by engines and the module graph |
+| `infrastructure/snapshot.py` | `temporary_snapshot`: Python-only temporary copy used by engines and the module graph; unreadable entries are skipped and replayed as errors |
 | `infrastructure/graph_policy.py` | Reads a trusted policy file |
 | `infrastructure/git_reader.py` | `GitReader`: hardened `git` subprocess adapter |
 | `infrastructure/process.py` | `LocalProcessRunner`: `python -I -m <tool>` with timeout and filtered environment |
@@ -46,7 +46,7 @@ cli.py ──► bootstrap.py (composition root)
 | `infrastructure/audit_adapters.py` | Adapters that connect `AuditService` to the application use cases; all collaborators are injected |
 | `presentation/formatters.py` | `FORMATTERS` registry: text, JSON and SARIF rendering |
 | `presentation/sarif.py` | SARIF 2.1.0 serialization |
-| `bootstrap.py` | Composition root: chooses the rule set, engines, process runners and adapters |
+| `bootstrap.py` | Composition root: chooses the rule set, engines, process runners and adapters; the compatibility facades also take their concrete runners from here |
 | `cli.py` | Argument parsing; turns options into an `AuditRequest` and renders the report |
 
 `scanner.py`, `rules.py`, `design.py`, `engines.py`, `git_scan.py`,
@@ -64,9 +64,10 @@ code should import from the layered packages.
    - **Directory with engines or a graph policy:** `audit_snapshot` asks the
      injected `SnapshotFactory` for a snapshot, reads it once, runs the
      built-in rules and each selected engine on it, then merges the
-     module-graph findings.
+     module-graph findings. Files that could not be copied are reported as
+     errors; the module graph needs every file and is then incomplete.
    - **Git:** `GitReader` lists both trees, and each changed Python blob goes
-     through `analyze_ast`.
+     through `analyze_bytes` → `analyze_ast`.
 3. If `--dependency-lock` is set, advisory findings are merged in.
 4. The `Report` decides the exit code, and a formatter renders it.
 
@@ -75,10 +76,13 @@ an `incomplete` engine status instead of raising.
 
 ## Extension points
 
-- **AST rules:** implement `RuleStrategy.evaluate(context)` and pass it to
-  `analyze(source, path, extra_strategies=(...))`, add it to
-  `DEFAULT_STRATEGIES`, or inject a different rule set (`RuleSet`) into the
-  adapters in `bootstrap.py`. See [adding a rule](adding-a-rule.md).
+- **AST rules:** for a node-level built-in rule, add its `RULES` entry and a
+  predicate decorated with `@node_rule("key")`; `DEFAULT_STRATEGIES` is built
+  from those registrations. For anything else, implement
+  `RuleStrategy.evaluate(context)` and pass it to
+  `analyze(source, path, extra_strategies=(...))`, or inject a different rule
+  set (`RuleSet`) into the adapters in `bootstrap.py`. See
+  [adding a rule](adding-a-rule.md).
 - **Design checks:** add a function yielding `(rule key, line)` to
   `DESIGN_CHECKS` in `domain/design_rules.py`.
 - **Output formats:** add a renderer to `FORMATTERS` in
@@ -96,9 +100,12 @@ register plugins, rules or configuration.
 
 ## Known structural debt
 
-- `AuditRequest` carries the options of every mode, and adding a new audit
-  mode still means extending `AuditRequest.validate` and `AuditService`.
-- The finding sort order is repeated in a few application modules.
+- `AuditRequest` carries the options of every mode and is passed whole to
+  each adapter, which uses only part of it. A new option needs a row in the
+  mode constraint tables; a new audit mode still means extending
+  `AuditRequest` and `AuditService`.
+- The root compatibility facades duplicate the public import surface. They
+  are kept so existing import paths keep working.
 
 ## Repository architecture gate
 
@@ -118,19 +125,20 @@ through independent repository review. External engines are not yet required
 for the full repository self-audit. The documented FAIL-before-INCOMPLETE
 exit-code priority remains unchanged.
 
-## Dynamic verification (Phase 3.1, planning only)
+## Dynamic verification (planning and inspection only)
 
-`domain/sandbox.py` defines validated immutable resource policy;
-`application/sandbox_plan.py` produces a deterministic declarative plan;
-`sandbox_cli.py` is a separate presentation entry point. No execution adapter
-exists yet. This separation keeps static audit verdicts independent of future
-runtime evidence. See [sandbox threat model](sandbox-threat-model.md).
+**Current state:** no target code is ever executed, and nothing below is
+wired into `bootstrap.py` or the `codeaudit` command. The static audit verdict
+does not depend on any of it.
 
-Phase 3.2A adds `infrastructure/docker_plan.py`, a pure Docker argv builder
-and image metadata validator. There is still no executable Docker transport.
-The existing static audit and sandbox-plan CLI are unchanged.
+| Module | Phase | What it does |
+| --- | --- | --- |
+| `domain/sandbox.py` | 3.1 | Validated, immutable resource policy with digest-pinned images |
+| `application/sandbox_plan.py`, `sandbox_cli.py` | 3.1 | Deterministic declarative plan, printed by the separate `codeaudit-sandbox-plan` command |
+| `infrastructure/docker_plan.py` | 3.2A | Pure Docker `create` argv builder and image metadata validator; runs no process |
+| `infrastructure/docker_transport.py` | 3.2B | Read-only, bounded `docker info` and `docker image inspect` over the local socket |
+| `infrastructure/docker_preflight.py` | 3.2B | Reports daemon and image prerequisites from that evidence |
+| `infrastructure/docker_lifecycle.py` | 3.2B | Stopped-probe contract; container creation and removal exist only as test fakes |
 
-Phase 3.2B adds `docker_transport.py` (read-only bounded inspection),
-`docker_preflight.py` (reported prerequisites) and `docker_lifecycle.py`
-(stopped-probe contract with fake-only mutation). No dynamic execution is
-wired to the composition root.
+See the [sandbox threat model](sandbox-threat-model.md) before adding any
+runtime adapter.
