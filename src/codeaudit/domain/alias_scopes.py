@@ -23,7 +23,7 @@ class AliasScope(Mapping[str, str]):
         self.declared: set[str] = set()
 
     def __getitem__(self, name: str) -> str:
-        scope = self
+        scope: AliasScope | None = self
         while scope is not None:
             if name in scope.explicit:
                 return scope.explicit[name]
@@ -36,7 +36,7 @@ class AliasScope(Mapping[str, str]):
 
     def __iter__(self) -> Iterator[str]:
         seen: set[str] = set()
-        scope = self
+        scope: AliasScope | None = self
         while scope is not None:
             for name in sorted(scope.explicit.keys() | scope.starred.keys() |
                                (scope.locals - scope.declared)):
