@@ -15,9 +15,10 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: python -m pip install -e ".[verification]"
       - run: python -m unittest discover -s tests -v
-      - run: codeaudit . --require-tests --fail-on high --format json
-      - name: SARIF self-audit
-        run: codeaudit . --require-tests --fail-on high --format sarif > audit.sarif
+      - name: Architecture and design self-audit
+        run: codeaudit . --require-tests --design-checks --graph-policy config/self-architecture.json --fail-on high --format sarif > audit.sarif
+      - name: Verify self-audit evidence
+        run: python scripts/check_self_audit.py audit.sarif
       - uses: actions/upload-artifact@v4
         if: always()
         with:
