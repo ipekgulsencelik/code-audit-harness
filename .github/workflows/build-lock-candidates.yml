@@ -1,0 +1,67 @@
+name: Build lock and reproducibility candidates
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'pyproject.toml'
+      - 'requirements/build-roots.txt'
+      - 'scripts/generate_dependency_lock.py'
+      - 'scripts/compare_builds.py'
+      - '.github/workflows/build-lock-candidates.yml'
+  push:
+    branches:
+      - security/build-lock-reproducibility
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Generate build lock candidate
+        run: |
+          set -euo pipefail
+          umask 077
+          evidence="$RUNNER_TEMP/build-lock-evidence"
+          mkdir -p "$evidence"
+          python scripts/generate_dependency_lock.py --roots-file requirements/build-roots.txt --roots > "$evidence/roots.txt"
+          python -m pip --isolated install --disable-pip-version-check --no-input --no-cache-dir --index-url https://pypi.org/simple --only-binary=:all: --dry-run --ignore-installed --report "$evidence/pip-report.json" -r "$evidence/roots.txt"
+          python scripts/generate_dependency_lock.py --roots-file requirements/build-roots.txt --report "$evidence/pip-report.json" --python-version 3.12 > "$evidence/build-py3.12-linux-x86_64.txt"
+      - name: Build twice with locked tooling
+        run: |
+          set -euo pipefail
+          umask 022
+          evidence="$RUNNER_TEMP/build-lock-evidence"
+          work="$(mktemp -d "$RUNNER_TEMP/codeaudit-build.XXXXXXXX")"
+          export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
+          export TZ=UTC LC_ALL=C.UTF-8 PYTHONHASHSEED=0
+          git archive --format=tar HEAD > "$work/source.tar"
+          printf '%s\n' "$SOURCE_DATE_EPOCH" > "$evidence/source-date-epoch.txt"
+          for run in first second; do
+            mkdir -p "$work/$run/source" "$evidence/$run"
+            tar -xf "$work/source.tar" -C "$work/$run/source"
+            python -m venv "$work/$run/venv"
+            interpreter="$work/$run/venv/bin/python"
+            "$interpreter" -m pip --isolated install --disable-pip-version-check --no-input --no-cache-dir --index-url https://pypi.org/simple --only-binary=:all: --require-hashes --ignore-installed -r "$evidence/build-py3.12-linux-x86_64.txt"
+            "$interpreter" -m pip check
+            "$interpreter" -m build --no-isolation --outdir "$evidence/$run" "$work/$run/source"
+            "$interpreter" -m twine check --strict "$evidence/$run/"*
+          done
+          printf '%s\n' "Both locked installations and package metadata checks completed." > "$evidence/build-verification.txt"
+      - name: Compare independent distributions
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/build-lock-evidence"
+          python scripts/compare_builds.py "$evidence/first" "$evidence/second" | tee "$evidence/reproducibility.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: build-lock-and-reproducibility-py3.12-linux-x86_64
+          path: ${{ runner.temp }}/build-lock-evidence/
+          if-no-files-found: error
