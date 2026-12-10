@@ -54,12 +54,10 @@ class IsolatedTestEvidenceTest(unittest.TestCase):
         self.assertFalse(result.quality_gate_passed)
 
     def test_assessment_cannot_initialize_authorization_flags(self):
-        with self.assertRaises(ValueError):
-            replace(TestEvidenceAssessment(ReportedTestStatus.REPORTED_PASS, "fixture"),
-                    runtime_verified=True)
-        with self.assertRaises(ValueError):
-            replace(TestEvidenceAssessment(ReportedTestStatus.REPORTED_PASS, "fixture"),
-                    quality_gate_passed=True)
+        for key in ("runtime_verified", "quality_gate_passed"):
+            changes: dict[str, Any] = {key: True}
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                replace(TestEvidenceAssessment(ReportedTestStatus.REPORTED_PASS, "fixture"), **changes)
 
     def test_test_failure_or_error_is_distinct_from_incomplete(self):
         for failed, errors in ((1, 0), (0, 1), (1, 1)):
@@ -120,6 +118,7 @@ class IsolatedTestEvidenceTest(unittest.TestCase):
         self.assertEqual(assess_test_evidence(self.request(), row).reason, "exit-code-mismatch")
 
     def test_untyped_report_rejected(self):
-        for value in (None, {}, True, "reported-pass"):
+        values: tuple[object, ...] = (None, {}, True, "reported-pass")
+        for value in values:
             with self.subTest(value=value):
                 self.assertEqual(assess_test_evidence(self.request(), value).reason, "invalid-evidence")
