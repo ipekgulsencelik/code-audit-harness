@@ -1,0 +1,69 @@
+# Phase 3.1 — sandbox threat model and execution contract
+
+## Current status
+
+Planning only. No target code, Docker daemon, image pull or container is
+executed by this phase. A plan is not a runtime preflight, a passing test,
+or proof of isolation. The static audit remains the default and unchanged.
+
+## Trust boundary
+
+The input may be AI-generated or malicious. Trust only the harness and its
+protected configuration, independently approved digest-pinned runtime images,
+the local Linux daemon and disposable worker VM. Never run hostile inputs on
+a developer workstation or a worker holding production credentials.
+Docker containers share a kernel; rootless Docker is defense in depth, not
+a substitute for a disposable VM. Images may contain unsafe configuration
+even when digest-pinned. Inspect and approve them separately.
+
+## Required controls for future runner
+
+| Threat | Required mitigation |
+| --- | --- |
+| Network access / exfiltration | Network none, no published ports, no sockets or inherited host environment |
+| Privilege escalation | Nonroot UID/GID 65532, drop all capabilities, no-new-privileges, default or stronger seccomp and LSM; no privileged mode |
+| Host data modification | Read-only root, fresh Python-only snapshot read-only, no other host mounts, no image-declared extra volumes |
+| Resource exhaustion | Hard cgroup CPU, memory and PID limits; bounded tmpfs, no swap beyond memory, output cap, enforced deadline |
+| Supply chain | Approved preloaded digest, no automatic pull, no target install or arbitrary image entrypoint |
+| Orphan execution | Unique container identity, explicit stop/remove, verified cleanup even on timeout |
+| Forged test results | Exit code alone is insufficient; independent acceptance evidence and explicit incomplete status |
+
+The future runner must verify effective limits and daemon configuration
+before starting a container. If any prerequisite or cleanup fails, return
+INCOMPLETE. Never fall back to running target code on the host.
+
+## Policy interface
+
+`codeaudit-sandbox-plan --image <approved-registry/repository@sha256:digest>`
+prints JSON. Substitute a real approved image reference; the angle-bracket
+placeholder is not a command to run literally. Only explicit lowercase
+registry/repository references with a 64-character SHA-256 digest are accepted.
+Tags, custom registry ports and implicit registries are not supported in
+this first version.
+
+Defaults: 1000 CPU millicores, 512 MiB RAM, 64 PIDs, 60 seconds, 64 MiB tmpfs.
+Limits are conservative engineering defaults, not benchmarks. Allowed
+overrides: CPU 100–2000 millicores, memory 128–2048 MiB, PIDs 16–128,
+timeout 1–300 seconds. No flags disable security controls.
+
+Exit 0 indicates only a valid plan; exit 2 indicates invalid input.
+The JSON always has status planned, execution_performed false,
+runtime_verified false and quality_gate_passed false.
+
+## Acceptance criteria before enabling execution
+
+- Verify local daemon, Linux worker, trusted image digest and effective
+  cgroup/network/mount/security controls.
+- Test cleanup, missing image, timeout, OOM, nonzero exit, and bounded output
+  on trusted synthetic fixtures only.
+- Fail closed on unverifiable isolation, incomplete evidence or cleanup.
+- Keep dynamic execution opt-in and separate from static audit verdicts.
+- Document the limits of hidden tests, coverage and mutation evidence.
+
+## References
+
+- [Docker container create options](https://docs.docker.com/reference/cli/docker/container/create/)
+- [Docker resource constraints](https://docs.docker.com/engine/containers/resource_constraints/)
+- [Docker Engine security](https://docs.docker.com/engine/security/)
+- [Docker rootless mode](https://docs.docker.com/engine/security/rootless/)
+- [Docker none network driver](https://docs.docker.com/engine/network/drivers/none)
