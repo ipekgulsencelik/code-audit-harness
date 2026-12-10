@@ -265,3 +265,7 @@ are future prerequisites.
 ### Phase 3.4B.2 — bundle materialization adapter
 
 `infrastructure/bundle_materialization.py` owns Linux filesystem I/O and private temporary directory lifetimes. It depends inward on the bundle domain records and pure request-binding assessor. `prepare_bundles` validates the request before creating the staging tree, writes exact bytes into separate target and suite directories and verifies the complete inventory before yielding. `verify_prepared` uses descriptor-relative no-follow reads and exact metadata/content checks before recomputing the digests. No change to the existing static snapshot, runner protocol, composition root or CLI. This is preparation only, not a runtime mount or authenticated execution authorization.
+
+### Phase 3.4B.3 — pinned run approval
+
+`infrastructure/run_approval_manifest.py` verifies bounded raw JSON bytes against a mandatory external protected digest before strict decoding and request construction. `application/run_approval.py` compares that independently approved request with the complete candidate and actual target/suite bundle digests. The result distinguishes a content approval match from execution authorization, runtime verification and the static quality gate; the latter flags are always false by construction. The pure application assessor has no I/O and depends inward on the existing bundle contract. No CLI, concrete runner or pin provisioning mechanism is wired. Authentication of approvers and safe runtime handoff remain future prerequisites.
