@@ -8,6 +8,12 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Verified dependency locks
+
+- Adopt three exact verification lock candidates (35 packages each) from the successful PR #34 Linux x86_64 matrix; retain original bytes and record artifact provenance.
+- Require validated hash-checked fresh-venv installs in repository CI and release tests. Add six lock validation tests. No unlocked fallback for those targets.
+- Build dependencies, composite action, default local installations, non-Linux targets and live advisory checks remain outside this adoption.
+
 ### Dependency integrity
 
 - Generate platform-specific verification dependency lock candidates from pip report v1, with strict origin, version, digest, direct pin and platform validation.

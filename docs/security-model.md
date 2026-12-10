@@ -125,8 +125,17 @@ platform, exact root pins, canonical unique names, numeric versions, PyPI
 wheel URLs and SHA-256 digests; it rejects direct and yanked artifacts.
 The workflow tests each candidate in a fresh venv with `--require-hashes`,
 `pip check` and tool version smoke tests. It uploads evidence only on success.
-Generated candidates are not automatically committed or used by production
-installations. Review the full resolved inventory, hashes and advisory
-exposure before adopting any lock. Build dependencies, other platforms,
-trusted pip/interpreter bootstrap and default installation paths are not yet
-locked. A hash verifies artifact identity, not the absence of vulnerabilities.
+Generated candidates are not automatically committed. The first three locks
+were adopted from successful PR #34 artifacts after comparing their archive
+digests, exact roots, report wheel hashes and committed bytes. Repository CI
+and release tests enforce those locks without an unlocked fallback. Advisory
+exposure has not yet been checked live. Build dependencies, other platforms,
+trusted pip/interpreter bootstrap, composite action and default local
+installation paths are not yet locked. A hash verifies artifact identity, not the absence of vulnerabilities.
+
+The committed lock grammar accepts only canonical numeric pins and one SHA-256
+per line; direct pins must match pyproject.toml. Fresh virtual environments
+prevent already-installed packages from bypassing hash checking. Local harness
+installation uses `--no-deps` after locked installation. The lock includes pip
+as a resolved verification dependency but the initial venv pip remains a
+trusted bootstrap. The provenance document records the source artifacts.
