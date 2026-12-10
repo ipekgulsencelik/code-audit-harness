@@ -53,8 +53,8 @@ def validate_privileges(host: dict, config: dict) -> None:
 
 def validate_mounts(host: dict, row: dict, snapshot: PurePosixPath) -> None:
     declared = host.get("Mounts")
-    _require(isinstance(declared, list) and len(declared) == 1
-             and isinstance(declared[0], dict), "isolation-mounts")
+    if not isinstance(declared, list) or len(declared) != 1 or not isinstance(declared[0], dict):
+        raise DockerTransportError("Stopped isolation configuration unverified.", "isolation-mounts")
     mount = declared[0]
     _require(_exact(mount, {"Type": "bind", "Source": str(snapshot),
                             "Target": "/workspace", "ReadOnly": True}),
@@ -64,8 +64,8 @@ def validate_mounts(host: dict, row: dict, snapshot: PurePosixPath) -> None:
              _exact(options, {"Propagation": "rprivate", "ReadOnlyForceRecursive": True}),
              "isolation-mounts")
     actual = row.get("Mounts")
-    _require(isinstance(actual, list) and len(actual) == 1
-             and isinstance(actual[0], dict), "isolation-mounts")
+    if not isinstance(actual, list) or len(actual) != 1 or not isinstance(actual[0], dict):
+        raise DockerTransportError("Stopped isolation configuration unverified.", "isolation-mounts")
     _require(_exact(actual[0], {"Type": "bind", "Source": str(snapshot),
                                 "Destination": "/workspace", "RW": False,
                                 "Propagation": "rprivate"}), "isolation-mounts")
