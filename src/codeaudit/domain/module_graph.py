@@ -110,14 +110,14 @@ def import_targets(node, module, is_package, known):
     return [prefix, *children]
 
 
-def cyclic_components(graph):
+def cyclic_components(graph: Mapping[str, set[str]]) -> list[tuple[str, ...]]:
     """Iterative Kosaraju SCC, avoiding recursive traversal depth limits."""
-    visited = set()
-    order = []
+    visited: set[str] = set()
+    order: list[str] = []
     for start in sorted(graph):
         if start in visited:
             continue
-        stack = [(start, False)]
+        stack: list[tuple[str, bool]] = [(start, False)]
         while stack:
             node, finish = stack.pop()
             if finish:
@@ -133,19 +133,19 @@ def cyclic_components(graph):
         for target in targets:
             reverse[target].add(source)
     visited.clear()
-    components = []
+    components: list[tuple[str, ...]] = []
     for start in reversed(order):
         if start in visited:
             continue
-        members = set()
-        stack = [start]
-        while stack:
-            node = stack.pop()
+        members: set[str] = set()
+        pending = [start]
+        while pending:
+            node = pending.pop()
             if node in visited:
                 continue
             visited.add(node)
             members.add(node)
-            stack.extend(reverse[node] - visited)
+            pending.extend(reverse[node] - visited)
         if len(members) > 1 or start in graph[start]:
             components.append(tuple(sorted(members)))
     return sorted(components)
