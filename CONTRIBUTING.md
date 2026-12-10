@@ -82,3 +82,14 @@ To add a rule or an engine, follow [adding a rule](docs/adding-a-rule.md).
 Do not open a public issue for a vulnerability in the harness. Report it
 privately as described in [SECURITY.md](SECURITY.md). See the
 [security model](docs/security-model.md) for what is in and out of scope.
+
+## Dependency lock candidates
+
+Use the separate `Dependency lock candidates` workflow for a reviewed
+verification dependency refresh. It derives roots from `pyproject.toml`,
+resolves wheel-only reports for CPython 3.11–3.13 on Linux x86_64, then
+verifies hash-checked installs. Download each successful artifact and
+review its report, candidate requirements and verification marker. Do not
+commit synthetic fixture hashes or automatically promote fresh resolution
+results. Existing install commands are unchanged until a reviewed lock is
+adopted. Build and non-Linux lock targets are separate future work.
