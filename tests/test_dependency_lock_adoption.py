@@ -51,17 +51,25 @@ class DependencyLockAdoptionTest(unittest.TestCase):
         self.assertGreaterEqual(len(pins), len(expected))
 
     def test_build_lock_selection(self):
-        with patch("scripts.check_dependency_lock.sys.version_info", SimpleNamespace(major=3, minor=12)), \
-                patch("scripts.check_dependency_lock.sys.platform", "linux"), \
-                patch("scripts.check_dependency_lock.sys.implementation", SimpleNamespace(name="cpython")), \
-                patch("scripts.check_dependency_lock.platform.machine", return_value="x86_64"):
+        fake_sys = SimpleNamespace(version_info=SimpleNamespace(major=3, minor=12),
+                                   platform="linux", implementation=SimpleNamespace(name="cpython"))
+        with patch("scripts.check_dependency_lock.sys", fake_sys), patch(
+                "scripts.check_dependency_lock.platform.machine", return_value="x86_64"):
             self.assertEqual(selected_lock("build"), Path("requirements/build-py3.12-linux-x86_64.txt"))
 
     def test_build_profile_rejects_unlocked_python(self):
-        with patch("scripts.check_dependency_lock.sys.version_info", SimpleNamespace(major=3, minor=11)), \
-                patch("scripts.check_dependency_lock.sys.platform", "linux"), \
-                patch("scripts.check_dependency_lock.sys.implementation", SimpleNamespace(name="cpython")), \
-                patch("scripts.check_dependency_lock.platform.machine", return_value="x86_64"):
+        fake_sys = SimpleNamespace(version_info=SimpleNamespace(major=3, minor=11),
+                                   platform="linux", implementation=SimpleNamespace(name="cpython"))
+        with patch("scripts.check_dependency_lock.sys", fake_sys), patch(
+                "scripts.check_dependency_lock.platform.machine", return_value="x86_64"):
+            with self.assertRaises(ValueError):
+                selected_lock("build")
+
+    def test_build_profile_rejects_unlocked_architecture(self):
+        fake_sys = SimpleNamespace(version_info=SimpleNamespace(major=3, minor=12),
+                                   platform="linux", implementation=SimpleNamespace(name="cpython"))
+        with patch("scripts.check_dependency_lock.sys", fake_sys), patch(
+                "scripts.check_dependency_lock.platform.machine", return_value="aarch64"):
             with self.assertRaises(ValueError):
                 selected_lock("build")
 
