@@ -2,7 +2,7 @@
 
 ## Current status
 
-Planning, read-only inspection and an internal stopped-container probe are implemented. No target code or container process is executed. The separate CI integration job explicitly provisions a digest-pinned fixture outside the harness. Phase 3.2B adds a read-only transport that can query
+Planning, read-only inspection and an internal stopped-container probe are implemented. Separate CI-only fixed synthetic fixtures have also exercised twelve selected runtime controls, OOM and cooperative timeout termination. No audited target code is executed. Each integration job explicitly provisions a digest-pinned fixture outside the harness. Phase 3.2B adds a read-only transport that can query
 the local Docker daemon (`docker info`, `docker image inspect`), but it is not
 wired into any command. A plan is not a runtime preflight, a passing test, or
 proof of isolation. The static audit remains the default and unchanged. See
@@ -332,3 +332,31 @@ This tests one cooperative fixture, not arbitrary process-tree termination,
 strict end-to-end deadlines, noncooperative workload handling or general
 runtime approval. New live CI is pending. Existing twelve controls and OOM
 acceptance remain separate mandatory checks.
+
+### Phase 3.4A — isolated test evidence contract (non-executing)
+
+PR #45 verified the cooperative timeout fixture in
+[push run 48641076029](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48641076029)
+and [PR run 48641126729](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48641126729).
+All eighteen push/PR jobs and 428 unit tests passed. These are synthetic
+acceptance observations, not approval of arbitrary target execution.
+
+The new immutable request binds the exact validated SandboxPolicy, canonical
+SHA-256 snapshot identifier, canonical SHA-256 suite identifier and expected
+case inventory (1–10000). No filesystem path, arbitrary command, executable,
+environment or runner configuration is accepted. Digest syntax is not
+content authentication. The future runner protocol has no implementation
+or registration. The evidence assessor is pure and validates report
+consistency only. Completion, exact request match, positive expected case
+inventory, mutually exclusive counts, zero skipped cases, matching exit
+code (0 for all passing, 1 for test failures/errors) and exact true safety
+flags are required for a reported verdict. Timeout, OOM, infrastructure
+failure, inconsistent or missing evidence produce incomplete. Safety flags
+are untrusted assertions until a trusted host independently verifies them.
+Even a consistent reported-pass leaves runtime_verified and
+quality_gate_passed false. The assessment is not wired into any CLI,
+static verdict or execution path. The next steps must implement authenticated
+snapshot/suite provenance, trusted out-of-process result collection, actual
+whole-run deadline enforcement, robust noncooperative termination and
+worker disposal. In-process tests or target-controlled stdout cannot be
+treated as trustworthy evidence. Live CI for the new contract is pending.
