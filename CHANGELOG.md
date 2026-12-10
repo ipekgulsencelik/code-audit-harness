@@ -8,6 +8,13 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Security
+
+- **Breaking (action input):** restrict `output-file` to a simple basename and use a unique private directory for each report and installation; do not overwrite arbitrary paths.
+- Use isolated Python invocation, minimal environments, explicit PyPI index and disabled pip configuration; reject ambiguous engine and option inputs and fail on empty reports.
+- Pin the harness CI actions to full commit SHAs, disable checkout credential persistence, and run verification-extra tests and architecture self-audit before release builds.
+- Add eight wrapper regression tests and composite-action FAIL/INCOMPLETE integration checks. Transitive hash locks and actual PyPI publication remain outstanding.
+
 ### Changed
 
 - Separate import aliases by lexical AST scope instead of flattening every import in a file. Add parameter and local-binding shadowing, nested-scope and comprehension handling, and aliased literal dynamic lookup resolution.
