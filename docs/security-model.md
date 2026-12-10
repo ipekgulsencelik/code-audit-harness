@@ -145,8 +145,12 @@ trusted bootstrap. The provenance document records the source artifacts.
 The separate build candidate workflow runs only on trusted repository source,
 not an audited target. It validates wheel-only hash lock candidates for a
 fixed build-tool root profile and two clean installations on CPython 3.12
-Linux x86_64. It compares the resulting wheel and sdist without modifying
-the artifacts, and retains a mismatch as a failing comparison. Reproducibility
+Linux x86_64. Each build explicitly produces a deterministic sdist by canonicalizing tar/gzip
+timestamps, ownership and ordering while preserving regular-file bytes and
+ordinary permissions. Unsupported member types, paths and metadata are rejected;
+no members are extracted to disk. Original archives are retained separately.
+The comparator reads the final distributions unchanged and retains any mismatch
+as a failing comparison. Reproducibility
 is limited to the tested source, resolved build tool set and runner platform;
 it is not an attestation of package safety, a guarantee across hosts, or a
 claim that arbitrary future commits build identically. Interpreter and pip
