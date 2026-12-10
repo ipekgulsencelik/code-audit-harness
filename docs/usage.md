@@ -181,3 +181,71 @@ changes:
 - run: python -m pip install "codeaudit-harness[verification] @ git+https://github.com/ipekgulsencelik/code-audit-harness@<trusted-sha>"
 - run: codeaudit target --git-base "${{ github.event.pull_request.base.sha }}" --format sarif > audit.sarif
 ```
+
+## GitHub Action
+
+The repository root contains a composite action (`action.yml`). It sets up
+Python, installs the harness from the action's own ref into a virtual
+environment under `RUNNER_TEMP`, runs `codeaudit`, optionally uploads SARIF,
+and then enforces the exit code. The audited project is never installed.
+
+Pin the action to a release tag or a full commit SHA, never to a branch.
+
+### Inputs
+
+| Input | Default | Maps to |
+| --- | --- | --- |
+| `path` | `.` | `PATH` |
+| `format` | `text` | `--format` (`text`, `json`, `sarif`) |
+| `fail-on` | `high` | `--fail-on` |
+| `upload-sarif` | `false` | Upload to code scanning; needs `format: sarif` and `security-events: write` |
+| `sarif-category` | `codeaudit` | Code scanning category |
+| `output-file` | `$RUNNER_TEMP/codeaudit-report.<ext>` | Where the report is written |
+| `git-base` | | `--git-base` |
+| `git-trust-owner` | `false` | `--git-trust-owner` |
+| `allow-no-python-changes` | `false` | `--allow-no-python-changes` |
+| `require-tests` | `false` | `--require-tests` |
+| `design-checks` | `false` | `--design-checks` |
+| `graph-policy` | | `--graph-policy` |
+| `engines` | | One `--engine` per entry, space- or comma-separated |
+| `dependency-lock` | | `--dependency-lock` |
+| `python-version` | `3.12` | Python used to run the harness |
+
+The pinned engine versions from the `verification` extra are installed only
+when `engines` or `dependency-lock` is set.
+
+### Outputs
+
+| Output | Value |
+| --- | --- |
+| `status` | `PASS`, `FAIL` or `INCOMPLETE` |
+| `exit-code` | The CLI exit code |
+| `report-file` | Path of the report, for example to upload as an artifact |
+
+The final step fails unless the exit code is 0. To keep the job going and act
+on the outputs yourself, set `continue-on-error: true` on the step.
+
+### Pull request example (Git mode)
+
+```yaml
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ipekgulsencelik/code-audit-harness@v0.3.0
+        with:
+          git-base: ${{ github.event.pull_request.base.sha }}
+          allow-no-python-changes: true
+```
+
+For SARIF upload on pull requests from forks, the token is read-only, so
+`upload-sarif` fails there; upload the `report-file` as an artifact instead.
+The hardening notes in [Running in CI](#running-in-ci) apply to the action
+too.

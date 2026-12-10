@@ -8,6 +8,15 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Added
+
+- Composite GitHub Action (`action.yml`) to run the audit in other
+  repositories' CI with one step, with inputs for path, format, fail-on
+  threshold, Git mode, engines and optional SARIF upload to code scanning.
+- Release workflow that builds, tests and publishes to PyPI through trusted
+  publishing when a GitHub release is published.
+- Workflow that self-tests the action on a passing and a failing target.
+
 ## [0.2.0] - 2026-12-10
 
 First tagged release. It contains every change since the 0.1.0 development

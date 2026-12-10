@@ -1,0 +1,42 @@
+name: GitHub Action self-test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Audit the harness source (expects PASS)
+        id: pass
+        uses: ./
+        with:
+          path: src
+          format: sarif
+      - name: Prepare a deliberately unsafe sample (never executed)
+        run: |
+          mkdir -p "$RUNNER_TEMP/audit-demo"
+          cp examples/unsafe_example.py.txt "$RUNNER_TEMP/audit-demo/sample.py"
+      - name: Audit the unsafe sample (expects FAIL)
+        id: fail
+        continue-on-error: true
+        uses: ./
+        with:
+          path: ${{ runner.temp }}/audit-demo
+      - name: Check action outputs
+        env:
+          PASS_STATUS: ${{ steps.pass.outputs.status }}
+          PASS_REPORT: ${{ steps.pass.outputs.report-file }}
+          FAIL_STATUS: ${{ steps.fail.outputs.status }}
+          FAIL_CODE: ${{ steps.fail.outputs.exit-code }}
+          FAIL_OUTCOME: ${{ steps.fail.outcome }}
+        run: |
+          set -euo pipefail
+          test "$PASS_STATUS" = PASS
+          python3 -c "import json, sys; assert json.load(open(sys.argv[1]))['version'] == '2.1.0'" "$PASS_REPORT"
+          test "$FAIL_STATUS" = FAIL
+          test "$FAIL_CODE" = 1
+          test "$FAIL_OUTCOME" = failure
+          echo "Action outputs verified."
