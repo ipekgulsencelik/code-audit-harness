@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Close documented rule bypasses (no new rule IDs):
+  - SEC001/SEC002/SEC003: resolve literal `getattr(module, "name")`,
+    `__import__("module")` and `importlib.import_module("module")` lookups,
+    and star imports of the modules the rules know.
+  - SEC006: report a query built with interpolation in a local variable and
+    then passed to `execute` in the same scope (`SqlVariableRule`).
+  - REL001: report broad exceptions inside tuple handlers.
+  - SEC005: report credential literals written through string subscripts
+    (`os.environ["API_KEY"] = ...`), `os.putenv` and `os.environ.setdefault`.
+- Add `builtin_strategy` registration for whole-file built-in rules.
+- Add 27 tests for the new detections and their safe variants.
 - Docs: add `SECURITY.md` (private vulnerability reporting) and link it from
   the README, CONTRIBUTING and the security model.
 - Docs: update `docs/architecture.md` for the SOLID refactor, and replace the
