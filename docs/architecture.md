@@ -99,3 +99,21 @@ register plugins, rules or configuration.
 - `AuditRequest` carries the options of every mode, and adding a new audit
   mode still means extending `AuditRequest.validate` and `AuditService`.
 - The finding sort order is repeated in a few application modules.
+
+## Repository architecture gate
+
+The explicit policy in `config/self-architecture.json` is shared by the
+architecture unit test and the CLI self-audit. CI rejects high-severity
+findings, incomplete evidence, forbidden dependency edges and static import
+cycles, even though cycles are normally medium severity.
+
+```sh
+codeaudit . --require-tests --design-checks --graph-policy config/self-architecture.json --fail-on high --format sarif > audit.sarif
+python scripts/check_self_audit.py audit.sarif
+```
+
+This is a repository regression gate, not a general SARIF schema validator
+or a formal SOLID proof. The policy, workflow and tests must be protected
+through independent repository review. External engines are not yet required
+for the full repository self-audit. The documented FAIL-before-INCOMPLETE
+exit-code priority remains unchanged.
