@@ -213,8 +213,9 @@ See [contributing](CONTRIBUTING.md#dependency-lock-candidates).
 A separate read-only-permission workflow resolves exact build-tool roots into
 hash-checked CPython 3.12 Linux x86_64 candidates, builds wheel and sdist twice
 from the same committed source in independent environments, checks metadata,
-and compares SHA-256 digests. Mismatches fail that workflow and preserve
-evidence. Until reviewed build locks are adopted, release build dependencies
+and compares SHA-256 digests. An explicit deterministic sdist packaging
+step fixes archive metadata before validation, retaining the original archives.
+Mismatches in the final distributions fail that workflow and preserve evidence. Until reviewed build locks are adopted, release build dependencies
 remain outside the verified lock scope. See [contributing](CONTRIBUTING.md#build-lock-and-reproducibility-candidates).
 
 ## Roadmap
