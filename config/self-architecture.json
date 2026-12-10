@@ -245,6 +245,26 @@
     {
       "from": "codeaudit.presentation",
       "to": "codeaudit.cli"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.sandbox_cli"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.sandbox_cli"
+    },
+    {
+      "from": "codeaudit.infrastructure",
+      "to": "codeaudit.sandbox_cli"
+    },
+    {
+      "from": "codeaudit.presentation",
+      "to": "codeaudit.sandbox_cli"
+    },
+    {
+      "from": "codeaudit.bootstrap",
+      "to": "codeaudit.sandbox_cli"
     }
   ]
 }
