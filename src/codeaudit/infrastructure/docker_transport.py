@@ -32,9 +32,11 @@ def _failure_category(stderr: bytes) -> str:
     for marker, category in (
         (b"no such image", "image-unavailable"),
         (b"unable to find image", "image-unavailable"),
+        (b"bind source path does not exist", "mount-source-missing"),
+        (b"bind-propagation", "mount-propagation-rejected"),
+        (b"recursively read-only", "mount-recursive-readonly-rejected"),
+        (b"bind-recursive", "mount-recursive-readonly-rejected"),
         (b"invalid mount config", "mount-rejected"),
-        (b"bind source path does not exist", "mount-rejected"),
-        (b"bind-recursive", "mount-rejected"),
         (b"unknown flag", "unsupported-option"),
         (b"permission denied", "permission-denied"),
         (b"conflict", "conflict"),
