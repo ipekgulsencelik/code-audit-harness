@@ -9,7 +9,8 @@ from codeaudit.infrastructure.docker_stopped_probe import probe_stopped_containe
 from codeaudit.infrastructure.docker_transport import DockerTransportError, LocalDockerInspector
 
 REQUIRED = {"status": "stopped-probe-cleaned", "creation_attempted": True,
-            "cleanup_verified": True, "execution_performed": False,
+            "cleanup_verified": True, "configuration_verified": True,
+            "execution_performed": False,
             "runtime_verified": False, "quality_gate_passed": False,
             "discard_worker_required": False}
 
@@ -43,7 +44,7 @@ def main() -> int:
             print(str(exc), file=sys.stderr)
         return 2
     validated = validate_result(result)
-    print(json.dumps({"schema_version": 1, "image_reference": policy.image,
+    print(json.dumps({"schema_version": 2, "image_reference": policy.image,
                       "prerequisites": prerequisites, "probe": result,
                       "stopped_lifecycle_verified": validated}, indent=2, sort_keys=True))
     return 0 if validated else 2
