@@ -129,3 +129,8 @@ runtime evidence. See [sandbox threat model](sandbox-threat-model.md).
 Phase 3.2A adds `infrastructure/docker_plan.py`, a pure Docker argv builder
 and image metadata validator. There is still no executable Docker transport.
 The existing static audit and sandbox-plan CLI are unchanged.
+
+Phase 3.2B adds `docker_transport.py` (read-only bounded inspection),
+`docker_preflight.py` (reported prerequisites) and `docker_lifecycle.py`
+(stopped-probe contract with fake-only mutation). No dynamic execution is
+wired to the composition root.
