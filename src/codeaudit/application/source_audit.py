@@ -3,7 +3,7 @@ import io
 from pathlib import PurePosixPath
 import tokenize
 
-from ..domain.ast_rules import DEFAULT_STRATEGIES, DesignStrategy, analyze_ast, is_test
+from ..domain.ast_rules import RuleStrategy, analyze_ast, default_strategies, is_test
 from ..domain.limits import MAX_BYTES
 from ..domain.models import Finding, Report, Severity
 from ..domain.ports import SourceError, SourceFile, SourceProvider
@@ -11,13 +11,16 @@ from ..domain.rule_catalog import finding
 
 
 def audit_sources(provider: SourceProvider, fail_on: Severity = Severity.HIGH,
-                  require_tests: bool = False, design_checks: bool = False) -> Report:
+                  require_tests: bool = False, design_checks: bool = False, *,
+                  strategies: tuple[RuleStrategy, ...] | None = None) -> Report:
+    """Analyze provider entries. ``strategies`` overrides the default rule set."""
     findings: list[Finding] = []
     errors: list[str] = []
     scanned = 0
     tests = 0
     seen: set[str] = set()
-    strategies = DEFAULT_STRATEGIES + ((DesignStrategy(),) if design_checks else ())
+    if strategies is None:
+        strategies = default_strategies(design_checks)
     try:
         for entry in provider.entries():
             if isinstance(entry, SourceError):

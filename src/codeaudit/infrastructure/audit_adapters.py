@@ -1,40 +1,74 @@
-"""Adapters for existing directory, Git and dependency scan entry points."""
+"""Adapters that connect the audit use case to concrete sources, Git and tools.
+
+Every collaborator is injected by the composition root (``bootstrap.py``);
+this module depends only on application use cases, domain contracts and
+infrastructure types, never on the legacy compatibility facades.
+"""
+from functools import partial
+from pathlib import Path
+from typing import Callable
+
 from ..application.audit import AuditRequest
+from ..application.dependency_audit import audit_inventory
+from ..application.git_audit import audit_git
+from ..application.snapshot_audit import audit_snapshot
+from ..application.source_audit import audit_sources
 from ..application.verification import EngineRegistry
+from ..domain.ast_rules import RuleSet
 from ..domain.models import Report
-from ..dependencies import audit_dependencies
-from ..engines import verify
-from ..git_scan import scan_git
-from ..module_graph import load_policy
-from ..scanner import scan
+from ..domain.module_graph import GraphPolicy
+from ..domain.ports import InventoryReader, ProcessRunner, SnapshotFactory, SourceProvider
+from .advisories import lookup_advisories
+from .git_reader import GitReader
 
 
 class LocalDirectoryAudit:
-    def __init__(self, registry: EngineRegistry):
+    def __init__(self, registry: EngineRegistry, rules: RuleSet,
+                 policy_loader: Callable[[Path], GraphPolicy],
+                 snapshot_factory: SnapshotFactory,
+                 source_provider: Callable[[Path], SourceProvider]):
         self.registry = registry
+        self.rules = rules
+        self.policy_loader = policy_loader
+        self.snapshot_factory = snapshot_factory
+        self.source_provider = source_provider
 
     def run(self, request: AuditRequest) -> Report:
         try:
-            policy = load_policy(request.graph_policy) if request.graph_policy is not None else None
+            policy = self.policy_loader(request.graph_policy) if request.graph_policy is not None else None
         except (OSError, ValueError, TypeError, KeyError):
             return Report((), ("Invalid or unreadable trusted graph policy.",), 0, request.severity,
                           engine_status=(("module-graph", "incomplete"),))
+        strategies = self.rules(request.design_checks)
         if request.engines or policy is not None:
-            return verify(request.root, request.severity, request.require_tests,
-                          request.engines, request.design_checks, policy,
-                          registry=self.registry)
-        return scan(request.root, request.severity, request.require_tests, request.design_checks)
+            return audit_snapshot(request.root, request.severity, request.require_tests,
+                                  request.engines, request.design_checks, policy,
+                                  snapshot_factory=self.snapshot_factory,
+                                  registry=self.registry, strategies=strategies)
+        return audit_sources(self.source_provider(request.root), request.severity,
+                             request.require_tests, request.design_checks, strategies=strategies)
 
 
 class LocalGitAudit:
+    def __init__(self, rules: RuleSet, reader_factory: Callable[..., GitReader] = GitReader):
+        self.rules = rules
+        self.reader_factory = reader_factory
+
     def run(self, request: AuditRequest) -> Report:
         if request.git_base is None:
-            raise ValueError("Git base required.")
-        return scan_git(request.root, request.git_base, request.severity, request.design_checks,
-                        trust_owner=request.git_trust_owner,
-                        allow_no_python_changes=request.allow_no_python_changes)
+            # Same contract as other adapters: report, never raise.
+            return Report((), ("Git base required.",), 0, request.severity, scope="git-diff")
+        return audit_git(request.root, request.git_base, request.severity, request.design_checks,
+                         partial(self.reader_factory, trust_owner=request.git_trust_owner),
+                         request.allow_no_python_changes,
+                         strategies=self.rules(request.design_checks))
 
 
 class PinnedDependencyAudit:
-    def run(self, report, root, relative):
-        return audit_dependencies(report, root, relative)
+    def __init__(self, runner: ProcessRunner, reader: InventoryReader):
+        self.runner = runner
+        self.reader = reader
+
+    def run(self, report: Report, root: Path, relative: str) -> Report:
+        return audit_inventory(report, root, relative, self.reader,
+                               partial(lookup_advisories, runner=self.runner))

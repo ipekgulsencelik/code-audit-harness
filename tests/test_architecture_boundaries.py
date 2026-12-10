@@ -65,3 +65,40 @@ class ArchitectureBoundaryTest(unittest.TestCase):
         for name in ("os", "subprocess", "socket", "requests", "tempfile"):
             self.assertFalse(allowed(name, "domain"))
             self.assertFalse(allowed(name, "application"))
+
+
+LEGACY_FACADES = {"engines", "scanner", "rules", "design", "git_scan", "dependencies",
+                  "models", "sarif", "module_graph"}
+SELF_POLICY = {
+    "package": "codeaudit",
+    "source_root": "src",
+    "forbidden": [
+        *({"from": f"codeaudit.{layer}", "to": f"codeaudit.{facade}"}
+          for layer in ("domain", "application", "infrastructure", "presentation", "bootstrap")
+          for facade in sorted(LEGACY_FACADES)),
+        {"from": "codeaudit.infrastructure", "to": "codeaudit.presentation"},
+        {"from": "codeaudit.infrastructure", "to": "codeaudit.cli"},
+        {"from": "codeaudit.presentation", "to": "codeaudit.application"},
+        {"from": "codeaudit.presentation", "to": "codeaudit.infrastructure"},
+    ],
+}
+
+
+class SelfGraphTest(unittest.TestCase):
+    """Dogfood the module-graph check on the harness's own source tree."""
+
+    def test_no_cycles_or_facade_dependencies(self):
+        from codeaudit.domain.module_graph import analyze_graph, parse_policy
+
+        repo = Path(__file__).resolve().parents[1]
+        sources = {path.relative_to(repo).as_posix(): path.read_bytes()
+                   for path in sorted((repo / "src" / "codeaudit").rglob("*.py"))}
+        findings = analyze_graph(sources, parse_policy(SELF_POLICY))
+        self.assertEqual([(f.rule, f.path, f.line, f.message) for f in findings], [])
+
+    def test_composition_root_has_no_deferred_imports(self):
+        path = Path(__file__).resolve().parents[1] / "src" / "codeaudit" / "bootstrap.py"
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for function in (n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))):
+            nested = [n for n in ast.walk(function) if isinstance(n, (ast.Import, ast.ImportFrom))]
+            self.assertEqual(nested, [], f"{function.name} imports lazily")

@@ -1,7 +1,10 @@
 """Bounded Python-only source copy using the same filesystem policy."""
+from contextlib import contextmanager
 from pathlib import Path
+import tempfile
+from typing import Iterator
 
-from ..domain.ports import EngineError, SourceError
+from ..domain.ports import AuditContext, EngineError, Snapshot, SourceError
 from .source_provider import FilesystemSourceProvider
 
 MAX_TOTAL = 32_000_000
@@ -24,3 +27,14 @@ def snapshot(root: Path, destination: Path) -> set[str]:
     if not files:
         raise EngineError("No Python files in snapshot.")
     return files
+
+
+@contextmanager
+def temporary_snapshot(root: Path) -> Iterator[Snapshot]:
+    """SnapshotFactory: copy ``root`` into a temporary ``source`` directory."""
+    with tempfile.TemporaryDirectory(prefix="codeaudit-") as temp:
+        cwd = Path(temp)
+        source = cwd / "source"
+        source.mkdir()
+        files = snapshot(root.resolve(), source)
+        yield Snapshot(AuditContext(cwd, frozenset(files)), FilesystemSourceProvider(source))

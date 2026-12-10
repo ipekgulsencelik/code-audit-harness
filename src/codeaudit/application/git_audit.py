@@ -6,18 +6,20 @@ from typing import Callable
 
 from ..domain.models import Report, Severity
 from ..domain.ports import GitAuditError, GitSnapshotReader
-from ..domain.ast_rules import analyze_ast, DEFAULT_STRATEGIES, DesignStrategy
+from ..domain.ast_rules import RuleStrategy, analyze_ast, default_strategies
 from ..domain.limits import MAX_BYTES
 
 
 def analyze(source: str, path: str, design_checks: bool):
-    strategies = DEFAULT_STRATEGIES + ((DesignStrategy(),) if design_checks else ())
-    return analyze_ast(source, path, strategies)
+    return analyze_ast(source, path, default_strategies(design_checks))
 
 
 def audit_git(root: Path, base_ref: str, fail_on: Severity, design_checks: bool,
               reader_factory: Callable[[Path], GitSnapshotReader],
-              allow_no_python_changes: bool = False) -> Report:
+              allow_no_python_changes: bool = False, *,
+              strategies: tuple[RuleStrategy, ...] | None = None) -> Report:
+    if strategies is None:
+        strategies = default_strategies(design_checks)
     findings = []
     errors = []
     scanned = 0
@@ -41,7 +43,7 @@ def audit_git(root: Path, base_ref: str, fail_on: Severity, design_checks: bool,
                 if len(data) != size:
                     raise GitAuditError("Unexpected blob size.")
                 encoding, _ = tokenize.detect_encoding(io.BytesIO(data).readline)
-                findings.extend(analyze(data.decode(encoding), name, design_checks))
+                findings.extend(analyze_ast(data.decode(encoding), name, strategies))
                 scanned += 1
             except (GitAuditError, UnicodeError, LookupError, SyntaxError, ValueError, RecursionError) as exc:
                 errors.append(f"{name}: unable to audit committed blob ({type(exc).__name__}).")

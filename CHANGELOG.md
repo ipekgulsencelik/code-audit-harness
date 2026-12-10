@@ -10,6 +10,28 @@ phases through pull requests; each entry below names its phase and PR.
 
 ## [Unreleased]
 
+### Changed — SOLID refactor (no behavior change)
+
+- **Dependency inversion:** infrastructure adapters call the application use
+  cases directly instead of the legacy facades. The import cycle between
+  `bootstrap`, `engines` and the adapters is gone, and so is the lazy import in
+  the composition root. `bootstrap.py` now injects the rule set, the process
+  runners, the snapshot factory, the policy loader and the Git reader.
+- **Single responsibility:** `module_graph` is split into a pure domain module
+  (policy validation and graph analysis over in-memory sources), an application
+  merge step and an infrastructure policy loader. Snapshot orchestration moved
+  to `application/snapshot_audit.py`. The design checks are three independent
+  strategies (layer, size, test quality).
+- **Open/closed:** output formats come from a `FORMATTERS` registry, and SARIF
+  rendering moved to `presentation/`. Design checks are registered in
+  `DESIGN_CHECKS`.
+- **Liskov substitution:** any exception from a verification engine now makes
+  the run INCOMPLETE instead of crashing it, and the Git adapter reports a
+  missing base instead of raising.
+- Architecture tests now run the harness's module-graph check on its own
+  source (no cycles, no facade dependencies) and forbid lazy imports in the
+  composition root. All legacy import paths keep working.
+
 ### Documentation
 
 - README rewritten as a concise user guide. Phase notes moved into this

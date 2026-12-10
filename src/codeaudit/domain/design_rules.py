@@ -78,38 +78,74 @@ def constant_assertion(node):
     return False
 
 
-def design_findings(tree, path, is_test_file):
+MAX_COMPLEXITY = 10
+MAX_FUNCTION_LINES = 80
+INNER_LAYERS = frozenset({"domain", "application"})
+
+
+def outer_dependency(source_layer, target):
+    """True if an inner-layer module depends on an outer layer or a domain framework."""
+    target_layer = layer(target)
+    return ((target_layer is not None and LAYER_RANK[target_layer] > LAYER_RANK[source_layer])
+            or (source_layer == "domain" and bool(target) and target[0] in FRAMEWORKS))
+
+
+def layer_violations(tree, path, is_test_file):
+    """ARC001: conventional inner layers importing outward."""
     source_layer = layer(PurePosixPath(path).parts[:-1])
+    if is_test_file or source_layer not in INNER_LAYERS:
+        return
     for node in ast.walk(tree):
-        if source_layer in {"domain", "application"} and not is_test_file:
-            for target in imports_in(node, path):
-                target_layer = layer(target)
-                if ((target_layer is not None and LAYER_RANK[target_layer] > LAYER_RANK[source_layer])
-                        or (source_layer == "domain" and target and target[0] in FRAMEWORKS)):
-                    yield "layer", node.lineno
-                    break
+        if any(outer_dependency(source_layer, target) for target in imports_in(node, path)):
+            yield "layer", node.lineno
+
+
+def size_violations(tree, path, is_test_file):
+    """DES001/DES002: complex or long production functions."""
+    if is_test_file:
+        return
+    for node in ast.walk(tree):
         if not isinstance(node, FUNCTIONS):
             continue
-        if not is_test_file:
-            if complexity(node) > 10:
-                yield "complexity", node.lineno
-            if node.end_lineno is not None and node.end_lineno - node.lineno + 1 > 80:
-                yield "length", node.lineno
-            continue
-        if not node.name.startswith("test_"):
-            continue
-        body = list(local_nodes(node))
-        for item in body:
-            if constant_assertion(item):
-                yield "trivial_test", item.lineno
-        meaningful = any(isinstance(item, ast.Assert) and not constant_assertion(item)
-                         for item in body)
-        # Detect only empty/literal-only bodies as definite placeholders. Do not
-        # assume every test without an assert is invalid (raises, helpers, smoke tests).
-        empty = all(isinstance(item, ast.Pass) or
-                    isinstance(item, ast.Expr) and isinstance(item.value, ast.Constant)
-                    or isinstance(item, ast.Return) and
-                    (item.value is None or isinstance(item.value, ast.Constant))
-                    for item in node.body)
-        if empty and not meaningful:
-            yield "empty_test", node.lineno
+        if complexity(node) > MAX_COMPLEXITY:
+            yield "complexity", node.lineno
+        if node.end_lineno is not None and node.end_lineno - node.lineno + 1 > MAX_FUNCTION_LINES:
+            yield "length", node.lineno
+
+
+def placeholder_body(function):
+    # Only empty/literal-only bodies are definite placeholders. Tests without
+    # an assert can still be valid (raises, helpers, smoke tests).
+    return all(isinstance(item, ast.Pass) or
+               isinstance(item, ast.Expr) and isinstance(item.value, ast.Constant)
+               or isinstance(item, ast.Return) and
+               (item.value is None or isinstance(item.value, ast.Constant))
+               for item in function.body)
+
+
+def test_function_violations(function):
+    body = list(local_nodes(function))
+    for item in body:
+        if constant_assertion(item):
+            yield "trivial_test", item.lineno
+    meaningful = any(isinstance(item, ast.Assert) and not constant_assertion(item) for item in body)
+    if placeholder_body(function) and not meaningful:
+        yield "empty_test", function.lineno
+
+
+def test_quality_violations(tree, path, is_test_file):
+    """TST001/TST002: always-true assertions and placeholder tests."""
+    if not is_test_file:
+        return
+    for node in ast.walk(tree):
+        if isinstance(node, FUNCTIONS) and node.name.startswith("test_"):
+            yield from test_function_violations(node)
+
+
+# Independent checks; each yields (rule key, line). Add new checks here.
+DESIGN_CHECKS = (layer_violations, size_violations, test_quality_violations)
+
+
+def design_findings(tree, path, is_test_file):
+    for check in DESIGN_CHECKS:
+        yield from check(tree, path, is_test_file)

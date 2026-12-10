@@ -44,7 +44,9 @@ def run_verification(report: Report, context: AuditContext,
                 raise EngineError("Invalid normalized evidence.")
             findings.extend(result)
             statuses[engine.name] = "completed"
-        except EngineError:
+        except Exception:
+            # Substitutable engines: an engine that raises anything, not only
+            # EngineError, yields INCOMPLETE instead of crashing the audit.
             statuses[engine.name] = "incomplete"
             errors.append(f"{engine.name}: unavailable, failed or returned invalid evidence.")
     findings.sort(key=lambda f: (-int(f.severity), f.path, f.line, f.rule))
