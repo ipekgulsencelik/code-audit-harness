@@ -235,3 +235,23 @@ runtime isolation remain unverified.
 ### Filesystem fixture correction
 
 PR #41 initial runs [48634950628](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48634950628) and [48634994657](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48634994657) passed all eight prior control groups and cleanup but failed the combined filesystem behavior verdict. Individual write results were not retained, so the exact failed subtest is unknown. Normal directory DAC permissions may prevent the EROFS-specific test from reaching the read-only filesystem check. The root probe now uses fixed /var/tmp on the root mount, requires other-write and search permission bits, and rejects symlinks or separate mounts at /var or /var/tmp. The runtime-only adapter requires a private owner-controlled 0700 parent and sets 01733 on its fresh empty synthetic snapshot directory, never an audited target. The actual container mount remains recursive read-only. EROFS is still required; DAC denial, existing files, invalid fixture permissions/mounts and unexpected successful creation all fail. Separate allowlisted outcome diagnostics and the /tmp round-trip verdict are included in the report. This correction is a hypothesis to be tested by new CI, not proof of the original failure cause. No runtime claim or network testing is added.
+
+### Phase 3.3B — IPv4 network behavior acceptance
+
+PR #41 verified all nine prior control groups, including EROFS on the root
+and workspace creation attempts and the positive /tmp round trip, in
+[push run 48636204042](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48636204042)
+and [PR run 48636216833](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48636216833).
+The next fixed fixture requires both sysfs and socket interface inventories
+to contain only lo before the network operations. A bounded UDP round trip
+on IPv4 loopback is the positive control. A separate UDP connect to the fixed
+numeric TEST-NET-1 documentation address performs a route lookup without
+sending a datagram; only ENETUNREACH is accepted. No DNS, external payload,
+remote listener or caller-supplied destination. Timeouts, unexpected routes,
+permission errors and invalid evidence do not satisfy the gate. Runtime
+schema v3 requires the tenth network behavior verdict in addition to all
+prior controls and verified cleanup. Reports retain only fixed outcomes.
+This is one IPv4 routing observation and local communication test, not a
+packet-capture proof, IPv6 verification, arbitrary destination testing or
+full network isolation certification. Live verification is pending. OOM,
+resource exhaustion, timeout and arbitrary target execution remain unverified.
