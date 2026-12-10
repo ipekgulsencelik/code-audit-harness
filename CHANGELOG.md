@@ -8,6 +8,10 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Fixed runtime resource behavior
+
+- Record PR #42's successful ten-control real Docker evidence. Add bounded two-worker CPU throttling observation and fixed PID-limit rejection/recovery test, guarded by exact private cgroup prerequisites. Runtime schema v4 requires twelve control groups and bounded diagnostics; five regression tests. Actual CPU/PID behavior remains pending live CI. No OOM or arbitrary target execution.
+
 ### Fixed runtime IPv4 network behavior
 
 - Record PR #41's successful nine-control real Docker evidence. Add a loopback-only positive UDP round trip and no-datagram fixed documentation-address route lookup requiring ENETUNREACH. Runtime schema v3 requires a tenth control group and allowlisted diagnostics; five regression tests. Actual IPv4 behavior verification awaits CI; no IPv6 or comprehensive network attestation.

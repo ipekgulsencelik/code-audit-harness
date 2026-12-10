@@ -45,6 +45,33 @@ def network_diagnostics(evidence: object) -> dict[str, str | bool]:
             "external_ipv4_route": route if isinstance(route, str) and route in allowed else "invalid-evidence"}
 
 
+def resource_diagnostics(evidence: object) -> dict[str, int | bool]:
+    """Retain only bounded numeric and exact boolean evidence."""
+    if not isinstance(evidence, dict):
+        return {}
+    cpu, pid = evidence.get("cpu_behavior"), evidence.get("pid_behavior")
+    if not isinstance(cpu, dict) or not isinstance(pid, dict):
+        return {}
+    if (set(cpu) != {"workers_completed", "throttle_delta", "bounded_completion"}
+            or set(pid) != {"baseline", "peak", "event_delta", "recovered", "creation_rejected"}):
+        return {}
+    details: dict[str, int | bool] = {}
+    for row, bounds in ((cpu, {"workers_completed": 2, "throttle_delta": 1000}),
+                        (pid, {"baseline": 64, "peak": 65, "event_delta": 1000})):
+        for key, upper in bounds.items():
+            value = row[key]
+            if type(value) is not int or not 0 <= value <= upper:
+                return {}
+            details[key] = value
+    for row, keys in ((cpu, ("bounded_completion",)),
+                      (pid, ("recovered", "creation_rejected"))):
+        for key in keys:
+            if type(row[key]) is not bool:
+                return {}
+            details[key] = row[key]
+    return details
+
+
 def _integer(value: object, expected: int) -> bool:
     return type(value) is int and value == expected
 
@@ -67,7 +94,8 @@ def validate_controls(evidence: object, policy: SandboxPolicy) -> dict[str, bool
     expected = {"uid", "euid", "gid", "egid", "groups", "no_new_privileges", "seccomp",
                 "capabilities", "interfaces", "cgroup", "cpu_max", "memory_max",
                 "swap_max", "pids_max", "mounts", "tmp_bytes", "shm_bytes",
-                "root_write", "workspace_write", "tmp_round_trip", "network_behavior"}
+                "root_write", "workspace_write", "tmp_round_trip", "network_behavior",
+                "cpu_behavior", "pid_behavior"}
     if set(evidence) != expected:
         return {}
     caps = evidence["capabilities"]
@@ -90,12 +118,23 @@ def validate_controls(evidence: object, policy: SandboxPolicy) -> dict[str, bool
                        and _integer(evidence["tmp_bytes"], 64 * 1024 * 1024)
                        and _integer(evidence["shm_bytes"], 16 * 1024 * 1024))
     network = network_diagnostics(evidence)
+    resources = resource_diagnostics(evidence)
     return {"privileges": privilege, "network_interfaces": evidence["interfaces"] == ["lo"],
             "network_behavior": (evidence["interfaces"] == ["lo"]
                                  and network.get("loopback_round_trip") is True
                                  and network.get("external_ipv4_route") == "network-unreachable"),
             "cgroup_namespace": evidence["cgroup"] == "0::/",
-            "cpu_limit": cpu_ok, "memory_limit": evidence["memory_max"] == str(policy.memory_mib * 1024 * 1024),
+            "cpu_limit": cpu_ok,
+            "cpu_behavior": (cpu_ok and resources.get("workers_completed") == 2
+                             and resources.get("bounded_completion") is True
+                             and int(resources.get("throttle_delta", 0)) > 0),
+            "pid_behavior": (evidence["pids_max"] == str(policy.pids)
+                             and 0 < int(resources.get("baseline", 0)) < policy.pids
+                             and resources.get("peak") == policy.pids
+                             and resources.get("event_delta") == 1
+                             and resources.get("creation_rejected") is True
+                             and resources.get("recovered") is True),
+            "memory_limit": evidence["memory_max"] == str(policy.memory_mib * 1024 * 1024),
             "swap_limit": evidence["swap_max"] == "0", "pids_limit": evidence["pids_max"] == str(policy.pids),
             "filesystem_mounts": filesystems,
             "filesystem_behavior": (evidence["root_write"] == "read-only"
@@ -142,12 +181,12 @@ class _RuntimeProbe(_StoppedProbe):
 def run_probe() -> dict:
     # No external policy/command/target input. This image is a test fixture only.
     policy = SandboxPolicy(FIXTURE_IMAGE)
-    result: dict = {"schema_version": 3, "status": "incomplete", "image_reference": FIXTURE_IMAGE,
+    result: dict = {"schema_version": 4, "status": "incomplete", "image_reference": FIXTURE_IMAGE,
                     "creation_attempted": False, "configuration_verified": False,
                     "execution_attempted": False, "execution_performed": False,
                     "effective_controls_verified": False, "cleanup_verified": False,
                     "discard_worker_required": False, "runtime_verified": False,
-                    "quality_gate_passed": False, "controls": {}, "filesystem_diagnostics": {}, "network_diagnostics": {}}
+                    "quality_gate_passed": False, "controls": {}, "filesystem_diagnostics": {}, "network_diagnostics": {}, "resource_diagnostics": {}}
     with tempfile.TemporaryDirectory(prefix="codeaudit-runtime-", dir="/tmp") as directory:
         probe = _RuntimeProbe(Path(directory))
         identity: str | None = None
@@ -172,6 +211,7 @@ def run_probe() -> dict:
             evidence = _decode(output)
             result["filesystem_diagnostics"] = filesystem_diagnostics(evidence)
             result["network_diagnostics"] = network_diagnostics(evidence)
+            result["resource_diagnostics"] = resource_diagnostics(evidence)
             controls = validate_controls(evidence, policy)
             result["controls"] = controls
             result["effective_controls_verified"] = bool(controls) and all(controls.values())

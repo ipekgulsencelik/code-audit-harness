@@ -1,10 +1,13 @@
-"""Fixed synthetic runtime fixture. No audited source, external payloads or stress."""
+"""Fixed synthetic runtime fixture. No audited source or external payloads; bounded synthetic resource tests."""
 # This constant is the only command accepted by the CI runtime adapter.
 PROBE_CODE = """import errno
+import hashlib
 import json
 import os
 import socket
 import stat
+import threading
+import time
 from pathlib import Path
 
 def read(path):
@@ -110,6 +113,91 @@ def network_behavior():
     return {'loopback_round_trip': loopback, 'external_ipv4_route': outcome}
 
 cgroup = Path('/sys/fs/cgroup')
+
+def counter(filename, key):
+    pairs = [line.split() for line in read(cgroup / filename).splitlines()]
+    values = [int(pair[1]) for pair in pairs if len(pair) == 2 and pair[0] == key]
+    if len(values) != 1 or values[0] < 0:
+        raise ValueError('Invalid resource counter')
+    return values[0]
+
+def resource_prerequisites():
+    # Never run load outside the exact fixed fixture's private cgroup.
+    return (read('/proc/self/cgroup').strip() == '0::/'
+            and read(cgroup / 'cpu.max').strip() == '100000 100000'
+            and read(cgroup / 'pids.max').strip() == '64'
+            and read(cgroup / 'memory.max').strip() == '536870912'
+            and read(cgroup / 'memory.swap.max').strip() == '0')
+
+def cpu_behavior():
+    if not resource_prerequisites():
+        return {'workers_completed': 0, 'throttle_delta': 0, 'bounded_completion': False}
+    before = counter('cpu.stat', 'nr_throttled')
+    deadline = time.monotonic() + 0.8
+    completed = [False, False]
+    block = b'x' * 65536
+    def worker(index):
+        rounds = 0
+        # hashlib releases the GIL for this input; finite iterations and time.
+        while rounds < 20000 and time.monotonic() < deadline:
+            hashlib.sha256(block).digest()
+            rounds += 1
+        completed[index] = rounds > 0
+    workers = [threading.Thread(target=worker, args=(index,), daemon=True) for index in range(2)]
+    started = []
+    try:
+        for thread in workers:
+            thread.start()
+            started.append(thread)
+    finally:
+        for thread in started:
+            thread.join(max(0, deadline + 1.0 - time.monotonic()))
+    return {'workers_completed': sum(completed),
+            'throttle_delta': counter('cpu.stat', 'nr_throttled') - before,
+            'bounded_completion': len(started) == 2 and not any(thread.is_alive() for thread in started)}
+
+def pid_behavior():
+    result = {'baseline': 0, 'peak': 0, 'event_delta': 0, 'recovered': False,
+              'creation_rejected': False}
+    if not resource_prerequisites():
+        return result
+    baseline = int(read(cgroup / 'pids.current').strip())
+    result['baseline'] = baseline
+    if not 1 <= baseline < 64:
+        return result
+    before = counter('pids.events', 'max')
+    release = threading.Event()
+    threads = []
+    # A fixed upper bound, no recursion or child processes. Waiting threads
+    # expire even if cleanup is interrupted; only one extra attempt is made.
+    deadline = time.monotonic() + 2.0
+    def waiter():
+        release.wait(max(0, deadline - time.monotonic()))
+    try:
+        for _ in range(64 - baseline + 1):
+            if time.monotonic() >= deadline:
+                break
+            thread = threading.Thread(target=waiter, daemon=True)
+            try:
+                thread.start()
+            except RuntimeError:
+                result['creation_rejected'] = True
+                break
+            threads.append(thread)
+        result['peak'] = int(read(cgroup / 'pids.current').strip())
+        result['event_delta'] = counter('pids.events', 'max') - before
+    finally:
+        release.set()
+        for thread in threads:
+            thread.join(max(0, deadline + 0.5 - time.monotonic()))
+    recovery_deadline = time.monotonic() + 0.5
+    while time.monotonic() < recovery_deadline:
+        if int(read(cgroup / 'pids.current').strip()) == baseline:
+            result['recovered'] = not any(thread.is_alive() for thread in threads)
+            break
+        time.sleep(0.01)
+    return result
+
 result = {
     'uid': os.getuid(), 'euid': os.geteuid(),
     'gid': os.getgid(), 'egid': os.getegid(),
@@ -124,6 +212,8 @@ result = {
     'memory_max': read(cgroup / 'memory.max').strip(),
     'swap_max': read(cgroup / 'memory.swap.max').strip(),
     'pids_max': read(cgroup / 'pids.max').strip(),
+    'cpu_behavior': cpu_behavior(),
+    'pid_behavior': pid_behavior(),
     'mounts': mounts,
     'root_write': denied_write('/var/tmp'),
     'workspace_write': denied_write('/workspace'),

@@ -255,3 +255,27 @@ This is one IPv4 routing observation and local communication test, not a
 packet-capture proof, IPv6 verification, arbitrary destination testing or
 full network isolation certification. Live verification is pending. OOM,
 resource exhaustion, timeout and arbitrary target execution remain unverified.
+
+### Phase 3.3B — bounded CPU and PID behavior acceptance
+
+PR #42 verified all ten previous controls including local UDP loopback and
+ENETUNREACH for the fixed IPv4 route lookup in
+[push run 48637015903](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48637015903)
+and [PR run 48637060216](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48637060216).
+The next fixed synthetic fixture checks the exact private cgroup view, CPU,
+PID, memory and swap limits before any resource exercise. It starts only two
+finite hashing threads with a shared 0.8-second deadline and finite iteration
+caps, requiring both to complete and a positive delta in cpu.stat nr_throttled.
+CPU contention or insufficient parallel scheduling may make this test
+incomplete; no retry or relaxation is allowed. A separate bounded PID test
+uses waiting threads, no child processes or recursive creation. It attempts
+at most the remaining capacity up to the fixed 64-task cgroup limit plus one
+additional creation, with a two-second wait deadline, explicit release and
+bounded joins. It requires the peak at 64, a rejected creation, exactly one
+increment in pids.events max and return to the baseline task count. An
+unexpected extra thread or missing event/recovery fails closed. The fixture
+runs only after the existing stopped-configuration gate on a trusted hosted
+disposable worker. Runtime schema v4 requires twelve control groups and
+bounded numeric/boolean resource diagnostics. Actual enforcement remains
+pending new CI. No deliberate OOM, external traffic, arbitrary code, general
+runtime approval or daemon-side timeout cancellation is introduced.

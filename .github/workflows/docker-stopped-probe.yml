@@ -8,6 +8,7 @@ on:
       - security/fixed-runtime-probe
       - security/runtime-filesystem-behavior
       - security/runtime-network-behavior
+      - security/runtime-resource-behavior
   pull_request:
     paths:
       - 'src/codeaudit/infrastructure/docker_*.py'
