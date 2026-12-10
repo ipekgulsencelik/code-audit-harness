@@ -10,6 +10,8 @@ marked **Breaking**.
 
 ### Fixed runtime filesystem behavior
 
+- Initial real runs passed prior kernel checks and cleanup but failed the new combined behavior verdict. Separate DAC permissions from the read-only test with a checked root-mount /var/tmp fixture and private synthetic workspace child (01733 under owner-private 0700 parent). Preserve EROFS-only acceptance and add per-operation allowlisted diagnostics, plus four regression tests. New live CI pending; exact initial failing subtest was not recorded.
+
 - Record verified eight-group live runtime evidence from PR #40. Add fixed exclusive file creation denial tests for root and workspace (EROFS only) plus a positive /tmp round trip. Require ninth behavior verdict in runtime schema v2; preserve existing kernel checks and fail-closed cleanup.
 - Add four regression tests. Live behavior evidence pending; no arbitrary execution or full runtime attestation.
 
