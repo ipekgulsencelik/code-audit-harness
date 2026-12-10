@@ -3,6 +3,7 @@
 [![Harness self-test](https://github.com/ipekgulsencelik/code-audit-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/ipekgulsencelik/code-audit-harness/actions/workflows/ci.yml)
 ![Python 3.11–3.13](https://img.shields.io/badge/python-3.11%E2%80%933.13-blue)
 ![Runtime dependencies: none](https://img.shields.io/badge/runtime%20deps-stdlib%20only-brightgreen)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
 A deterministic, fail-closed static audit gate for Python code, built for
 reviewing AI-generated changes.
@@ -163,5 +164,4 @@ See the [sandbox threat model](docs/sandbox-threat-model.md).
 
 ## License
 
-No license has been chosen yet. Until one is added, all rights are reserved by
-the author.
+CodeAudit Harness is released under the [MIT License](LICENSE).
