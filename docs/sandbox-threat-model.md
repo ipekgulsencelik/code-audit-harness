@@ -100,3 +100,7 @@ exposed by the real transport. Ambiguous creation or cleanup is incomplete
 and requires discarding the worker before reuse. No runtime CLI or actual
 Docker integration test is enabled. The CLI subprocess timeout cannot
 attest cancellation of daemon-side requests.
+
+## Phase 3.2C — reconciled stopped-container probe
+
+The internal library function `probe_stopped_container(policy, trusted_disposable_worker=True)` opts in to creating, inspecting and removing a never-started fixed probe on an independently trusted disposable worker. It uses the inspected local image ID and a fresh empty directory. No target files are accepted. Cleanup removes only the returned ID without force and verifies absence using a successful container listing. Any ambiguous creation, unexpected state or unverified removal requires discarding the worker. The caller's trust assertion does not attest the VM or daemon. No start, exec, pull or dynamic test CLI is exposed. The concrete adapter is covered by mocks; real Docker integration and effective runtime isolation remain unverified.
