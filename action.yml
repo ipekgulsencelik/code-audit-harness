@@ -1,0 +1,160 @@
+name: CodeAudit Harness
+description: >-
+  Fail-closed static audit gate for Python code. Parses source into an AST and
+  never imports or executes the code it audits.
+author: ipekgulsencelik
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  path:
+    description: Directory to audit, relative to the workspace. In Git mode, the repository root.
+    required: false
+    default: '.'
+  format:
+    description: Report format written to the report file (text, json or sarif).
+    required: false
+    default: text
+  fail-on:
+    description: Lowest severity that fails the run (low, medium, high or critical).
+    required: false
+    default: high
+  upload-sarif:
+    description: >-
+      Upload the report to GitHub code scanning. Requires format "sarif" and the
+      job permission "security-events: write".
+    required: false
+    default: 'false'
+  sarif-category:
+    description: Code scanning category used when upload-sarif is true.
+    required: false
+    default: codeaudit
+  output-file:
+    description: Where to write the report. Default is a file under RUNNER_TEMP.
+    required: false
+    default: ''
+  git-base:
+    description: Audit only Python files changed between this trusted base commit and HEAD.
+    required: false
+    default: ''
+  git-trust-owner:
+    description: Git mode only. Accept a checkout owned by another user (container jobs).
+    required: false
+    default: 'false'
+  allow-no-python-changes:
+    description: Git mode only. PASS when the diff verifiably changes no Python file.
+    required: false
+    default: 'false'
+  require-tests:
+    description: Require a conventionally named test file.
+    required: false
+    default: 'false'
+  design-checks:
+    description: Enable architecture and test-quality heuristics.
+    required: false
+    default: 'false'
+  graph-policy:
+    description: Path to a trusted JSON architecture policy (directory mode only).
+    required: false
+    default: ''
+  engines:
+    description: >-
+      Space- or comma-separated optional engines to run (ruff, bandit, mypy).
+      Their pinned versions, and pip-audit for dependency-lock, are installed
+      only when this or dependency-lock is set.
+    required: false
+    default: ''
+  dependency-lock:
+    description: Pinned dependency inventory, relative to path, for an online PyPI advisory lookup.
+    required: false
+    default: ''
+  python-version:
+    description: Python version used to run the harness (3.11 or newer).
+    required: false
+    default: '3.12'
+
+outputs:
+  status:
+    description: PASS, FAIL or INCOMPLETE.
+    value: ${{ steps.audit.outputs.status }}
+  exit-code:
+    description: The CLI exit code (0 PASS, 1 FAIL, 2 INCOMPLETE or invalid options).
+    value: ${{ steps.audit.outputs.exit-code }}
+  report-file:
+    description: Path of the report file.
+    value: ${{ steps.audit.outputs.report-file }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python for CodeAudit Harness
+      id: python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+        update-environment: false
+
+    # The harness is installed from this action's own checkout, so the action
+    # ref you pin decides the harness version. The audited project is never
+    # installed.
+    - name: Install CodeAudit Harness
+      shell: bash
+      env:
+        PYTHON: ${{ steps.python.outputs.python-path }}
+        ENGINES: ${{ inputs.engines }}
+        DEPENDENCY_LOCK: ${{ inputs.dependency-lock }}
+      run: |
+        set -euo pipefail
+        venv="$RUNNER_TEMP/codeaudit-venv"
+        src="$RUNNER_TEMP/codeaudit-src"
+        # Build from a copy so no build output lands in the action checkout,
+        # which is the audited workspace when the action is used as "./".
+        rm -rf "$src" && mkdir -p "$src"
+        cp -R "$GITHUB_ACTION_PATH"/{pyproject.toml,README.md,LICENSE,src} "$src/"
+        "$PYTHON" -m venv "$venv"
+        spec="$src"
+        if [[ -n "${ENGINES//[[:space:],]/}" || -n "$DEPENDENCY_LOCK" ]]; then
+          spec="$src[verification]"
+        fi
+        "$venv/bin/python" -m pip install --disable-pip-version-check --quiet "$spec"
+        echo "CODEAUDIT_VENV=$venv" >> "$GITHUB_ENV"
+
+    - name: Run CodeAudit Harness
+      id: audit
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_UPLOAD_SARIF: ${{ inputs.upload-sarif }}
+        INPUT_OUTPUT_FILE: ${{ inputs.output-file }}
+        INPUT_GIT_BASE: ${{ inputs.git-base }}
+        INPUT_GIT_TRUST_OWNER: ${{ inputs.git-trust-owner }}
+        INPUT_ALLOW_NO_PYTHON_CHANGES: ${{ inputs.allow-no-python-changes }}
+        INPUT_REQUIRE_TESTS: ${{ inputs.require-tests }}
+        INPUT_DESIGN_CHECKS: ${{ inputs.design-checks }}
+        INPUT_GRAPH_POLICY: ${{ inputs.graph-policy }}
+        INPUT_ENGINES: ${{ inputs.engines }}
+        INPUT_DEPENDENCY_LOCK: ${{ inputs.dependency-lock }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/action/run_audit.sh"
+
+    - name: Upload SARIF to code scanning
+      if: ${{ always() && inputs.upload-sarif == 'true' && steps.audit.outputs.report-file != '' }}
+      uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+      with:
+        sarif_file: ${{ steps.audit.outputs.report-file }}
+        category: ${{ inputs.sarif-category }}
+
+    - name: Enforce audit verdict
+      if: ${{ always() && steps.audit.outputs.exit-code != '' }}
+      shell: bash
+      env:
+        STATUS: ${{ steps.audit.outputs.status }}
+        EXIT_CODE: ${{ steps.audit.outputs.exit-code }}
+      run: |
+        if [[ "$EXIT_CODE" != "0" ]]; then
+          echo "::error title=CodeAudit Harness::Audit verdict ${STATUS} (exit code ${EXIT_CODE})."
+          exit "$EXIT_CODE"
+        fi
+        echo "CodeAudit Harness verdict: ${STATUS}"
