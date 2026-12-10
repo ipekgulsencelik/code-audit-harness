@@ -15,6 +15,7 @@ on:
       - security/isolated-bundle-integrity
       - security/isolated-bundle-materialization
       - security/pinned-run-approval
+      - security/approval-trust-store
   pull_request:
     paths:
       - 'src/codeaudit/infrastructure/docker_*.py'
@@ -28,6 +29,9 @@ on:
       - 'src/codeaudit/application/run_approval.py'
       - 'src/codeaudit/infrastructure/run_approval_manifest.py'
       - 'tests/test_run_approval.py'
+      - 'src/codeaudit/domain/approval_trust.py'
+      - 'src/codeaudit/infrastructure/registered_approval.py'
+      - 'tests/test_approval_trust.py'
       - 'src/codeaudit/application/isolated_test_evidence.py'
       - 'tests/test_isolated_test_evidence.py'
       - 'config/stopped-probe-image.txt'
