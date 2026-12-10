@@ -257,3 +257,7 @@ runner protocol, no composition-root wiring and no target execution.
 A consistent reported verdict is not runtime authorization or the static
 quality gate. Independent host evidence and authenticated test inventory
 are future prerequisites.
+
+## Phase 3.4B — bundle integrity
+
+`domain/isolated_bundle.py` validates separate immutable bounded source and suite inventories. `application/bundle_integrity.py` uses only standard-library SHA-256 to hash the versioned domain-separated, length-framed, sorted inventory and compare it to an isolated test request. The architecture allowlist adds hashlib for pure hashing only. No filesystem, Docker or execution imports enter the core; the static snapshot implementation remains unchanged. The suite inventory is declared, not discovered. Authenticated provenance, safe materialization and independent per-case result collection are future stages.

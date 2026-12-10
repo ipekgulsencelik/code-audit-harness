@@ -267,3 +267,7 @@ timeout and OOM cannot produce a reported pass. No execution adapter is
 registered, no target code is run, and neither runtime verification nor
 the static quality gate is granted by this assessment. Live CI for the
 new contract is pending.
+
+### Phase 3.4B — bundle integrity
+
+Phase 3.4A passed 441 tests across Python 3.11–3.13 and all 18 push/PR CI jobs (PR #46). The next stage adds separate immutable Python-only target and test-suite inventories, deterministic versioned SHA-256 digests and exact request matching. Suite hashes bind the expected case IDs as well as file paths and bytes. This is content consistency against an independently trusted request, not authentication of its origin. New CI is pending. No filesystem materialization or target execution is enabled.

@@ -10,6 +10,7 @@ on:
       - security/runtime-oom-behavior
       - security/runtime-timeout-behavior
       - security/isolated-test-contract
+      - security/isolated-bundle-integrity
   pull_request:
     paths:
       - 'scripts/runtime_probe_fixture.py'
@@ -17,6 +18,9 @@ on:
       - 'src/codeaudit/infrastructure/docker_*.py'
       - 'src/codeaudit/domain/sandbox.py'
       - 'src/codeaudit/domain/isolated_tests.py'
+      - 'src/codeaudit/domain/isolated_bundle.py'
+      - 'src/codeaudit/application/bundle_integrity.py'
+      - 'tests/test_bundle_integrity.py'
       - 'src/codeaudit/application/isolated_test_evidence.py'
       - 'tests/test_isolated_test_evidence.py'
       - 'config/stopped-probe-image.txt'
