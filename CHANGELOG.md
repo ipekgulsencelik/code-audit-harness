@@ -10,6 +10,12 @@ marked **Breaking**.
 
 ### Added
 
+- Composite GitHub Action (`action.yml`) to run the audit in other
+  repositories' CI with one step, with inputs for path, format, fail-on
+  threshold, Git mode, engines and optional SARIF upload to code scanning.
+- Release workflow that builds, tests and publishes to PyPI through trusted
+  publishing when a GitHub release is published.
+- Workflow that self-tests the action on a passing and a failing target.
 - `codeaudit-sandbox-run`: opt-in runner that executes a project's tests
   (`unittest` or `pytest`) in a disposable Docker container with no network,
   read-only root and snapshot, non-root user, no capabilities, and CPU,

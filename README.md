@@ -55,6 +55,44 @@ python -m pip install ".[verification]"    # optional: Ruff, Bandit, mypy, pip-a
 Install the harness from a trusted source into its own environment. **Do not
 install the project you are auditing.**
 
+Once a release is published to PyPI, `python -m pip install codeaudit-harness`
+installs the same package.
+
+## GitHub Action
+
+Run the audit in another repository's CI with one step. The action installs
+the harness from its own pinned ref into an isolated virtual environment; it
+never installs or imports the code under audit. The action ships from the
+first release after 0.2.0. Pin a release tag or, better, a full commit SHA.
+
+```yaml
+- uses: actions/checkout@v7
+- uses: ipekgulsencelik/code-audit-harness@v0.3.0
+```
+
+With SARIF uploaded to GitHub code scanning:
+
+```yaml
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # needed only for upload-sarif
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ipekgulsencelik/code-audit-harness@v0.3.0
+        with:
+          path: .
+          format: sarif
+          upload-sarif: true
+          fail-on: medium
+```
+
+The step fails when the verdict is FAIL or INCOMPLETE, after the SARIF upload,
+so findings still reach code scanning. All inputs, outputs and a pull-request
+(Git mode) example are in [docs/usage.md](docs/usage.md#github-action).
+
 ## Quick start
 
 ```sh
