@@ -10,6 +10,8 @@ marked **Breaking**.
 
 ### Real Docker stopped-probe integration
 
+- Real lifecycle diagnostics identified `create / mount-rejected`. Explicitly set private recursive bind propagation while preserving forced recursive read-only mounting. Distinguish missing source, propagation and recursive-read-only failures. Add three regression tests. The underlying rejection reason and compatibility correction still require real CI verification.
+
 - Subsequent real CI passed daemon and image prerequisites but reported incomplete lifecycle and unverified cleanup. Capture bounded dual-stream Docker diagnostics and emit fixed failure-stage/category evidence, with nine regression tests. No raw daemon output, retry, security-control relaxation or runtime execution. The exact failed command remains undetermined until new CI.
 
 - Address the initial live image-evidence validation failure using the documented Docker API 1.44 image-inspect compatibility shape and exact Docker Hub official repository name equivalence. Preserve explicit empty-volume validation, no API fallback, and fixed diagnostic categories. Six additional regression tests. New live CI pending.
