@@ -8,6 +8,12 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Build integrity candidates
+
+- Add exact build-tool root profile and reuse the strict pip-report lock generator for build candidates.
+- Add a CPython 3.12 Linux x86_64 workflow with two fresh hash-checked build environments, independent committed source copies, metadata checks and wheel/sdist SHA-256 comparison. Preserve mismatch evidence and fail the comparison.
+- Add nine regression tests for build comparison and build root validation. Build lock adoption, release integration and cross-platform reproducibility remain pending.
+
 ### Verified dependency locks
 
 - Adopt three exact verification lock candidates (35 packages each) from the successful PR #34 Linux x86_64 matrix; retain original bytes and record artifact provenance.
