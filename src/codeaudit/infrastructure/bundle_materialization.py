@@ -119,13 +119,12 @@ def _read_file(parent: int, name: str, expected: bytes, device: int) -> bytes:
             raise MaterializationError("Staged file metadata unverified.")
         data = stream.read(len(expected) + 1)
         after = os.fstat(stream.fileno())
-        if data != expected or after != info:
-            # atime can change on read; compare stable attributes below instead.
-            if (data != expected or after.st_mtime_ns != info.st_mtime_ns
-                    or after.st_ctime_ns != info.st_ctime_ns
-                    or after.st_size != info.st_size or after.st_nlink != info.st_nlink
-                    or after.st_mode != info.st_mode or after.st_uid != info.st_uid):
-                raise MaterializationError("Staged file content or metadata changed.")
+        # atime can change on read; compare stable metadata instead.
+        if (data != expected or after.st_mtime_ns != info.st_mtime_ns
+                or after.st_ctime_ns != info.st_ctime_ns
+                or after.st_size != info.st_size or after.st_nlink != info.st_nlink
+                or after.st_mode != info.st_mode or after.st_uid != info.st_uid):
+            raise MaterializationError("Staged file content or metadata changed.")
         return data
 
 
