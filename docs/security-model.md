@@ -77,3 +77,10 @@ SHA, and the CLI exit code as the gate.
 
 Please do not open a public issue for a security problem in the harness itself.
 Contact the maintainer privately through GitHub instead.
+
+## Future dynamic execution
+
+The separate sandbox planner is deliberately non-executing. Its output
+specifies required controls but does not verify their enforcement. Read the
+[threat model](sandbox-threat-model.md) before implementing or enabling any
+runtime adapter. The current static audit trust boundary is unchanged.
