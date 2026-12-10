@@ -37,3 +37,10 @@ class StoppedProbeEvidenceTest(unittest.TestCase):
                 result = dict(REQUIRED)
                 result[key] = True
                 self.assertFalse(validate_result(result))
+
+    def test_configuration_must_be_verified(self):
+        for value in (False, 1, None, "true"):
+            with self.subTest(value=value):
+                result = dict(REQUIRED)
+                result["configuration_verified"] = value
+                self.assertFalse(validate_result(result))
