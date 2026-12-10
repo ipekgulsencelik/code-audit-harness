@@ -2,7 +2,7 @@
 from dataclasses import replace
 from typing import Mapping
 
-from ..domain.models import Report
+from ..domain.models import Report, ordered
 from ..domain.module_graph import GraphPolicy, analyze_graph
 
 
@@ -15,9 +15,7 @@ def merge_graph(report: Report, sources: Mapping[str, bytes] | None, policy: Gra
             raise ValueError("Incomplete source snapshot.")
         findings = analyze_graph(sources, policy)
         statuses["module-graph"] = "completed"
-        merged = sorted((*report.findings, *findings),
-                        key=lambda f: (-int(f.severity), f.path, f.line, f.rule, f.message))
-        return replace(report, findings=tuple(merged), engine_status=tuple(statuses.items()))
+        return replace(report, findings=ordered((*report.findings, *findings)), engine_status=tuple(statuses.items()))
     except (OSError, ValueError, SyntaxError, LookupError, RecursionError):
         statuses["module-graph"] = "incomplete"
         return replace(report, errors=(*report.errors, "module-graph: source indexing or parsing failed."),

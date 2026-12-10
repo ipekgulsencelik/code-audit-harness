@@ -15,6 +15,10 @@ from .infrastructure.static_tools import StaticTool, parse_ruff, parse_bandit, p
 ADVISORY_TIMEOUT = 120
 
 
+def default_advisory_runner() -> ProcessRunner:
+    return LocalProcessRunner(timeout=ADVISORY_TIMEOUT)
+
+
 def default_registry(runner: ProcessRunner | None = None) -> EngineRegistry:
     if runner is None:
         runner = LocalProcessRunner()
@@ -37,6 +41,6 @@ def default_audit_service() -> AuditService:
         LocalDirectoryAudit(registry, default_strategies, load_policy,
                             temporary_snapshot, FilesystemSourceProvider),
         LocalGitAudit(default_strategies, GitReader),
-        PinnedDependencyAudit(LocalProcessRunner(timeout=ADVISORY_TIMEOUT), read_pins),
+        PinnedDependencyAudit(default_advisory_runner(), read_pins),
         registry.names,
     )

@@ -2,7 +2,7 @@
 from dataclasses import replace
 from pathlib import Path
 
-from ..domain.models import Report
+from ..domain.models import Report, ordered
 from ..domain.ports import AdvisoryLookup, EngineError, InventoryReader
 
 
@@ -14,9 +14,7 @@ def audit_inventory(report: Report, root: Path, relative: str,
         pins = reader(root, relative)
         findings = advisory(pins, Path(relative).as_posix())
         statuses["pip-audit"] = "completed"
-        merged = sorted((*report.findings, *findings),
-                        key=lambda f: (-int(f.severity), f.path, f.line, f.rule))
-        return replace(report, findings=tuple(merged), engine_status=tuple(statuses.items()))
+        return replace(report, findings=ordered((*report.findings, *findings)), engine_status=tuple(statuses.items()))
     except (OSError, EngineError, ValueError, KeyError, TypeError, AttributeError):
         statuses["pip-audit"] = "incomplete"
         return replace(report, errors=(*report.errors, "pip-audit: invalid inventory or incomplete advisory lookup."),

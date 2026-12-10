@@ -28,22 +28,23 @@ Guidelines:
 ## 2. Write the predicate
 
 For a node-level check, add a predicate to `src/codeaudit/domain/ast_rules.py`
-and register it in `DEFAULT_STRATEGIES`:
+and register it with the `@node_rule` decorator, using the catalog key from
+step 1. `DEFAULT_STRATEGIES` is built from these registrations, so no central
+list needs editing. The decorator rejects a key without a catalog entry and a
+key that is already registered.
 
 ```python
 WEAK_HASHES = frozenset({"hashlib.md5", "hashlib.sha1"})
 
 
+@node_rule("weak_hash")
 def weak_hash(node, context):
     return (isinstance(node, ast.Call)
             and resolve(node.func, context.aliases) in WEAK_HASHES)
-
-
-DEFAULT_STRATEGIES = (
-    ...,
-    NodeRule("weak_hash", weak_hash),
-)
 ```
+
+Define the predicate before `DEFAULT_STRATEGIES` in that module; registrations
+made after it is built are not part of the default rule set.
 
 Available helpers:
 

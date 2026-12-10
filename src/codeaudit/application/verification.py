@@ -2,17 +2,20 @@
 from dataclasses import replace
 from typing import Iterable
 
-from ..domain.models import Finding, Report, Severity
+from ..domain.models import Finding, Report, Severity, ordered
 from ..domain.ports import AuditContext, AuditEngine, EngineError
+
+
+# Evidence sources that are not selectable engines; their names stay reserved
+# so an engine can never overwrite their status.
+RESERVED_ENGINE_NAMES = frozenset({"builtin", "module-graph", "pip-audit"})
 
 
 class EngineRegistry:
     def __init__(self, engines: Iterable[AuditEngine]):
         self._engines: dict[str, AuditEngine] = {}
         for engine in engines:
-            if not engine.name or engine.name in self._engines or engine.name in {
-                "builtin", "module-graph", "pip-audit"
-            }:
+            if not engine.name or engine.name in self._engines or engine.name in RESERVED_ENGINE_NAMES:
                 raise ValueError("Invalid or duplicate engine name.")
             self._engines[engine.name] = engine
 
@@ -52,6 +55,5 @@ def run_verification(report: Report, context: AuditContext,
             # EngineError, yields INCOMPLETE instead of crashing the audit.
             statuses[engine.name] = "incomplete"
             errors.append(f"{engine.name}: unavailable, failed or returned invalid evidence.")
-    findings.sort(key=lambda f: (-int(f.severity), f.path, f.line, f.rule))
-    return replace(report, findings=tuple(findings), errors=tuple(sorted(errors)),
+    return replace(report, findings=ordered(findings), errors=tuple(sorted(errors)),
                    engine_status=tuple(statuses.items()))

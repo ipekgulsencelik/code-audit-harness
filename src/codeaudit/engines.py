@@ -12,7 +12,16 @@ from .models import Finding, Report, Severity
 
 __all__ = ["ENGINES", "EngineError", "parse", "parse_mypy", "run_engine", "verify"]
 
-ENGINES = default_registry().names
+
+ENGINES: tuple[str, ...]  # resolved lazily by __getattr__ below
+
+
+def __getattr__(name: str):
+    # ``ENGINES`` is resolved on access, so importing this facade builds no
+    # concrete registry; the composition root stays the only place that does.
+    if name == "ENGINES":
+        return default_registry().names
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def parse(engine: str, output: str, cwd: Path, files: set[str]) -> list[Finding]:
