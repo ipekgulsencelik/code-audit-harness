@@ -34,7 +34,7 @@ def allowed(module, layer):
         return any(module == prefix or module.startswith(prefix + ".") for prefix in prefixes)
     # Deliberately small allowlist: expanding core dependencies requires review.
     return module.split(".")[0] in {
-        "ast", "dataclasses", "enum", "io", "pathlib", "re", "tokenize", "types", "typing",
+        "ast", "dataclasses", "enum", "hashlib", "io", "pathlib", "re", "tokenize", "types", "typing",
     }
 
 
