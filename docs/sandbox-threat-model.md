@@ -81,3 +81,18 @@ mount paths. Image inspect evidence must match the approved reference and
 platform and contain no declared volumes. No image signature, actual mount,
 security profile, deadline, or cleanup has been verified yet. No new runtime
 CLI is exposed. See the official Docker [bind mount documentation](https://docs.docker.com/engine/storage/bind-mounts/).
+
+## Phase 3.2B — read-only transport and stopped-probe contract
+
+The internal inspector permits only Docker info and approved digest image
+inspect via `/usr/bin/docker` and `/var/run/docker.sock` on Linux. It uses a
+fresh client config, minimal environment, 10-second command timeout and
+1 MiB output cap. Daemon evidence must report Linux amd64, Docker 25+,
+kernel 5.12+, cgroup v2, memory/swap/CPU/PID limit support and builtin
+seccomp. This does not attest the daemon, VM or effective container isolation.
+The stopped-probe lifecycle contract is exercised with fakes only. Its
+concrete mutating adapter does not exist; no create/start/remove command is
+exposed by the real transport. Ambiguous creation or cleanup is incomplete
+and requires discarding the worker before reuse. No runtime CLI or actual
+Docker integration test is enabled. The CLI subprocess timeout cannot
+attest cancellation of daemon-side requests.
