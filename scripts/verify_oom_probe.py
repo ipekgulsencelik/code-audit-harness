@@ -36,6 +36,8 @@ class _OOMProbe(_StoppedProbe):
 
     def execute(self, identity: str) -> bool:
         self._require_owned(identity)
+        if self._policy != SandboxPolicy(FIXTURE_IMAGE, memory_mib=MEMORY_MIB):
+            raise DockerTransportError("Fixed OOM probe policy required.")
         if not self.is_stopped(identity):
             raise DockerTransportError("OOM probe configuration unverified.")
         _invoke_local(("container", "start", identity))
