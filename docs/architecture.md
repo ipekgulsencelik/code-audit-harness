@@ -134,3 +134,5 @@ Phase 3.2B adds `docker_transport.py` (read-only bounded inspection),
 `docker_preflight.py` (reported prerequisites) and `docker_lifecycle.py`
 (stopped-probe contract with fake-only mutation). No dynamic execution is
 wired to the composition root.
+
+Phase 3.2C adds `infrastructure/docker_stopped_probe.py`, an explicit library-only stopped-container adapter using the bounded private transport. It has no target-code input and no start operation. The read-only inspector retains its separate command allowlist. Static CLI and plan CLI are unchanged.
