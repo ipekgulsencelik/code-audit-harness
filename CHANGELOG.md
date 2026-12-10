@@ -8,6 +8,11 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Phase 3.4B — bundle integrity
+
+- Record PR #46's 441 tests on all three supported Python versions and 18 successful push/PR CI jobs. Add bounded immutable target/suite inventories, strict relative Python paths, unique case IDs and canonical domain-separated SHA-256 hashes. Match both digest identifiers and case inventory count to the request.
+- Add twelve regression tests including independently calculated fixed hash vectors. Permit pure hashlib in the inward dependency guard. Keep existing Docker CI gates. No provenance authentication, filesystem materialization, test discovery or execution adapter. Fresh CI pending.
+
 ### Phase 3.4A — isolated test contract
 
 - Initial CI: all 441 tests and the multi-engine gate passed on Python 3.12; Python 3.13 rejected both forbidden dataclass replacements with TypeError rather than the expected ValueError (push 48642278814, PR 48642317812). Python 3.11 matrix jobs were cancelled. Accept both exception types in the regression test, verify a permitted replacement succeeds, and verify both authorization flags remain false. No production logic changed. All prior Docker probes and locked build passed; fresh full matrix required before merge.
