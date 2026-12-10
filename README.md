@@ -198,6 +198,14 @@ Ruff, Bandit and Mypy evidence on each supported Python version. The multi-engin
 medium/low findings remain visible. See
 [architecture](docs/architecture.md#multi-engine-self-audit-gate).
 
+## Dependency integrity
+
+A separate CI workflow generates reviewable SHA-256-pinned verification
+requirements for CPython 3.11–3.13 on Linux x86_64 and verifies their clean
+installation. Candidates require review before adoption; the default
+installation, build dependencies and other platforms are not yet locked.
+See [contributing](CONTRIBUTING.md#dependency-lock-candidates).
+
 ## Roadmap
 
 - Isolated test execution with restricted network, resource limits, hidden
