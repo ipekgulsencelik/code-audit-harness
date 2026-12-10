@@ -1,12 +1,14 @@
 """Transport and preflight tests use mocks, not a Docker daemon."""
 import json
+import subprocess
+import sys
 from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
 
 from codeaudit.domain.sandbox import SandboxPolicy
 from codeaudit.infrastructure.docker_preflight import inspect_prerequisites, validate_daemon_info
-from codeaudit.infrastructure.docker_transport import DockerTransportError, LocalDockerInspector, _decode
+from codeaudit.infrastructure.docker_transport import DockerTransportError, LocalDockerInspector, _decode, _read_bounded, _run_readonly
 
 
 IMAGE = "docker.io/library/python@sha256:" + "a" * 64
@@ -84,3 +86,29 @@ class DockerTransportTest(unittest.TestCase):
                     with self.assertRaises(DockerTransportError):
                         LocalDockerInspector().info()
                     popen.assert_not_called()
+
+
+    def test_transport_rejects_mutating_commands(self):
+        for args in (("start", "container"), ("run", IMAGE), ("pull", IMAGE),
+                     ("image", "inspect", "python:latest"), ("container", "rm", "id")):
+            with self.subTest(args=args), patch("subprocess.Popen") as popen:
+                with self.assertRaises(DockerTransportError):
+                    _run_readonly(args)
+                popen.assert_not_called()
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux pipe selector required")
+    def test_bounded_read_with_trusted_fixture(self):
+        with subprocess.Popen([sys.executable, "-I", "-c", "print('fixture')"],
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, shell=False) as process:
+            self.assertEqual(_read_bounded(process, 5, 32), b"fixture\n")
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux pipe selector required")
+    def test_oversized_response_rejected(self):
+        with subprocess.Popen([sys.executable, "-I", "-c", "print('x' * 64)"],
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, shell=False) as process:
+            try:
+                with self.assertRaises(DockerTransportError):
+                    _read_bounded(process, 5, 16)
+            finally:
+                if process.poll() is None:
+                    process.kill()
