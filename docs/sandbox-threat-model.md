@@ -180,3 +180,35 @@ and quality-gate flags remain false.
 ### Initial live configuration evidence
 
 PR #39 runs [48627522633](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48627522633) and [48627569138](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48627569138) both reported configuration_verified and cleanup_verified true, with execution_performed and runtime_verified false. The separate multi-engine self-audit blocked merge on two MYPY-index findings in docker_isolation.py (lines 58 and 69 in head 26be9803d8bc488a07e82dedd6a62b3795509506). The Python 3.13 SARIF artifact 16443779636 confirms the locations. Replace helper-based mount shape checks with explicit guards so the type checker can narrow the list before indexing; add malformed-list coverage. No evidence requirements have been weakened. Fresh full CI remains necessary before merge or the next runtime stage.
+
+## Phase 3.3B — selected effective runtime controls (fixed fixture)
+
+PR #39 completed stopped configuration and cleanup verification in runs
+[48629918746](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48629918746)
+and [48629934901](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48629934901).
+The first runtime integration uses a separate CI-only fixed synthetic program
+in `scripts/runtime_probe_fixture.py`. No external command, target source or
+image reference is accepted by its CLI. The image digest is the same official
+Python test fixture used for the stopped probe; it is not vulnerability-vetted.
+Only a trusted disposable GitHub-hosted Linux worker may run this integration;
+fork PR jobs are excluded. No credentials are provided to the fixture.
+The adapter creates a fresh empty read-only snapshot and verifies the exact
+container identity, stopped state, selected configuration and fixed command
+before invoking an attached start for the owned container. The transport
+retains the 10-second command deadline and shared 1 MiB output cap. On
+uncertain execution or cleanup, the disposable worker must be discarded. No
+retry, force removal, arbitrary command, exec or host execution fallback.
+The fixed program reads kernel-reported UID/GID/groups, capability masks,
+NoNewPrivs, Seccomp, visible network interfaces, cgroup namespace view,
+CPU/memory/swap/PID limits, root/workspace mount flags and tmpfs/shm sizes.
+Exact expected controls, clean exited state and independently verified removal
+are required. The report exposes only fixed control verdicts and stages.
+No actual network traffic, resource exhaustion, write attempt, timeout or OOM
+stress is exercised in this first probe. Kernel-reported settings are not
+proof against malicious workloads, kernel vulnerabilities, or all namespace
+and mount escapes. The `runtime_verified` and `quality_gate_passed` flags
+remain false even when `effective_controls_verified` is true. The stopped
+adapter remains non-starting when used by its existing entry point. The
+initial real runtime CI is pending. Full runtime isolation, image approval,
+worker disposal enforcement outside hosted CI and arbitrary target execution
+remain out of scope.
