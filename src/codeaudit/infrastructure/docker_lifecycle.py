@@ -27,7 +27,8 @@ class StoppedProbePort(Protocol):
 def _failure(result: dict, stage: str, error: Exception | None = None) -> None:
     # Never retain exception text, argv, paths or daemon output.
     category = error.category if isinstance(error, DockerTransportError) else "unclassified"
-    allowed = {"image-unavailable", "mount-rejected", "unsupported-option",
+    allowed = {"image-unavailable", "mount-rejected", "mount-source-missing",
+               "mount-propagation-rejected", "mount-recursive-readonly-rejected", "unsupported-option",
                "permission-denied", "conflict", "api-incompatible",
                "resource-control-rejected", "invalid-configuration",
                "command-rejected", "timeout", "output-limit", "transport-failure"}
