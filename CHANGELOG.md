@@ -8,6 +8,12 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Locked release packaging
+
+- Adopt the 31-package build lock from the successful PR #36 artifact after verifying archive, wheel hashes, roots, distribution digests and exact lock bytes.
+- Share the hash-checked two-build packaging gate between push/PR CI and release; expose the exact compared final distributions only after metadata checks and offline wheel/sdist install smoke checks.
+- Add five build lock profile regression tests. Final package build integration awaits current CI. No release publication, live vulnerability assessment, cross-host guarantee or editable-test backend lock.
+
 ### Build integrity candidates
 
 - Diagnose the initial reproducibility failure from PR #36 run 48616562046: wheels matched, source distribution timestamps differed (93 members; payloads and other reviewed metadata matched). Add explicit deterministic sdist packaging, preserving raw archives and comparing the final distribution bytes. Nine additional regression tests; new CI verification pending.
