@@ -141,3 +141,33 @@ class DockerTransportTest(unittest.TestCase):
                    return_value=json.dumps(document).encode()):
             with self.assertRaisesRegex(DockerTransportError, "volume evidence absent"):
                 LocalDockerInspector().image_identity(SandboxPolicy(IMAGE))
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux pipe selector required")
+    def test_stderr_is_classified_without_raw_text(self):
+        code = "import sys; sys.stderr.write('invalid mount config: private fixture'); sys.exit(1)"
+        with subprocess.Popen([sys.executable, "-I", "-c", code], stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, shell=False) as process:
+            with self.assertRaises(DockerTransportError) as failure:
+                _read_bounded(process, 5, 128)
+            self.assertEqual(failure.exception.category, "mount-rejected")
+            self.assertNotIn("private fixture", str(failure.exception))
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux pipe selector required")
+    def test_combined_docker_stream_limit(self):
+        code = "import sys; sys.stdout.write('a' * 24); sys.stderr.write('b' * 24)"
+        with subprocess.Popen([sys.executable, "-I", "-c", code], stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, shell=False) as process:
+            try:
+                with self.assertRaises(DockerTransportError) as failure:
+                    _read_bounded(process, 5, 32)
+                self.assertEqual(failure.exception.category, "output-limit")
+            finally:
+                if process.poll() is None:
+                    process.kill()
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux pipe selector required")
+    def test_successful_stdout_does_not_include_stderr(self):
+        code = "import sys; sys.stderr.write('fixture warning'); print('fixture')"
+        with subprocess.Popen([sys.executable, "-I", "-c", code], stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, shell=False) as process:
+            self.assertEqual(_read_bounded(process, 5, 128), b"fixture\n")
