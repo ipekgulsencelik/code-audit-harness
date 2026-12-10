@@ -7,6 +7,7 @@ on:
       - security/runtime-filesystem-behavior
       - security/runtime-network-behavior
       - security/runtime-resource-behavior
+      - security/runtime-oom-behavior
   pull_request:
     paths:
       - 'scripts/runtime_probe_fixture.py'

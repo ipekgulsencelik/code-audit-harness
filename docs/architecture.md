@@ -229,3 +229,10 @@ cgroup prerequisites, then uses bounded hashing and waiting-thread workloads.
 The host requires positive throttling evidence, PID rejection at the fixed
 limit and task-count recovery; it exposes only bounded numeric/boolean
 outcomes. All previous controls and cleanup remain mandatory.
+
+A separate CI-only OOM acceptance script specializes the private stopped
+probe with an exact 128 MiB policy and fixed bounded memory fixture. The host
+requires Docker wait exit 137 and matching inspected OOMKilled exit state,
+then non-force removal and verified absence. Its separate evidence schema v1
+complements rather than replaces runtime schema v4's twelve control groups.
+No generic workload or input interface is exposed.

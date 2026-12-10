@@ -8,6 +8,11 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Fixed runtime OOM acceptance
+
+- Record PR #43's twelve-control live runtime evidence. Add an independent fixed 128 MiB no-extra-swap OOM fixture with bounded allocation count and deadline, exact stopped configuration, successful Docker wait 137, matching OOMKilled inspection and verified cleanup.
+- Add a separate hosted workflow and eleven regression tests. No full runtime claim, arbitrary target execution or timeout cancellation. Live OOM evidence pending.
+
 ### Fixed runtime resource behavior
 
 - Record PR #42's successful ten-control real Docker evidence. Add bounded two-worker CPU throttling observation and fixed PID-limit rejection/recovery test, guarded by exact private cgroup prerequisites. Runtime schema v4 requires twelve control groups and bounded diagnostics; five regression tests. Actual CPU/PID behavior remains pending live CI. No OOM or arbitrary target execution.
