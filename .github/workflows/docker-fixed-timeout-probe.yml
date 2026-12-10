@@ -1,0 +1,52 @@
+name: Docker fixed timeout probe
+on:
+  push:
+    branches:
+      - main
+      - security/runtime-timeout-behavior
+  pull_request:
+    paths:
+      - 'scripts/timeout_probe_fixture.py'
+      - 'scripts/verify_timeout_probe.py'
+      - 'scripts/runtime_probe_fixture.py'
+      - 'scripts/verify_runtime_probe.py'
+      - 'src/codeaudit/infrastructure/docker_*.py'
+      - 'src/codeaudit/domain/sandbox.py'
+      - 'config/stopped-probe-image.txt'
+      - 'tests/test_timeout_probe.py'
+      - '.github/workflows/docker-fixed-timeout-probe.yml'
+permissions:
+  contents: read
+jobs:
+  timeout:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install trusted harness
+        run: bash scripts/install_locked_verification.sh
+      - name: Provision fixed digest fixture
+        run: |
+          set -euo pipefail
+          umask 077
+          image="$(cat config/stopped-probe-image.txt)"
+          [[ "$image" == 'docker.io/library/python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64' ]]
+          cfg="$(mktemp -d "$RUNNER_TEMP/codeaudit-timeout-fixture.XXXXXXXX")"
+          env -i PATH=/usr/bin:/bin HOME="$cfg" LANG=C /usr/bin/docker --config "$cfg" --host unix:///var/run/docker.sock pull --platform linux/amd64 "$image"
+      - name: Verify bounded fixed timeout fixture
+        run: |
+          set -euo pipefail
+          umask 077
+          python -m scripts.verify_timeout_probe --trusted-disposable-worker | tee "$RUNNER_TEMP/timeout-probe.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: fixed-timeout-probe-evidence
+          path: ${{ runner.temp }}/timeout-probe.json
+          if-no-files-found: warn
