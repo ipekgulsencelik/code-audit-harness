@@ -25,6 +25,16 @@ class Finding:
         return {**asdict(self), "severity": self.severity.name.lower()}
 
 
+def finding_order(finding: Finding) -> tuple:
+    """Deterministic report order: most severe first, then location and rule."""
+    return (-int(finding.severity), finding.path, finding.line, finding.rule, finding.message)
+
+
+def ordered(findings) -> tuple[Finding, ...]:
+    """Findings in the single report order used by every audit and merge."""
+    return tuple(sorted(findings, key=finding_order))
+
+
 @dataclass(frozen=True)
 class Report:
     findings: tuple[Finding, ...]

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Refactor for SOLID, with no change to verdicts or rule results:
+  - One report order (`domain.models.ordered`) replaces five copies of the
+    sort key.
+  - `audit_sources` and `audit_git` are split into small helpers and share
+    one decode-and-analyze function.
+  - Built-in rules register with `@node_rule`; `DEFAULT_STRATEGIES` is derived,
+    so adding a rule no longer edits a central tuple.
+  - Mode-specific option checks are a table in `application/audit.py`, and
+    reserved engine names are one constant.
+  - The `codeaudit.engines` facade no longer builds a registry on import, and
+    `codeaudit.dependencies` takes its advisory runner from `bootstrap.py`.
+- Add ten contract tests for these changes.
 - Fix: in snapshot mode (`--engine` or `--graph-policy`), a symbolic link,
   oversized or unreadable file no longer discards the whole snapshot. Readable
   files are still audited, so a blocking finding gives FAIL instead of

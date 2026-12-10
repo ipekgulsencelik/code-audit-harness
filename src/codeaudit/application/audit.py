@@ -24,20 +24,23 @@ class AuditRequest:
     allow_no_python_changes: bool = False
 
     def validate(self) -> None:
-        if self.git_base is None:
-            if self.git_trust_owner:
-                raise InvalidAuditRequest("--git-trust-owner requires --git-base")
-            if self.allow_no_python_changes:
-                raise InvalidAuditRequest("--allow-no-python-changes requires --git-base")
-        else:
-            if self.graph_policy is not None:
-                raise InvalidAuditRequest("--graph-policy requires directory mode")
-            if self.dependency_lock is not None:
-                raise InvalidAuditRequest("--dependency-lock requires directory mode")
-            if self.engines:
-                raise InvalidAuditRequest("--engine currently requires directory mode")
-            if self.require_tests:
-                raise InvalidAuditRequest("--require-tests requires a directory-wide scan; incompatible with --git-base")
+        constraints = DIRECTORY_MODE_CONSTRAINTS if self.git_base is None else GIT_MODE_CONSTRAINTS
+        for field, message in constraints:
+            if getattr(self, field):
+                raise InvalidAuditRequest(message)
+
+
+# Options a mode does not support, checked in order; add a row for a new option.
+DIRECTORY_MODE_CONSTRAINTS: tuple[tuple[str, str], ...] = (
+    ("git_trust_owner", "--git-trust-owner requires --git-base"),
+    ("allow_no_python_changes", "--allow-no-python-changes requires --git-base"),
+)
+GIT_MODE_CONSTRAINTS: tuple[tuple[str, str], ...] = (
+    ("graph_policy", "--graph-policy requires directory mode"),
+    ("dependency_lock", "--dependency-lock requires directory mode"),
+    ("engines", "--engine currently requires directory mode"),
+    ("require_tests", "--require-tests requires a directory-wide scan; incompatible with --git-base"),
+)
 
 
 class DirectoryAudit(Protocol):

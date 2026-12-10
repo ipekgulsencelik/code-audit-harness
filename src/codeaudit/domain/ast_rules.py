@@ -6,7 +6,7 @@ from types import MappingProxyType
 from typing import Callable, Iterable, Mapping, Protocol
 
 from .models import Finding
-from .rule_catalog import finding
+from .rule_catalog import RULES, finding
 from .design_rules import DESIGN_CHECKS
 
 
@@ -116,6 +116,28 @@ class NodeRule:
                      for node in ast.walk(context.tree) if self.predicate(node, context))
 
 
+NodePredicate = Callable[[ast.AST, RuleContext], bool]
+_NODE_RULES: list[NodeRule] = []
+
+
+def node_rule(key: str) -> Callable[[NodePredicate], NodePredicate]:
+    """Register a node predicate as a built-in rule under its catalog key.
+
+    Adding a rule needs only its ``RULES`` entry and a decorated predicate;
+    ``DEFAULT_STRATEGIES`` is derived from the registrations.
+    """
+    if key not in RULES:
+        raise ValueError(f"Rule key {key!r} has no catalog entry.")
+    if any(rule.key == key for rule in _NODE_RULES):
+        raise ValueError(f"Rule key {key!r} is already registered.")
+
+    def register(predicate: NodePredicate) -> NodePredicate:
+        _NODE_RULES.append(NodeRule(key, predicate))
+        return predicate
+    return register
+
+
+@node_rule("dynamic")
 def dynamic(node, context):
     return isinstance(node, ast.Call) and resolve(node.func, context.aliases) in {
         "eval", "exec", "builtins.eval", "builtins.exec"}
@@ -132,6 +154,7 @@ SHELL_OPTIONAL = frozenset({
 })
 
 
+@node_rule("shell")
 def shell(node, context):
     if not isinstance(node, ast.Call):
         return False
@@ -159,6 +182,7 @@ def yaml_loader(node: ast.Call) -> ast.AST | None:
     return node.args[1] if len(node.args) > 1 else None
 
 
+@node_rule("pickle")
 def pickle_call(node, context):
     if not isinstance(node, ast.Call):
         return False
@@ -179,6 +203,7 @@ HTTP_VERIFY_CALLS = frozenset({
 })
 
 
+@node_rule("tls")
 def tls(node, context):
     if isinstance(node, ast.Assign):
         return any(tls_assignment(target, node.value, context) for target in node.targets)
@@ -203,12 +228,14 @@ def tls_assignment(target, value, context):
             and value.value is False)
 
 
+@node_rule("sql")
 def sql(node, context):
     return (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
             and node.func.attr in {"execute", "executemany", "executescript"}
             and bool(node.args) and unsafe_sql(node.args[0]))
 
 
+@node_rule("secret")
 def secret(node, context):
     if isinstance(node, ast.Assign):
         return any(credential(target, node.value) for target in node.targets)
@@ -225,6 +252,7 @@ def secret(node, context):
     return False
 
 
+@node_rule("except")
 def swallowed_exception(node, context):
     if not isinstance(node, ast.ExceptHandler):
         return False
@@ -235,6 +263,7 @@ def swallowed_exception(node, context):
                          and s.value.value is Ellipsis for s in node.body)
 
 
+@node_rule("assert")
 def runtime_assert(node, context):
     return isinstance(node, ast.Assert) and not context.is_test_file
 
@@ -262,12 +291,8 @@ class DesignStrategy:
         return tuple(f for strategy in DESIGN_STRATEGIES for f in strategy.evaluate(context))
 
 
-DEFAULT_STRATEGIES: tuple[RuleStrategy, ...] = (
-    NodeRule("dynamic", dynamic), NodeRule("shell", shell),
-    NodeRule("pickle", pickle_call), NodeRule("tls", tls),
-    NodeRule("sql", sql), NodeRule("secret", secret),
-    NodeRule("except", swallowed_exception), NodeRule("assert", runtime_assert),
-)
+# Built-in rules in registration order, frozen once every predicate is defined.
+DEFAULT_STRATEGIES: tuple[RuleStrategy, ...] = tuple(_NODE_RULES)
 
 
 def default_strategies(design_checks: bool = False) -> tuple[RuleStrategy, ...]:
