@@ -34,8 +34,8 @@ filename="${INPUT_OUTPUT_FILE:-codeaudit-report.$ext}"
 [[ "$filename" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]] || fail "output-file must be a simple basename."
 [[ "$RUNNER_TEMP" = /* && "$RUNNER_TEMP" != *$'\n'* && "$RUNNER_TEMP" != *$'\r'* ]] || fail "Invalid runner temp path."
 report_dir="$(mktemp -d "$RUNNER_TEMP/codeaudit-report.XXXXXXXX")"
-report="$report_dir/$filename"
-mkdir -m 700 "$report_dir/home" "$report_dir/tmp"
+mkdir -m 700 "$report_dir/home" "$report_dir/tmp" "$report_dir/output"
+report="$report_dir/output/$filename"
 
 args=(--format "$INPUT_FORMAT" --fail-on "$INPUT_FAIL_ON")
 [[ -n "$INPUT_GIT_BASE" ]] && args+=("--git-base=$INPUT_GIT_BASE")
@@ -57,7 +57,7 @@ args+=(-- "$INPUT_PATH")
 
 set +e
 env -i PATH=/usr/bin:/bin HOME="$report_dir/home" TMPDIR="$report_dir/tmp" \
-  LANG=C.UTF-8 "$CODEAUDIT_VENV/bin/python" -I -m codeaudit "${args[@]}" > "$report"
+  LANG=C.UTF-8 "$CODEAUDIT_VENV/bin/python" -I -m codeaudit "${args[@]}" > "$report" 2>/dev/null
 code=$?
 set -e
 
