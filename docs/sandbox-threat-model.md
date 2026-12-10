@@ -139,3 +139,7 @@ validation error categories distinguish ID, digest, platform and volume
 failures without including raw daemon data. This compatibility correction
 requires fresh real integration evidence; it is not a confirmed root cause
 or a runtime isolation result.
+
+### Lifecycle failure diagnostics
+
+Runs [48622260019](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48622260019) and [48622268256](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48622268256) passed reported daemon and image prerequisites but returned incomplete lifecycle evidence with creation attempted, cleanup unverified and worker discard required. The failed operation is not identifiable from that report. To diagnose the next attempt, the transport drains stdout and stderr concurrently under the existing shared 1 MiB limit and deadline. It emits only fixed failure categories, never raw stderr. Incomplete lifecycle reports now identify the failed stage (preflight, create, identity, inspection/state, remove or absence) and a bounded diagnostic category. Cleanup failures take precedence in this diagnostic. These categories are hints, not proof of the daemon's actual state. Successful evidence has the unchanged exact schema. No create retry, force removal, start or relaxation of the isolation plan is introduced. The CI worker must still be discarded whenever required. Real lifecycle validation remains pending.
