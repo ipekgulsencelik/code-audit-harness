@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Callable, Iterable, Mapping, Protocol
 
+from .alias_scopes import index_aliases
 from .models import Finding
 from .rule_catalog import RULES, finding
 from .design_rules import DESIGN_CHECKS, local_nodes
@@ -34,16 +35,17 @@ def literal_str_arg(node: ast.Call, index: int) -> str | None:
     return None
 
 
-def dynamic_name(node: ast.Call) -> str:
+def dynamic_name(node: ast.Call, aliases: Mapping[str, str] | None = None) -> str:
     """Dotted name produced by a literal dynamic lookup, or ``""``.
 
     ``getattr(os, "system")`` gives ``os.system``; ``__import__("os")`` gives
     ``os`` (the top-level package, as ``__import__`` returns it); and
     ``importlib.import_module("os.path")`` gives ``os.path``.
     """
-    func = dotted(node.func)
+    func = dotted(node.func) if aliases is None else resolve(node.func, aliases)
     if func in {"getattr", "builtins.getattr"} and len(node.args) in (2, 3):
-        prefix, attr = dotted(node.args[0]), literal_str_arg(node, 1)
+        prefix = dotted(node.args[0]) if aliases is None else resolve(node.args[0], aliases)
+        attr = literal_str_arg(node, 1)
         return f"{prefix}.{attr}" if prefix and attr and attr.isidentifier() else ""
     module = literal_str_arg(node, 0)
     if not module or not all(part.isidentifier() for part in module.split(".")):
@@ -71,58 +73,22 @@ def dotted(node: ast.AST) -> str:
     return ""
 
 
-def module_bindings(tree: ast.AST) -> set[str]:
-    """Names a module binds itself at top level (definitions and assignments)."""
-    names: set[str] = set()
-    for node in getattr(tree, "body", ()):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            names.add(node.name)
-        elif isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
-            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            names.update(n.id for t in targets for n in ast.walk(t) if isinstance(n, ast.Name))
-    return names
-
-
-def star_aliases(module: str) -> dict[str, str]:
-    """Risky public names that ``from module import *`` brings into scope."""
-    prefix = module + "."
-    return {name[len(prefix):]: name for name in STAR_RESOLVABLE
-            if name.startswith(prefix) and "." not in name[len(prefix):]
-            and not name[len(prefix):].startswith("_")}
-
-
 def imports(tree: ast.AST) -> dict[str, str]:
-    """Map local import names to the fully qualified names they bind.
-
-    Relative imports are not resolved. A star import binds only the risky
-    names the built-in rules know (``STAR_RESOLVABLE``), and never a name the
-    module imports explicitly or defines itself.
-    """
-    result: dict[str, str] = {}
-    starred: dict[str, str] = {}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                local = alias.asname or alias.name.split(".")[0]
-                result[local] = alias.name if alias.asname else local
-        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
-            for alias in node.names:
-                if alias.name == "*":
-                    starred.update(star_aliases(node.module))
-                else:
-                    result[alias.asname or alias.name] = f"{node.module}.{alias.name}"
-    own = module_bindings(tree)
-    for local, qualified in starred.items():
-        if local not in result and local not in own:
-            result[local] = qualified
-    return result
+    """Return the module-scope alias view (not a flattened file-wide map)."""
+    root, _ = index_aliases(tree, STAR_RESOLVABLE)
+    return dict(root)
 
 
 def resolve(node: ast.AST, aliases: Mapping[str, str]) -> str:
-    """Dotted name of ``node`` with its first segment resolved through import aliases."""
-    name = dotted(node)
-    head, sep, tail = name.partition(".")
-    return aliases.get(head, head) + (sep + tail if sep else "")
+    """Resolve a dotted name or a literal dynamic lookup in one scope."""
+    if isinstance(node, ast.Name):
+        return aliases.get(node.id, node.id)
+    if isinstance(node, ast.Attribute):
+        prefix = resolve(node.value, aliases)
+        return f"{prefix}.{node.attr}" if prefix else ""
+    if isinstance(node, ast.Call):
+        return dynamic_name(node, aliases)
+    return ""
 
 
 def literal_bool(node: ast.Call, key: str, value: bool) -> bool:
@@ -185,6 +151,11 @@ class RuleContext:
     path: str
     aliases: Mapping[str, str]
     is_test_file: bool
+    node_aliases: Mapping[ast.AST, Mapping[str, str]] | None = None
+
+    def aliases_for(self, node: ast.AST) -> Mapping[str, str]:
+        """Return the lexical alias view for an AST node."""
+        return self.aliases if self.node_aliases is None else self.node_aliases.get(node, self.aliases)
 
 
 class RuleStrategy(Protocol):
@@ -240,7 +211,7 @@ def builtin_strategy(strategy: RuleStrategy) -> RuleStrategy:
 @node_rule("dynamic")
 def dynamic(node, context):
     """SEC001: ``eval``/``exec`` calls, including through ``builtins`` or an alias."""
-    return isinstance(node, ast.Call) and resolve(node.func, context.aliases) in {
+    return isinstance(node, ast.Call) and resolve(node.func, context.aliases_for(node.func)) in {
         "eval", "exec", "builtins.eval", "builtins.exec"}
 
 
@@ -260,7 +231,7 @@ def shell(node, context):
     """SEC002: always-shell calls, or subprocess calls with a truthy literal ``shell``."""
     if not isinstance(node, ast.Call):
         return False
-    name = resolve(node.func, context.aliases)
+    name = resolve(node.func, context.aliases_for(node.func))
     return name in ALWAYS_SHELL or (name in SHELL_OPTIONAL and literal_truthy(node, "shell"))
 
 
@@ -290,12 +261,12 @@ def pickle_call(node, context):
     """SEC003: unsafe deserializers, and ``yaml.load`` with an unsafe loader."""
     if not isinstance(node, ast.Call):
         return False
-    name = resolve(node.func, context.aliases)
+    name = resolve(node.func, context.aliases_for(node.func))
     if name in UNSAFE_DESERIALIZERS:
         return True
     if name in {"yaml.load", "yaml.load_all"}:
         loader = yaml_loader(node)
-        return loader is not None and resolve(loader, context.aliases) in UNSAFE_YAML_LOADERS
+        return loader is not None and resolve(loader, context.aliases_for(loader)) in UNSAFE_YAML_LOADERS
     return False
 
 
@@ -314,7 +285,7 @@ def tls(node, context):
         return any(tls_assignment(target, node.value, context) for target in node.targets)
     if not isinstance(node, ast.Call):
         return False
-    name = resolve(node.func, context.aliases)
+    name = resolve(node.func, context.aliases_for(node.func))
     if name == "ssl._create_unverified_context":
         return True
     if not literal_falsy(node, "verify"):
@@ -328,7 +299,7 @@ def tls_assignment(target, value, context):
     if not isinstance(target, ast.Attribute):
         return False
     if target.attr == "verify_mode":
-        return resolve(value, context.aliases) == "ssl.CERT_NONE"
+        return resolve(value, context.aliases_for(value)) == "ssl.CERT_NONE"
     return (target.attr in {"check_hostname", "verify"} and isinstance(value, ast.Constant)
             and value.value is False)
 
@@ -418,7 +389,7 @@ def secret(node, context):
         return credential(node.target, node.value)
     if isinstance(node, ast.Call):
         # os.putenv("API_KEY", "...") and os.environ.setdefault("TOKEN", "...")
-        if resolve(node.func, context.aliases) in ENV_SETTERS and len(node.args) == 2:
+        if resolve(node.func, context.aliases_for(node.func)) in ENV_SETTERS and len(node.args) == 2:
             name = literal_str_arg(node, 0)
             if name and secret_name(name) and secret_value(node.args[1]):
                 return True
@@ -444,7 +415,7 @@ def swallowed_exception(node, context):
         broad = True
     else:
         handled = node.type.elts if isinstance(node.type, ast.Tuple) else [node.type]
-        broad = any(resolve(t, context.aliases) in BROAD_EXCEPTIONS for t in handled)
+        broad = any(resolve(t, context.aliases_for(t)) in BROAD_EXCEPTIONS for t in handled)
     return broad and all(isinstance(s, ast.Pass) or
                          isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant)
                          and s.value.value is Ellipsis for s in node.body)
@@ -511,7 +482,8 @@ def analyze_ast(source: str, path: str, strategies: tuple[RuleStrategy, ...]) ->
         compile(tree, path, "exec", dont_inherit=True)
     except SyntaxError as exc:
         return [finding("syntax", path, exc.lineno or 1)]
-    context = RuleContext(tree, path, MappingProxyType(imports(tree)), is_test(path))
+    root_aliases, node_aliases = index_aliases(tree, STAR_RESOLVABLE)
+    context = RuleContext(tree, path, root_aliases, is_test(path), MappingProxyType(node_aliases))
     output: list[Finding] = []
     for strategy in strategies:
         output.extend(strategy.evaluate(context))
