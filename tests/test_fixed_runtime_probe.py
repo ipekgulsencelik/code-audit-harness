@@ -1,0 +1,123 @@
+"""Synthetic evidence and mocked runtime lifecycle; no daemon in unit tests."""
+from pathlib import Path
+import tempfile
+from typing import Any
+import unittest
+from unittest.mock import patch
+
+from codeaudit.domain.sandbox import SandboxPolicy
+from codeaudit.infrastructure.docker_transport import DockerTransportError
+from scripts.runtime_probe_fixture import PROBE_CODE
+from scripts.verify_runtime_probe import FIXTURE_IMAGE, _RuntimeProbe, run_probe, validate_controls
+
+
+class FixedRuntimeProbeTest(unittest.TestCase):
+    def evidence(self) -> dict[str, Any]:
+        return {"uid": 65532, "euid": 65532, "gid": 65532, "egid": 65532, "groups": [],
+                "no_new_privileges": 1, "seccomp": 2,
+                "capabilities": dict.fromkeys(("CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb"), 0),
+                "interfaces": ["lo"], "cgroup": "0::/", "cpu_max": "100000 100000",
+                "memory_max": "536870912", "swap_max": "0", "pids_max": "64",
+                "mounts": {"/": {"options": ["ro"], "type": "overlay"},
+                           "/workspace": {"options": ["ro"], "type": "ext4"},
+                           "/tmp": {"options": ["rw", "nosuid", "nodev", "noexec"], "type": "tmpfs"},
+                           "/dev/shm": {"options": ["rw"], "type": "tmpfs"}},
+                "tmp_bytes": 67108864, "shm_bytes": 16777216}
+
+    def test_complete_kernel_evidence(self):
+        controls = validate_controls(self.evidence(), SandboxPolicy(FIXTURE_IMAGE))
+        self.assertEqual(len(controls), 8)
+        self.assertTrue(all(controls.values()))
+
+    def test_missing_and_extra_evidence(self):
+        row = self.evidence()
+        del row["uid"]
+        self.assertEqual(validate_controls(row, SandboxPolicy(FIXTURE_IMAGE)), {})
+        row = self.evidence()
+        row["extra"] = True
+        self.assertEqual(validate_controls(row, SandboxPolicy(FIXTURE_IMAGE)), {})
+
+    def test_resource_drift(self):
+        cases: tuple[tuple[str, object, str], ...] = (
+            ("cpu_max", "max 100000", "cpu_limit"), ("cpu_max", "100000 0", "cpu_limit"),
+            ("memory_max", "max", "memory_limit"), ("swap_max", "1", "swap_limit"),
+            ("pids_max", "max", "pids_limit"), ("cgroup", "0::/other", "cgroup_namespace"))
+        for field, value, control in cases:
+            with self.subTest(field=field, value=value):
+                row = self.evidence()
+                row[field] = value
+                self.assertFalse(validate_controls(row, SandboxPolicy(FIXTURE_IMAGE))[control])
+
+    def test_privilege_drift(self):
+        for field, value in (("uid", 0), ("seccomp", 0), ("no_new_privileges", True)):
+            with self.subTest(field=field):
+                row = self.evidence()
+                row[field] = value
+                self.assertFalse(validate_controls(row, SandboxPolicy(FIXTURE_IMAGE))["privileges"])
+        row = self.evidence()
+        row["capabilities"]["CapEff"] = 1
+        self.assertFalse(validate_controls(row, SandboxPolicy(FIXTURE_IMAGE))["privileges"])
+
+    def test_network_drift(self):
+        row = self.evidence()
+        row["interfaces"].append("eth0")
+        self.assertFalse(validate_controls(row, SandboxPolicy(FIXTURE_IMAGE))["network_interfaces"])
+
+    def test_mount_drift(self):
+        row = self.evidence()
+        row["mounts"]["/workspace"]["options"] = ["rw"]
+        self.assertFalse(validate_controls(row, SandboxPolicy(FIXTURE_IMAGE))["filesystem_mounts"])
+        row = self.evidence()
+        row["mounts"]["/tmp"]["options"].remove("noexec")
+        self.assertFalse(validate_controls(row, SandboxPolicy(FIXTURE_IMAGE))["filesystem_mounts"])
+
+    def test_fixture_is_fixed_and_syntactically_valid(self):
+        compile(PROBE_CODE, "<fixed-runtime-fixture>", "exec")
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(_RuntimeProbe(Path(directory))._probe_code, PROBE_CODE)
+
+    def test_start_requires_owned_and_verified_stopped_probe(self):
+        with tempfile.TemporaryDirectory() as directory:
+            probe = _RuntimeProbe(Path(directory))
+            with patch("scripts.verify_runtime_probe._invoke_local") as invoke:
+                with self.assertRaises(DockerTransportError):
+                    probe.execute("a" * 64)
+                invoke.assert_not_called()
+                probe._identity = "a" * 64
+                with patch.object(probe, "is_stopped", return_value=False):
+                    with self.assertRaises(DockerTransportError):
+                        probe.execute("a" * 64)
+                invoke.assert_not_called()
+
+    def test_only_fixed_attached_start(self):
+        with tempfile.TemporaryDirectory() as directory:
+            probe = _RuntimeProbe(Path(directory))
+            probe._identity = "a" * 64
+            with patch.object(probe, "is_stopped", return_value=True), patch(
+                    "scripts.verify_runtime_probe._invoke_local", return_value=b"fixture") as invoke:
+                self.assertEqual(probe.execute("a" * 64), b"fixture")
+                invoke.assert_called_once_with(("container", "start", "--attach", "a" * 64))
+
+    def test_preflight_failure_never_creates(self):
+        with patch("scripts.verify_runtime_probe.inspect_prerequisites", side_effect=ValueError()), patch(
+                "scripts.verify_runtime_probe._RuntimeProbe") as adapter:
+            result = run_probe()
+            adapter.return_value.create.assert_not_called()
+            self.assertFalse(result["execution_attempted"])
+            self.assertFalse(result["runtime_verified"])
+            self.assertEqual(result["failure_stage"], "preflight")
+
+    def test_ambiguous_execution_discards_worker(self):
+        with patch("scripts.verify_runtime_probe.inspect_prerequisites", return_value={"image_id": "sha256:" + "b" * 64}), patch(
+                "scripts.verify_runtime_probe._RuntimeProbe") as adapter:
+            probe = adapter.return_value
+            probe.create.return_value = "a" * 64
+            probe.is_stopped.return_value = True
+            probe.execute.side_effect = DockerTransportError("fixture timeout")
+            probe.remove.side_effect = DockerTransportError("fixture still running")
+            result = run_probe()
+            self.assertTrue(result["execution_attempted"])
+            self.assertFalse(result["execution_performed"])
+            self.assertFalse(result["cleanup_verified"])
+            self.assertTrue(result["discard_worker_required"])
+            self.assertEqual(result["status"], "incomplete")
