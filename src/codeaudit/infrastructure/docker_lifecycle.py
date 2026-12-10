@@ -31,7 +31,9 @@ def _failure(result: dict, stage: str, error: Exception | None = None) -> None:
                "mount-propagation-rejected", "mount-recursive-readonly-rejected", "unsupported-option",
                "permission-denied", "conflict", "api-incompatible",
                "resource-control-rejected", "invalid-configuration",
-               "command-rejected", "timeout", "output-limit", "transport-failure"}
+               "command-rejected", "timeout", "output-limit", "transport-failure",
+               "isolation-shape", "isolation-resources", "isolation-privileges",
+               "isolation-command", "isolation-lifecycle", "isolation-mounts"}
     result["failure_stage"] = stage
     result["failure_category"] = category if category in allowed else "unclassified"
 
