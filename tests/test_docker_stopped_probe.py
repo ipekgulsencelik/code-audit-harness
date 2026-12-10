@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from typing import Any
 from unittest.mock import patch
 
 from codeaudit.domain.sandbox import SandboxPolicy
@@ -64,7 +65,7 @@ class StoppedProbeTest(unittest.TestCase):
 
     def test_inspect_created_state(self):
         self.create()
-        data = [{"Id": CID, "Name": "/" + self.probe._name, "Image": IMAGE_ID,
+        data: list[dict[str, Any]] = [{"Id": CID, "Name": "/" + self.probe._name, "Image": IMAGE_ID,
                  "State": {"Status": "created", "Running": False, "Pid": 0}}]
         with patch(TRANSPORT, return_value=json.dumps(data).encode()):
             self.assertTrue(self.probe.is_stopped(CID))
