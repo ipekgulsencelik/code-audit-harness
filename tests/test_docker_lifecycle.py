@@ -4,6 +4,7 @@ from unittest.mock import Mock
 
 from codeaudit.domain.sandbox import SandboxPolicy
 from codeaudit.infrastructure.docker_lifecycle import prepare_stopped_probe
+from codeaudit.infrastructure.docker_transport import DockerTransportError
 
 
 IMAGE = "docker.io/library/python@sha256:" + "a" * 64
@@ -60,3 +61,37 @@ class DockerLifecycleTest(unittest.TestCase):
         result = self.prepare()
         self.assertEqual(result["status"], "incomplete")
         self.assertFalse(result["cleanup_verified"])
+
+    def test_success_has_no_failure_diagnostics(self):
+        result = self.prepare()
+        self.assertNotIn("failure_stage", result)
+        self.assertNotIn("failure_category", result)
+
+    def test_create_failure_category_is_safe(self):
+        self.lifecycle.create.side_effect = DockerTransportError("private fixture text", "mount-rejected")
+        result = self.prepare()
+        self.assertEqual(result["failure_stage"], "create")
+        self.assertEqual(result["failure_category"], "mount-rejected")
+        self.assertNotIn("private fixture text", repr(result))
+        self.lifecycle.remove.assert_not_called()
+
+    def test_unrecognized_category_is_not_replayed(self):
+        self.lifecycle.create.side_effect = DockerTransportError("fixture", "private text")
+        self.assertEqual(self.prepare()["failure_category"], "unclassified")
+
+    def test_stopped_mismatch_reports_stage_and_cleans(self):
+        self.lifecycle.is_stopped.return_value = False
+        result = self.prepare()
+        self.assertEqual(result["failure_stage"], "stopped-state")
+        self.assertTrue(result["cleanup_verified"])
+
+    def test_remove_failure_blocks_absence_claim(self):
+        self.lifecycle.remove.side_effect = OSError()
+        result = self.prepare()
+        self.assertEqual(result["failure_stage"], "remove")
+        self.assertFalse(result["cleanup_verified"])
+        self.lifecycle.absent.assert_not_called()
+
+    def test_absence_failure_reports_stage(self):
+        self.lifecycle.absent.return_value = False
+        self.assertEqual(self.prepare()["failure_stage"], "absence")
