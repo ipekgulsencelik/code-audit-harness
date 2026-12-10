@@ -90,6 +90,11 @@ a temporary snapshot. Both the built-in rules and the engines analyze that
 snapshot. Target configuration files are never copied, and each tool runs
 with `python -I`, fixed arguments and a 60-second timeout.
 
+Files that cannot be copied (symbolic links, files over 1 MB, unreadable
+files) are left out of the snapshot and reported as errors. Findings from
+the files that were copied still count, so a blocking finding fails the run;
+otherwise the run is INCOMPLETE and the module graph is not evaluated.
+
 | Engine | Configuration | Severity mapping |
 | --- | --- | --- |
 | Ruff | `--isolated`, rules `E4,E7,E9,F`, `noqa` ignored | `F821`–`F823`, `E9xx` and syntax errors (`E999`) high; others medium |
