@@ -194,10 +194,9 @@ See the [sandbox threat model](docs/sandbox-threat-model.md).
 ## Repository self-audit
 
 CI retains the blocking built-in architecture gate and collects independent
-Ruff, Bandit and Mypy evidence on each supported Python version. The initial
-multi-engine inventory blocks incomplete evidence but retains coherent FAIL
-findings for adjudication without blocking CI on those findings yet. See
-[architecture](docs/architecture.md#multi-engine-self-audit-inventory).
+Ruff, Bandit and Mypy evidence on each supported Python version. The multi-engine gate blocks incomplete evidence and high/critical findings;
+medium/low findings remain visible. See
+[architecture](docs/architecture.md#multi-engine-self-audit-gate).
 
 ## Roadmap
 
