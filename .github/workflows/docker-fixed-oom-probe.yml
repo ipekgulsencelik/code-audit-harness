@@ -4,6 +4,7 @@ on:
     branches:
       - main
       - security/runtime-oom-behavior
+      - security/runtime-timeout-behavior
   pull_request:
     paths:
       - 'scripts/oom_probe_fixture.py'
