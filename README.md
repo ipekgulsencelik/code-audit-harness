@@ -256,3 +256,5 @@ The initial eight fixed runtime control groups and cleanup passed real CI in PR 
 PR #41 verified the ninth fixed runtime control (filesystem behavior) in real CI. The next fixture adds an IPv4 loopback UDP round trip and a no-payload external route lookup; live verification is pending. This is not general network isolation certification.
 
 PR #42 verified the tenth fixed runtime control (IPv4 behavior) in real CI. The next fixture adds bounded CPU throttling and PID-limit rejection/recovery observations; live verification is pending. These are synthetic acceptance tests, not general workload execution approval.
+
+PR #43 verified twelve fixed runtime control groups in real CI, including CPU throttling and PID rejection/recovery. A separate CI-only OOM acceptance fixture with a reduced 128 MiB limit now requires Docker wait, OOMKilled state and verified cleanup. Its first live result is pending; no arbitrary workload execution is enabled.
