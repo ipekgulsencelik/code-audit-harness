@@ -12,7 +12,7 @@ from unittest.mock import patch
 from codeaudit.domain.sandbox import SandboxPolicy
 from codeaudit.infrastructure.docker_transport import DockerTransportError
 from scripts.runtime_probe_fixture import PROBE_CODE
-from scripts.verify_runtime_probe import FIXTURE_IMAGE, _RuntimeProbe, filesystem_diagnostics, run_probe, validate_controls
+from scripts.verify_runtime_probe import FIXTURE_IMAGE, _RuntimeProbe, filesystem_diagnostics, network_diagnostics, run_probe, validate_controls
 
 
 class FixedRuntimeProbeTest(unittest.TestCase):
@@ -27,11 +27,13 @@ class FixedRuntimeProbeTest(unittest.TestCase):
                            "/tmp": {"options": ["rw", "nosuid", "nodev", "noexec"], "type": "tmpfs"},
                            "/dev/shm": {"options": ["rw"], "type": "tmpfs"}},
                 "tmp_bytes": 67108864, "shm_bytes": 16777216,
-                "root_write": "read-only", "workspace_write": "read-only", "tmp_round_trip": True}
+                "root_write": "read-only", "workspace_write": "read-only", "tmp_round_trip": True,
+                "network_behavior": {"loopback_round_trip": True,
+                                     "external_ipv4_route": "network-unreachable"}}
 
     def test_complete_kernel_evidence(self):
         controls = validate_controls(self.evidence(), SandboxPolicy(FIXTURE_IMAGE))
-        self.assertEqual(len(controls), 9)
+        self.assertEqual(len(controls), 10)
         self.assertTrue(all(controls.values()))
 
     def test_missing_and_extra_evidence(self):
@@ -195,7 +197,7 @@ class FixedRuntimeProbeTest(unittest.TestCase):
             probe.exited_cleanly.return_value = True
             probe.absent.return_value = True
             result = run_probe()
-            self.assertEqual(result["schema_version"], 2)
+            self.assertEqual(result["schema_version"], 3)
             self.assertEqual(result["status"], "incomplete")
             self.assertFalse(result["effective_controls_verified"])
             self.assertTrue(result["cleanup_verified"])
@@ -234,3 +236,57 @@ class FixedRuntimeProbeTest(unittest.TestCase):
                 row = self.evidence()
                 row["root_write"] = outcome
                 self.assertFalse(validate_controls(row, SandboxPolicy(FIXTURE_IMAGE))["filesystem_behavior"])
+
+    def test_network_behavior_requires_positive_loopback_control(self):
+        values: tuple[object, ...] = (False, 1, "true", None)
+        for value in values:
+            with self.subTest(value=value):
+                row = self.evidence()
+                row["network_behavior"]["loopback_round_trip"] = value
+                controls = validate_controls(row, SandboxPolicy(FIXTURE_IMAGE))
+                self.assertTrue(controls["network_interfaces"])
+                self.assertFalse(controls["network_behavior"])
+
+    def test_network_behavior_requires_exact_unreachable_route(self):
+        values: tuple[object, ...] = ("unexpected-route", "other-error", "interface-mismatch",
+                                     "timeout", "permission-denied", True, None)
+        for value in values:
+            with self.subTest(value=value):
+                row = self.evidence()
+                row["network_behavior"]["external_ipv4_route"] = value
+                self.assertFalse(validate_controls(row, SandboxPolicy(FIXTURE_IMAGE))["network_behavior"])
+
+    def test_network_behavior_rejects_extra_or_missing_nested_keys(self):
+        for key in ("external_ipv4_route", "loopback_round_trip"):
+            with self.subTest(key=key):
+                row = self.evidence()
+                del row["network_behavior"][key]
+                self.assertFalse(validate_controls(row, SandboxPolicy(FIXTURE_IMAGE))["network_behavior"])
+        row = self.evidence()
+        row["network_behavior"]["unexpected"] = True
+        self.assertFalse(validate_controls(row, SandboxPolicy(FIXTURE_IMAGE))["network_behavior"])
+
+    def test_network_diagnostics_never_replays_arbitrary_text(self):
+        row = self.evidence()
+        row["network_behavior"]["external_ipv4_route"] = "private fixture text"
+        self.assertEqual(network_diagnostics(row), {"loopback_round_trip": True,
+                                                    "external_ipv4_route": "invalid-evidence"})
+
+    def test_network_failure_prevents_success_after_clean_exit(self):
+        row = self.evidence()
+        row["network_behavior"]["external_ipv4_route"] = "unexpected-route"
+        with patch("scripts.verify_runtime_probe.inspect_prerequisites",
+                   return_value={"image_id": "sha256:" + "b" * 64}), patch(
+                "scripts.verify_runtime_probe._RuntimeProbe") as adapter:
+            probe = adapter.return_value
+            probe.create.return_value = "a" * 64
+            probe.is_stopped.return_value = True
+            probe.execute.return_value = json.dumps(row).encode()
+            probe.exited_cleanly.return_value = True
+            probe.absent.return_value = True
+            result = run_probe()
+            self.assertEqual(result["status"], "incomplete")
+            self.assertFalse(result["effective_controls_verified"])
+            self.assertTrue(result["cleanup_verified"])
+            self.assertTrue(result["discard_worker_required"])
+            self.assertEqual(result["network_diagnostics"]["external_ipv4_route"], "unexpected-route")
