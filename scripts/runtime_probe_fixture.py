@@ -1,6 +1,7 @@
 """Fixed synthetic runtime fixture. No audited source, network traffic or stress."""
 # This constant is the only command accepted by the CI runtime adapter.
-PROBE_CODE = """import json
+PROBE_CODE = """import errno
+import json
 import os
 from pathlib import Path
 
@@ -21,6 +22,29 @@ for line in read('/proc/self/mountinfo').splitlines():
         if path in mounts:
             raise ValueError('Ambiguous mount evidence')
         mounts[path] = {'options': sorted(fields[5].split(',')), 'type': after.split()[0]}
+def denied_write(directory):
+    # Fixed exclusive creation; never overwrite a file. Only EROFS proves
+    # this particular write was blocked by a read-only filesystem.
+    path = Path(directory) / '.codeaudit-synthetic-write-probe'
+    try:
+        with path.open('xb') as stream:
+            stream.write(b'fixture')
+    except OSError as error:
+        return 'read-only' if error.errno == errno.EROFS else 'other-error'
+    path.unlink()
+    return 'unexpected-write'
+
+def tmp_round_trip():
+    path = Path('/tmp/.codeaudit-synthetic-write-probe')
+    with path.open('xb') as stream:
+        stream.write(b'codeaudit-fixture')
+    try:
+        with path.open('rb') as stream:
+            matched = stream.read(32) == b'codeaudit-fixture'
+    finally:
+        path.unlink()
+    return matched and not path.exists()
+
 cgroup = Path('/sys/fs/cgroup')
 result = {
     'uid': os.getuid(), 'euid': os.geteuid(),
@@ -36,6 +60,9 @@ result = {
     'swap_max': read(cgroup / 'memory.swap.max').strip(),
     'pids_max': read(cgroup / 'pids.max').strip(),
     'mounts': mounts,
+    'root_write': denied_write('/'),
+    'workspace_write': denied_write('/workspace'),
+    'tmp_round_trip': tmp_round_trip(),
     'tmp_bytes': os.statvfs('/tmp').f_frsize * os.statvfs('/tmp').f_blocks,
     'shm_bytes': os.statvfs('/dev/shm').f_frsize * os.statvfs('/dev/shm').f_blocks,
 }
