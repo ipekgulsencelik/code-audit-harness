@@ -8,6 +8,11 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Changed
+
+- Separate import aliases by lexical AST scope instead of flattening every import in a file. Add parameter and local-binding shadowing, nested-scope and comprehension handling, and aliased literal dynamic lookup resolution.
+- Add twelve regression tests; document limitations of flow-insensitive resolution.
+
 ### Fixed
 
 - Deletion-only Python diffs cannot pass as unchanged with `--allow-no-python-changes`.

@@ -141,3 +141,11 @@ See the [sandbox threat model](sandbox-threat-model.md) before adding any
 runtime adapter.
 
 Phase 3.2C adds the internal `infrastructure/docker_stopped_probe.py` adapter for stopped-container lifecycle checks. It is not wired to the static audit or sandbox-plan CLI. The read-only inspector retains its separate command allowlist. No target execution is implemented.
+
+### Lexical name resolution
+
+`domain/alias_scopes.py` indexes AST nodes into shared lexical-scope maps.
+`RuleContext.aliases_for(node)` exposes the appropriate view to predicates;
+`RuleContext.aliases` is the module-scope view. No filesystem or execution
+access is introduced. This is flow-insensitive and not full Python name or
+symbol resolution; see [rule limitations](rules.md).
