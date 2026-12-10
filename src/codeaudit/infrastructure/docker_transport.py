@@ -21,24 +21,58 @@ SOCKET = "/var/run/docker.sock"
 class DockerTransportError(Exception):
     """Docker evidence is unavailable or unverifiable."""
 
+    def __init__(self, message: str, category: str = "unclassified"):
+        super().__init__(message)
+        self.category = category
+
+
+def _failure_category(stderr: bytes) -> str:
+    """Classify bounded diagnostics without emitting raw daemon text."""
+    message = stderr.lower()
+    for marker, category in (
+        (b"no such image", "image-unavailable"),
+        (b"unable to find image", "image-unavailable"),
+        (b"invalid mount config", "mount-rejected"),
+        (b"bind source path does not exist", "mount-rejected"),
+        (b"bind-recursive", "mount-rejected"),
+        (b"unknown flag", "unsupported-option"),
+        (b"permission denied", "permission-denied"),
+        (b"conflict", "conflict"),
+        (b"api version", "api-incompatible"),
+        (b"cgroup", "resource-control-rejected"),
+        (b"invalid", "invalid-configuration"),
+    ):
+        if marker in message:
+            return category
+    return "command-rejected"
+
 
 def _read_bounded(process, timeout: int, limit: int) -> bytes:
     deadline = time.monotonic() + timeout
     output = bytearray()
+    diagnostic = bytearray()
     with selectors.DefaultSelector() as selector:
-        selector.register(process.stdout, selectors.EVENT_READ)
-        while True:
+        selector.register(process.stdout, selectors.EVENT_READ, output)
+        if process.stderr is not None:
+            selector.register(process.stderr, selectors.EVENT_READ, diagnostic)
+        while selector.get_map():
             remaining = deadline - time.monotonic()
-            if remaining <= 0 or not selector.select(remaining):
-                raise DockerTransportError("Docker command timed out.")
-            block = os.read(process.stdout.fileno(), min(65536, limit + 1 - len(output)))
-            if not block:
-                break
-            output.extend(block)
-            if len(output) > limit:
-                raise DockerTransportError("Docker response exceeds limit.")
+            if remaining <= 0:
+                raise DockerTransportError("Docker command timed out.", "timeout")
+            ready = selector.select(remaining)
+            if not ready:
+                raise DockerTransportError("Docker command timed out.", "timeout")
+            for key, _ in ready:
+                remaining_bytes = limit + 1 - len(output) - len(diagnostic)
+                block = os.read(key.fd, min(65536, remaining_bytes))
+                if not block:
+                    selector.unregister(key.fileobj)
+                    continue
+                key.data.extend(block)
+                if len(output) + len(diagnostic) > limit:
+                    raise DockerTransportError("Docker response exceeds limit.", "output-limit")
         if process.wait(timeout=max(0, deadline - time.monotonic())) != 0:
-            raise DockerTransportError("Docker command failed.")
+            raise DockerTransportError("Docker command failed.", _failure_category(bytes(diagnostic)))
     return bytes(output)
 
 
@@ -69,7 +103,7 @@ def _invoke_local(args: tuple[str, ...]) -> bytes:
             with subprocess.Popen(
                 [DOCKER, "--config", config, "--host", "unix://" + SOCKET, *args],
                 cwd=config, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL, shell=False,
+                stderr=subprocess.PIPE, shell=False,
             ) as process:
                 try:
                     return _read_bounded(process, COMMAND_TIMEOUT, MAX_OUTPUT)
@@ -77,7 +111,7 @@ def _invoke_local(args: tuple[str, ...]) -> bytes:
                     if process.poll() is None:
                         process.kill()
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise DockerTransportError("Docker transport unavailable or timed out.") from exc
+        raise DockerTransportError("Docker transport unavailable or timed out.", "transport-failure") from exc
 
 
 def _decode(payload: bytes):
