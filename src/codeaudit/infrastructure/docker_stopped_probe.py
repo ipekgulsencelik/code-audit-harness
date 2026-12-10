@@ -21,8 +21,8 @@ class _StoppedProbe:
         self._snapshot = directory / "empty"
         self._snapshot.mkdir()
         self._name = "codeaudit-" + uuid4().hex
-        self._identity = None
-        self._image_id = None
+        self._identity: str | None = None
+        self._image_id: str | None = None
         self._attempted = False
 
     def create(self, policy: SandboxPolicy, image_id: str) -> str:

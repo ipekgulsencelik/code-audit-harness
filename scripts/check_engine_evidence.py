@@ -36,8 +36,8 @@ def validate(document, exit_code: int) -> dict:
     results = run["results"]
     if not isinstance(results, list):
         raise ValueError("Invalid results.")
-    counts = Counter()
-    rules = Counter()
+    counts: Counter[str] = Counter()
+    rules: Counter[str] = Counter()
     for result in results:
         severity = result["properties"]["severity"]
         rule = result["ruleId"]

@@ -100,6 +100,8 @@ def layer_violations(tree, path, is_test_file):
     if is_test_file or source_layer not in INNER_LAYERS:
         return
     for node in ast.walk(tree):
+        if not isinstance(node, (ast.Import, ast.ImportFrom)):
+            continue
         if any(outer_dependency(source_layer, target) for target in imports_in(node, path)):
             yield "layer", node.lineno
 

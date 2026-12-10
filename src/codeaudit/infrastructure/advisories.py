@@ -27,7 +27,7 @@ def read_pins(root: Path, relative: str) -> dict[str, str]:
         data = stream.read(MAX_LOCK_BYTES + 1)
     if len(data) > MAX_LOCK_BYTES:
         raise ValueError("Inventory exceeds limit.")
-    pins = {}
+    pins: dict[str, str] = {}
     for raw in data.decode("utf-8").splitlines():
         line = raw.strip()
         if not line or line.startswith("#"):

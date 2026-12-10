@@ -64,11 +64,12 @@ class StoppedProbeTest(unittest.TestCase):
 
     def test_inspect_created_state(self):
         self.create()
+        state: dict[str, object] = {"Status": "created", "Running": False, "Pid": 0}
         data = [{"Id": CID, "Name": "/" + self.probe._name, "Image": IMAGE_ID,
-                 "State": {"Status": "created", "Running": False, "Pid": 0}}]
+                 "State": state}]
         with patch(TRANSPORT, return_value=json.dumps(data).encode()):
             self.assertTrue(self.probe.is_stopped(CID))
-        data[0]["State"]["Running"] = True
+        state["Running"] = True
         with patch(TRANSPORT, return_value=json.dumps(data).encode()):
             self.assertFalse(self.probe.is_stopped(CID))
 

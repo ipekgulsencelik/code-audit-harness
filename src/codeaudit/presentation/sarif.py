@@ -21,7 +21,7 @@ def to_sarif(report: Report) -> dict:
             known.add(finding.rule)
     results = []
     for finding in report.findings:
-        result = {"ruleId": finding.rule, "level": levels[finding.severity],
+        result: dict[str, object] = {"ruleId": finding.rule, "level": levels[finding.severity],
                   "message": {"text": finding.message},
                   "properties": {"severity": finding.severity.name.lower()}}
         if finding.path != ".":
