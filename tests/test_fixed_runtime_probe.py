@@ -1,6 +1,8 @@
 """Synthetic evidence and mocked runtime lifecycle; no daemon in unit tests."""
 import ast
 import json
+import stat
+import sys
 from pathlib import Path
 import tempfile
 from typing import Any
@@ -10,7 +12,7 @@ from unittest.mock import patch
 from codeaudit.domain.sandbox import SandboxPolicy
 from codeaudit.infrastructure.docker_transport import DockerTransportError
 from scripts.runtime_probe_fixture import PROBE_CODE
-from scripts.verify_runtime_probe import FIXTURE_IMAGE, _RuntimeProbe, run_probe, validate_controls
+from scripts.verify_runtime_probe import FIXTURE_IMAGE, _RuntimeProbe, filesystem_diagnostics, run_probe, validate_controls
 
 
 class FixedRuntimeProbeTest(unittest.TestCase):
@@ -24,11 +26,12 @@ class FixedRuntimeProbeTest(unittest.TestCase):
                            "/workspace": {"options": ["ro"], "type": "ext4"},
                            "/tmp": {"options": ["rw", "nosuid", "nodev", "noexec"], "type": "tmpfs"},
                            "/dev/shm": {"options": ["rw"], "type": "tmpfs"}},
-                "tmp_bytes": 67108864, "shm_bytes": 16777216}
+                "tmp_bytes": 67108864, "shm_bytes": 16777216,
+                "root_write": "read-only", "workspace_write": "read-only", "tmp_round_trip": True}
 
     def test_complete_kernel_evidence(self):
         controls = validate_controls(self.evidence(), SandboxPolicy(FIXTURE_IMAGE))
-        self.assertEqual(len(controls), 8)
+        self.assertEqual(len(controls), 9)
         self.assertTrue(all(controls.values()))
 
     def test_missing_and_extra_evidence(self):
@@ -156,3 +159,78 @@ class FixedRuntimeProbeTest(unittest.TestCase):
             self.assertFalse(result["execution_attempted"])
             self.assertTrue(result["discard_worker_required"])
             probe.execute.assert_not_called()
+
+    def test_filesystem_behavior_requires_readonly_errno(self):
+        for field in ("root_write", "workspace_write"):
+            for value in ("other-error", "unexpected-write", True, None):
+                with self.subTest(field=field, value=value):
+                    row = self.evidence()
+                    row[field] = value
+                    controls = validate_controls(row, SandboxPolicy(FIXTURE_IMAGE))
+                    self.assertTrue(controls["filesystem_mounts"])
+                    self.assertFalse(controls["filesystem_behavior"])
+
+    def test_tmp_round_trip_requires_exact_boolean(self):
+        for value in (False, 1, "true", None):
+            with self.subTest(value=value):
+                row = self.evidence()
+                row["tmp_round_trip"] = value
+                self.assertFalse(validate_controls(row, SandboxPolicy(FIXTURE_IMAGE))["filesystem_behavior"])
+
+    def test_mount_flags_cannot_substitute_for_behavior_evidence(self):
+        row = self.evidence()
+        del row["workspace_write"]
+        self.assertEqual(validate_controls(row, SandboxPolicy(FIXTURE_IMAGE)), {})
+
+    def test_behavior_failure_blocks_runtime_success_even_after_cleanup(self):
+        row = self.evidence()
+        row["workspace_write"] = "unexpected-write"
+        with patch("scripts.verify_runtime_probe.inspect_prerequisites",
+                   return_value={"image_id": "sha256:" + "b" * 64}), patch(
+                "scripts.verify_runtime_probe._RuntimeProbe") as adapter:
+            probe = adapter.return_value
+            probe.create.return_value = "a" * 64
+            probe.is_stopped.return_value = True
+            probe.execute.return_value = json.dumps(row).encode()
+            probe.exited_cleanly.return_value = True
+            probe.absent.return_value = True
+            result = run_probe()
+            self.assertEqual(result["schema_version"], 2)
+            self.assertEqual(result["status"], "incomplete")
+            self.assertFalse(result["effective_controls_verified"])
+            self.assertTrue(result["cleanup_verified"])
+            self.assertTrue(result["discard_worker_required"])
+
+    @unittest.skipUnless(sys.platform == "linux", "POSIX fixture permissions")
+    def test_only_private_synthetic_child_changes_permissions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            parent = Path(directory)
+            probe = _RuntimeProbe(parent)
+            self.assertEqual(stat.S_IMODE(parent.stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(probe._snapshot.stat().st_mode), 0o1733)
+            self.assertEqual(list(probe._snapshot.iterdir()), [])
+
+    @unittest.skipUnless(sys.platform == "linux", "POSIX fixture permissions")
+    def test_shared_fixture_parent_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            parent = Path(directory)
+            parent.chmod(0o755)
+            with self.assertRaises(DockerTransportError):
+                _RuntimeProbe(parent)
+            self.assertEqual(list(parent.iterdir()), [])
+
+    def test_filesystem_diagnostics_are_allowlisted(self):
+        row = self.evidence()
+        row["root_write"] = "permission-denied"
+        row["workspace_write"] = "private fixture text"
+        row["tmp_round_trip"] = 1
+        self.assertEqual(filesystem_diagnostics(row), {"root_write": "permission-denied",
+                                                       "workspace_write": "invalid-evidence",
+                                                       "tmp_round_trip": False})
+
+    def test_dac_and_fixture_mount_errors_do_not_pass(self):
+        for outcome in ("permission-denied", "already-exists", "fixture-permissions", "fixture-mount"):
+            with self.subTest(outcome=outcome):
+                row = self.evidence()
+                row["root_write"] = outcome
+                self.assertFalse(validate_controls(row, SandboxPolicy(FIXTURE_IMAGE))["filesystem_behavior"])

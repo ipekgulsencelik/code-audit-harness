@@ -212,3 +212,26 @@ adapter remains non-starting when used by its existing entry point. The
 initial real runtime CI is pending. Full runtime isolation, image approval,
 worker disposal enforcement outside hosted CI and arbitrary target execution
 remain out of scope.
+
+### Phase 3.3B — filesystem behavior acceptance
+
+The eight initial kernel control groups, clean exit and cleanup were verified in
+[push run 48631384527](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48631384527)
+and [PR run 48631428242](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48631428242)
+(PR #40). These were observations, not active write-denial tests.
+The next fixed fixture attempts exclusive creation at two fixed synthetic paths
+under the root filesystem and the empty snapshot mount. Only EROFS at creation
+counts as read-only evidence; EACCES, existing files and other errors are not
+accepted. Unexpected creation is a failure even if a later write fails; the
+fixture attempts to remove only the file it just created. A positive control
+creates, reads and deletes a small fixed file in /tmp. Nothing is overwritten.
+The new filesystem_behavior verdict is independently required in addition to
+all eight previous control groups. The report schema is version 2. A failure
+remains incomplete even with verified container cleanup; worker discard is
+required. Actual write-denial verification awaits new CI. Network behavior,
+CPU/PID/memory exhaustion, timeout, OOM, arbitrary target execution and full
+runtime isolation remain unverified.
+
+### Filesystem fixture correction
+
+PR #41 initial runs [48634950628](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48634950628) and [48634994657](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48634994657) passed all eight prior control groups and cleanup but failed the combined filesystem behavior verdict. Individual write results were not retained, so the exact failed subtest is unknown. Normal directory DAC permissions may prevent the EROFS-specific test from reaching the read-only filesystem check. The root probe now uses fixed /var/tmp on the root mount, requires other-write and search permission bits, and rejects symlinks or separate mounts at /var or /var/tmp. The runtime-only adapter requires a private owner-controlled 0700 parent and sets 01733 on its fresh empty synthetic snapshot directory, never an audited target. The actual container mount remains recursive read-only. EROFS is still required; DAC denial, existing files, invalid fixture permissions/mounts and unexpected successful creation all fail. Separate allowlisted outcome diagnostics and the /tmp round-trip verdict are included in the report. This correction is a hypothesis to be tested by new CI, not proof of the original failure cause. No runtime claim or network testing is added.

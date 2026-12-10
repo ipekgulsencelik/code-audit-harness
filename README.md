@@ -250,3 +250,5 @@ receives only the compared final distributions after all checks succeed.
 The fixed runtime probe observes selected Linux kernel-reported isolation
 controls for one trusted, digest-pinned fixture on a disposable GitHub-hosted
 Linux VM. It does not run audited source or certify general runtime isolation.
+
+The initial eight fixed runtime control groups and cleanup passed real CI in PR #40. The next fixed fixture additionally requires read-only filesystem creation failures and a successful temporary-file round trip; that behavior gate awaits live CI.
