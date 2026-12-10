@@ -51,7 +51,8 @@ service.
 ## What the harness does not do
 
 - **No sandboxing.** External tools run as normal local processes with a
-  timeout, but without OS-level isolation or memory and output limits. Parsing
+  timeout and a combined stdout/stderr capture limit, but without OS-level
+  isolation or an operating-system memory limit. Parsing
   hostile input can still consume CPU and memory: run the harness in a
   resource-limited, isolated job for untrusted input.
 - **No semantic analysis.** Rules are syntactic heuristics without data-flow
@@ -97,3 +98,20 @@ to full commit SHAs. These controls do not protect against an already
 compromised runner, trusted workflow or dependency, or a concurrent attacker
 with the same OS identity. They are not an OS sandbox. Transitive packages
 and build dependencies still require reproducible hash locking and review.
+
+## Local verification process bounds
+
+Registered Python verification and advisory tools run with isolated Python,
+a fresh temporary home and a small explicit environment. The runner does
+not inherit application credentials, Python paths, proxies, custom package
+indexes or custom certificate settings. Combined stdout and stderr are
+limited to 8 MiB by default; stderr is discarded, and overflow, timeout,
+read failure or invalid UTF-8 stdout aborts evidence rather than truncating
+it. The default deadlines remain 60 seconds for static tools and 120 seconds
+for advisory lookups. The runner kills and reaps its direct child on failure
+when possible. It does not enforce CPU/RAM quotas, constrain tool-created
+files or guarantee descendant termination; a descendant retaining a pipe can
+leave a daemon reader until the pipe closes. Git and Docker use separate
+adapters, and the Git output capture is not yet bounded. The interpreter,
+tools, host system directory and temporary directory remain trusted. Network
+advisories may fail closed on hosts that require a custom proxy or CA.
