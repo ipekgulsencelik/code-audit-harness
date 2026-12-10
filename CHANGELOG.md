@@ -8,6 +8,12 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Multi-engine evidence
+
+- Run Ruff, Bandit and Mypy on the whole repository in the existing CI matrix, alongside the unchanged blocking architecture gate.
+- Validate complete engine evidence and verdict consistency, upload full SARIF and severity/rule counts, and retain coherent FAIL findings for review before enforcing a finding gate.
+- Add ten regression tests. No suppressions or baseline waivers.
+
 ### Security
 
 - **Breaking (action input):** restrict `output-file` to a simple basename and use a unique private directory for each report and installation; do not overwrite arbitrary paths.
