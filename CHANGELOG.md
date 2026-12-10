@@ -8,6 +8,11 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Phase 3.4B.2 — private bundle materialization
+
+- Record PR #47's 453 tests across the supported Python matrix and 18 successful CI jobs. Add Linux-only owner-private staging with separate target/suite directories, exclusive file creation, descriptor-relative no-follow verification, exact inventory and metadata checks, bounded reads and recomputed request-bound content digests.
+- Add thirteen filesystem regression tests for tampering, missing/extra entries, links, special files, permission drift, unsupported platforms and context cleanup. Retain all prior Docker gates. No runtime mount, provenance authentication, hostile-host immutability guarantee or target execution. New CI pending.
+
 ### Phase 3.4B — bundle integrity
 
 - Record PR #46's 441 tests on all three supported Python versions and 18 successful push/PR CI jobs. Add bounded immutable target/suite inventories, strict relative Python paths, unique case IDs and canonical domain-separated SHA-256 hashes. Match both digest identifiers and case inventory count to the request.

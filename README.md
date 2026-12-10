@@ -271,3 +271,7 @@ new contract is pending.
 ### Phase 3.4B — bundle integrity
 
 Phase 3.4A passed 441 tests across Python 3.11–3.13 and all 18 push/PR CI jobs (PR #46). The next stage adds separate immutable Python-only target and test-suite inventories, deterministic versioned SHA-256 digests and exact request matching. Suite hashes bind the expected case IDs as well as file paths and bytes. This is content consistency against an independently trusted request, not authentication of its origin. New CI is pending. No filesystem materialization or target execution is enabled.
+
+### Phase 3.4B.2 — private bundle materialization
+
+PR #47 verified canonical bundle integrity with 453 tests on Python 3.11–3.13 and 18 successful push/PR CI jobs. A separate Linux-only staging adapter now prepares target and suite bytes in private temporary directories, rejects unexpected entries, links and metadata drift, and rechecks both content digests against the request. The adapter is not wired to Docker or any CLI. Its new CI verification is pending; no target code runs.
