@@ -8,7 +8,7 @@ from functools import partial
 from pathlib import Path
 from typing import Callable
 
-from ..application.audit import AuditRequest
+from ..application.audit import DirectoryAuditRequest, GitAuditRequest
 from ..application.dependency_audit import audit_inventory
 from ..application.git_audit import audit_git
 from ..application.snapshot_audit import audit_snapshot
@@ -33,7 +33,7 @@ class LocalDirectoryAudit:
         self.snapshot_factory = snapshot_factory
         self.source_provider = source_provider
 
-    def run(self, request: AuditRequest) -> Report:
+    def run(self, request: DirectoryAuditRequest) -> Report:
         try:
             policy = self.policy_loader(request.graph_policy) if request.graph_policy is not None else None
         except (OSError, ValueError, TypeError, KeyError):
@@ -54,12 +54,9 @@ class LocalGitAudit:
         self.rules = rules
         self.reader_factory = reader_factory
 
-    def run(self, request: AuditRequest) -> Report:
-        if request.git_base is None:
-            # Same contract as other adapters: report, never raise.
-            return Report((), ("Git base required.",), 0, request.severity, scope="git-diff")
-        return audit_git(request.root, request.git_base, request.severity, request.design_checks,
-                         partial(self.reader_factory, trust_owner=request.git_trust_owner),
+    def run(self, request: GitAuditRequest) -> Report:
+        return audit_git(request.root, request.base, request.severity, request.design_checks,
+                         partial(self.reader_factory, trust_owner=request.trust_owner),
                          request.allow_no_python_changes,
                          strategies=self.rules(request.design_checks))
 

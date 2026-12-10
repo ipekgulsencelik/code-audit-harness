@@ -6,9 +6,10 @@ import unittest
 from unittest.mock import Mock
 from codeaudit.application.verification import EngineRegistry
 
-from codeaudit.engines import EngineError, parse, verify
-from codeaudit.models import Severity
-from codeaudit.sarif import to_sarif
+from codeaudit.domain.ports import EngineError
+from tests.harness_helpers import parse, verify
+from codeaudit.domain.models import Severity
+from codeaudit.presentation.sarif import to_sarif
 
 
 class EngineTest(unittest.TestCase):

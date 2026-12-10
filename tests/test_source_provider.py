@@ -7,7 +7,7 @@ from codeaudit.domain.limits import MAX_BYTES
 from codeaudit.domain.models import Severity
 from codeaudit.domain.ports import SourceError, SourceFile, EngineError
 from codeaudit.infrastructure.snapshot import snapshot
-from codeaudit.scanner import scan
+from tests.harness_helpers import scan
 
 
 class MemorySource:

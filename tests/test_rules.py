@@ -1,5 +1,5 @@
 import unittest
-from codeaudit.rules import analyze
+from tests.harness_helpers import analyze
 
 
 class RulesTest(unittest.TestCase):

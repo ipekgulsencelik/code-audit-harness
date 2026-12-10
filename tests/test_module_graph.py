@@ -6,9 +6,10 @@ import tempfile
 import unittest
 
 from codeaudit.cli import main
-from codeaudit.engines import verify
-from codeaudit.models import Severity
-from codeaudit.module_graph import GraphPolicy, cyclic_components, load_policy
+from tests.harness_helpers import verify
+from codeaudit.domain.models import Severity
+from codeaudit.domain.module_graph import GraphPolicy, cyclic_components
+from codeaudit.infrastructure.graph_policy import load_policy
 
 
 class GraphTest(unittest.TestCase):

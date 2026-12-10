@@ -5,9 +5,8 @@ contracts and do no I/O. Outer layers own the filesystem, Git, subprocesses
 and the CLI. Architecture tests in `tests/test_architecture_boundaries.py`
 enforce that `domain` and `application` import only inward and from an
 allowlist of standard-library modules. They also run the harness's own
-module-graph check on its source tree: no import cycles, no layered module
-depending on a compatibility facade, and no lazy imports in the composition
-root.
+module-graph check on its source tree: no import cycles, no forbidden edge
+between layers, and no lazy imports in the composition root.
 
 ```text
 cli.py ──► bootstrap.py (composition root)
@@ -29,7 +28,7 @@ cli.py ──► bootstrap.py (composition root)
 | `domain/design_rules.py` | Opt-in design checks (`DESIGN_CHECKS`): layer, size and test-quality heuristics, each independent |
 | `domain/module_graph.py` | Graph policy model and validation, module indexing, import resolution and cycle detection over in-memory sources |
 | `domain/limits.py` | Shared size limits |
-| `application/audit.py` | `AuditRequest` with table-driven option checks per mode, and `AuditService`, which routes to directory, Git and dependency audits |
+| `application/audit.py` | `AuditRequest` (all CLI options) with table-driven checks per mode; the narrow `DirectoryAuditRequest` and `GitAuditRequest` each adapter receives; and `AuditService`, which validates, splits the request and routes it |
 | `application/source_audit.py` | Validates typed source records from any `SourceProvider` and analyzes them; `analyze_bytes` is shared with Git mode |
 | `application/git_audit.py` | Compares two committed trees through a `GitSnapshotReader` and reads bounded, regular blobs |
 | `application/snapshot_audit.py` | Snapshot audit: built-in rules, selected engines and the module graph over one snapshot |
@@ -46,19 +45,19 @@ cli.py ──► bootstrap.py (composition root)
 | `infrastructure/audit_adapters.py` | Adapters that connect `AuditService` to the application use cases; all collaborators are injected |
 | `presentation/formatters.py` | `FORMATTERS` registry: text, JSON and SARIF rendering |
 | `presentation/sarif.py` | SARIF 2.1.0 serialization |
-| `bootstrap.py` | Composition root: chooses the rule set, engines, process runners and adapters; the compatibility facades also take their concrete runners from here |
+| `bootstrap.py` | Composition root: chooses the rule set, engines, process runners and adapters |
 | `cli.py` | Argument parsing; turns options into an `AuditRequest` and renders the report |
 
-`scanner.py`, `rules.py`, `design.py`, `engines.py`, `git_scan.py`,
-`dependencies.py`, `models.py`, `sarif.py` and `module_graph.py` are
-compatibility facades that keep the original public import paths working.
-Nothing inside the layered packages or the composition root imports them. New
-code should import from the layered packages.
+There are no root-level compatibility modules any more. Import from the
+layered packages, for example `codeaudit.domain.models` instead of
+`codeaudit.models`. The [changelog](../CHANGELOG.md) lists the old paths and
+their replacements.
 
 ## Audit flow
 
 1. `cli.main` parses options and builds an `AuditRequest`.
-2. `AuditService.execute` validates the request and picks an audit:
+2. `AuditService.execute` validates the request, splits it into the narrow
+   request of the selected mode and picks an audit:
    - **Directory, built-in rules only:** `FilesystemSourceProvider` →
      `audit_sources` → `analyze_ast`.
    - **Directory with engines or a graph policy:** `audit_snapshot` asks the
@@ -80,7 +79,7 @@ an `incomplete` engine status instead of raising.
   predicate decorated with `@node_rule("key")`; `DEFAULT_STRATEGIES` is built
   from those registrations. For anything else, implement
   `RuleStrategy.evaluate(context)` and pass it to
-  `analyze(source, path, extra_strategies=(...))`, or inject a different rule
+  `analyze_ast(source, path, strategies)`, or inject a different rule
   set (`RuleSet`) into the adapters in `bootstrap.py`. See
   [adding a rule](adding-a-rule.md).
 - **Design checks:** add a function yielding `(rule key, line)` to
@@ -89,23 +88,21 @@ an `incomplete` engine status instead of raising.
   `presentation/formatters.py`. The CLI offers every registered format.
 - **Verification engines:** implement `AuditEngine` (`name` and
   `analyze(context)`) and register it in an `EngineRegistry`. Pass the registry
-  to `verify(..., registry=...)` or wire it in `bootstrap.py`. Any exception an
+  to `audit_snapshot(..., registry=...)` or wire it in `bootstrap.py`. Any exception an
   engine raises makes the run INCOMPLETE; it never crashes the audit.
-- **Sources and Git:** inject a `SourceProvider` into `scan(..., provider=...)`
-  or a `reader_factory` into `scan_git(...)`. Tests use in-memory fakes this
-  way.
+- **Sources and Git:** pass a `SourceProvider` to `audit_sources(...)` or a
+  `reader_factory` to `audit_git(...)`. Tests use in-memory fakes this way
+  (see `tests/harness_helpers.py`).
 
 Extensions are code supplied by a trusted caller. Audited projects can never
 register plugins, rules or configuration.
 
 ## Known structural debt
 
-- `AuditRequest` carries the options of every mode and is passed whole to
-  each adapter, which uses only part of it. A new option needs a row in the
-  mode constraint tables; a new audit mode still means extending
-  `AuditRequest` and `AuditService`.
-- The root compatibility facades duplicate the public import surface. They
-  are kept so existing import paths keep working.
+- A new CLI option still needs a field on `AuditRequest`, a row in the mode
+  constraint tables and a field on the narrow request of its mode. A new audit
+  mode means a new narrow request, adapter protocol and branch in
+  `AuditService`.
 
 ## Repository architecture gate
 

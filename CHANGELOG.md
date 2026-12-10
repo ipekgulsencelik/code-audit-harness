@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- **Breaking (Python import paths):** remove the root-level compatibility
+  modules. The `codeaudit` and `codeaudit-sandbox-plan` commands, their
+  options, output and exit codes are unchanged; only Python imports are
+  affected.
+
+  | Removed | Use instead |
+  | --- | --- |
+  | `codeaudit.models` | `codeaudit.domain.models` |
+  | `codeaudit.rules` (`analyze`) | `codeaudit.domain.ast_rules` (`analyze_ast(source, path, default_strategies(...))`); `RULES` and `finding` from `codeaudit.domain.rule_catalog` |
+  | `codeaudit.design` | `codeaudit.domain.design_rules` |
+  | `codeaudit.scanner` (`scan`) | `codeaudit.application.source_audit.audit_sources` with `codeaudit.infrastructure.source_provider.FilesystemSourceProvider`; `MAX_BYTES` from `codeaudit.domain.limits` |
+  | `codeaudit.git_scan` (`scan_git`) | `codeaudit.application.git_audit.audit_git` with `codeaudit.infrastructure.git_reader.GitReader` |
+  | `codeaudit.engines` (`verify`, `parse`, `run_engine`, `ENGINES`) | `codeaudit.application.snapshot_audit.audit_snapshot`, the parsers in `codeaudit.infrastructure.static_tools`, `codeaudit.bootstrap.default_registry()` |
+  | `codeaudit.dependencies` | `codeaudit.application.dependency_audit.audit_inventory` and `codeaudit.infrastructure.advisories` |
+  | `codeaudit.sarif` | `codeaudit.presentation.sarif` |
+  | `codeaudit.module_graph` | `codeaudit.domain.module_graph`, `codeaudit.application.graph_audit`, `codeaudit.infrastructure.graph_policy` |
+
+- **Breaking (adapter contract):** split `AuditRequest`. Adapters now receive
+  `DirectoryAuditRequest` or `GitAuditRequest` with only their mode's options;
+  `AuditRequest` stays the CLI-facing input of `AuditService`. Custom
+  `DirectoryAudit` or `GitAudit` implementations must accept the new types.
+- Drop the facade edges from `config/self-architecture.json`. Tests use
+  `tests/harness_helpers.py` (`tests.harness_helpers`) instead of the removed modules.
+
 - Close documented rule bypasses (no new rule IDs):
   - SEC001/SEC002/SEC003: resolve literal `getattr(module, "name")`,
     `__import__("module")` and `importlib.import_module("module")` lookups,

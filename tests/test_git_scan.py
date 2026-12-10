@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from codeaudit.git_scan import scan_git
+from tests.harness_helpers import scan_git
 
 
 @unittest.skipUnless(shutil.which("git"), "Git required")

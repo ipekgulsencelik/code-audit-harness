@@ -3,7 +3,7 @@ import unittest
 
 from codeaudit.domain.ast_rules import DEFAULT_STRATEGIES, RuleContext, analyze_ast
 from codeaudit.domain.models import Finding, Severity
-from codeaudit.rules import analyze
+from tests.harness_helpers import analyze
 
 
 class CustomRule:

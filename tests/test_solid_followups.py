@@ -1,9 +1,7 @@
 """Contracts for single-place rule registration, ordering and option checks."""
 import importlib
 from pathlib import Path
-import sys
 import unittest
-from unittest.mock import patch
 
 from codeaudit.application.audit import (
     DIRECTORY_MODE_CONSTRAINTS, GIT_MODE_CONSTRAINTS, AuditRequest, InvalidAuditRequest,
@@ -75,16 +73,13 @@ class SourceValidationTest(unittest.TestCase):
         self.assertEqual(checked_source(SourceError("boom"), set()), "boom")
 
 
-class FacadeCompositionTest(unittest.TestCase):
-    def test_engines_facade_builds_no_registry_on_import(self):
-        sys.modules.pop("codeaudit.engines", None)
-        with patch("codeaudit.bootstrap.default_registry") as factory:
-            module = importlib.import_module("codeaudit.engines")
-            factory.assert_not_called()
-            module.ENGINES
-            factory.assert_called_once()
-        sys.modules.pop("codeaudit.engines", None)
-        self.assertEqual(importlib.import_module("codeaudit.engines").ENGINES, ("ruff", "bandit", "mypy"))
+class FacadeRemovalTest(unittest.TestCase):
+    def test_root_compatibility_modules_are_gone(self):
+        for name in ("models", "rules", "scanner", "sarif", "engines", "git_scan",
+                     "design", "dependencies", "module_graph"):
+            with self.subTest(name=name):
+                with self.assertRaises(ModuleNotFoundError):
+                    importlib.import_module(f"codeaudit.{name}")
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from codeaudit.cli import main
-from codeaudit.rules import analyze
+from tests.harness_helpers import analyze
 
 
 class DesignTest(unittest.TestCase):

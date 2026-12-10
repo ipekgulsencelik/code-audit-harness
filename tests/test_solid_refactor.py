@@ -1,10 +1,9 @@
 """Contracts introduced by the SOLID refactor: injection, substitution and extension points."""
 import ast
 from pathlib import Path
-import tempfile
 import unittest
 
-from codeaudit.application.audit import AuditRequest
+from codeaudit.application.audit import GitAuditRequest
 from codeaudit.application.graph_audit import merge_graph
 from codeaudit.application.source_audit import audit_sources
 from codeaudit.application.verification import EngineRegistry, run_verification
@@ -14,7 +13,6 @@ from codeaudit.domain.models import Finding, Report, Severity
 from codeaudit.domain.module_graph import GraphPolicy, analyze_graph
 from codeaudit.domain.ports import AuditContext, SourceFile
 from codeaudit.infrastructure.audit_adapters import LocalGitAudit
-from codeaudit.module_graph import analyze_graph as legacy_analyze_graph
 from codeaudit.presentation.formatters import FORMATTERS, render_report
 
 
@@ -47,7 +45,7 @@ class SubstitutionTest(unittest.TestCase):
         self.assertEqual(dict(report.engine_status)["broken"], "incomplete")
 
     def test_git_adapter_reports_instead_of_raising(self):
-        report = LocalGitAudit(default_strategies).run(AuditRequest(Path(".")))
+        report = LocalGitAudit(default_strategies).run(GitAuditRequest(Path("."), "no-such-ref"))
         self.assertEqual(report.exit_code, 2)
         self.assertEqual(report.scope, "git-diff")
 
@@ -94,14 +92,6 @@ class ModuleGraphLayersTest(unittest.TestCase):
         report = merge_graph(Report((), (), 1, Severity.HIGH), None, self.policy)
         self.assertEqual(report.exit_code, 2)
         self.assertEqual(dict(report.engine_status)["module-graph"], "incomplete")
-
-    def test_legacy_path_api(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "src" / "app").mkdir(parents=True)
-            (root / "src" / "app" / "a.py").write_text("import app.ghost\n", encoding="utf-8")
-            findings = legacy_analyze_graph(root, {"src/app/a.py"}, self.policy)
-        self.assertEqual([f.rule for f in findings], ["MOD001"])
 
 
 if __name__ == "__main__":
