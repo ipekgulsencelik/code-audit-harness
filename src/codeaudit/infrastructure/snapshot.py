@@ -13,7 +13,7 @@ def snapshot(root: Path, destination: Path) -> set[str]:
     total = 0
     for entry in FilesystemSourceProvider(root).entries():
         if isinstance(entry, SourceError):
-            raise EngineError("Snapshot source read failed.")
+            raise EngineError(f"Snapshot source read failed: {entry.message}")
         total += len(entry.data)
         if total > MAX_TOTAL or len(files) >= MAX_FILES:
             raise EngineError("Snapshot resource limit exceeded.")

@@ -16,10 +16,12 @@ def analyze(source: str, path: str, design_checks: bool):
 
 
 def audit_git(root: Path, base_ref: str, fail_on: Severity, design_checks: bool,
-              reader_factory: Callable[[Path], GitSnapshotReader]) -> Report:
+              reader_factory: Callable[[Path], GitSnapshotReader],
+              allow_no_python_changes: bool = False) -> Report:
     findings = []
     errors = []
     scanned = 0
+    changed: list[str] | None = None
     base = head = None
     try:
         reader = reader_factory(root)
@@ -45,7 +47,9 @@ def audit_git(root: Path, base_ref: str, fail_on: Severity, design_checks: bool,
                 errors.append(f"{name}: unable to audit committed blob ({type(exc).__name__}).")
     except (GitAuditError, UnicodeError, ValueError, OSError) as exc:
         errors.append(str(exc) if isinstance(exc, GitAuditError) else "Cannot read Git snapshot.")
-    if scanned == 0:
+    # Opt-in: a diff that verifiably touches no Python blob may pass. Any read
+    # failure (changed is None) or unanalyzable blob still yields INCOMPLETE.
+    if scanned == 0 and not (allow_no_python_changes and changed == [] and not errors):
         errors.append("No added or modified Python blobs were analyzed.")
     findings.sort(key=lambda f: (-int(f.severity), f.path, f.line, f.rule))
     return Report(tuple(findings), tuple(sorted(errors)), scanned, fail_on,

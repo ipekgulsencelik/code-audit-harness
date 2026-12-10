@@ -31,6 +31,10 @@ def parse_ruff(output, cwd, files):
     findings = []
     for item in records:
         code = item["code"]
+        if code is None:
+            # Ruff reports syntax errors with a null code; keep them as high
+            # evidence instead of failing the whole engine run.
+            code = "E999"
         severity = Severity.HIGH if code in {"F821", "F822", "F823"} or code.startswith("E9") else Severity.MEDIUM
         findings.append(normalize("ruff", code, item["location"]["row"], severity,
                                   item["filename"], cwd, files))
@@ -49,6 +53,23 @@ def parse_bandit(output, cwd, files):
             for item in records]
 
 
+MYPY_IMPORT_CODES = frozenset({"import-not-found", "import-untyped"})
+MYPY_CONFIG = "codeaudit-mypy.ini"
+
+
+def mypy_setup(context: AuditContext) -> tuple[str, ...]:
+    """Write a harness-owned mypy config outside the snapshot.
+
+    Explicit package bases (snapshot root and an optional ``src`` layout) give
+    same-named modules in different directories distinct names and resolve
+    local imports, without reading any target configuration.
+    """
+    bases = (["source/src"] if any(name.startswith("src/") for name in context.files) else []) + ["source"]
+    (context.cwd / MYPY_CONFIG).write_text("[mypy]\nmypy_path = " + ",".join(bases) + "\n",
+                                           encoding="utf-8")
+    return ("--config-file=" + MYPY_CONFIG, "--explicit-package-bases")
+
+
 def parse_mypy(output: str, cwd: Path, files: set[str]) -> list[Finding]:
     findings = []
     for line in output.splitlines():
@@ -65,7 +86,10 @@ def parse_mypy(output: str, cwd: Path, files: set[str]) -> list[Finding]:
             continue
         code = re.search(r"\[([a-z0-9-]+)\]$", message)
         rule = code.group(1) if code else "error"
-        findings.append(Finding("MYPY-" + rule, Severity.HIGH, path, int(number),
+        # Third-party packages are intentionally not installed in the audit
+        # environment, so unresolved imports are review signals, not type errors.
+        severity = Severity.MEDIUM if rule in MYPY_IMPORT_CODES else Severity.HIGH
+        findings.append(Finding("MYPY-" + rule, severity, path, int(number),
                                 f"Mypy reported rule {rule}.",
                                 "Review the type error using trusted type information."))
     return findings
@@ -81,12 +105,15 @@ class StaticTool:
     parser: Parser
     runner: ProcessRunner
     explicit_files: bool = False
+    setup: Callable[[AuditContext], tuple[str, ...]] | None = None
 
     def analyze(self, context: AuditContext) -> tuple[Finding, ...]:
         args = self.args
-        if self.explicit_files:
-            args = (*args, *("source/" + name for name in sorted(context.files)))
         try:
+            if self.setup is not None:
+                args = (*args, *self.setup(context))
+            if self.explicit_files:
+                args = (*args, *("source/" + name for name in sorted(context.files)))
             result = self.runner.run(self.name, args, context.cwd)
             if result.returncode not in (0, 1):
                 raise EngineError("Tool unavailable or abnormal exit.")

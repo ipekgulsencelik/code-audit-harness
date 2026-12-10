@@ -6,9 +6,22 @@ from typing import Iterator
 from ..domain.limits import MAX_BYTES
 from ..domain.ports import SourceError, SourceFile
 
-SKIP = frozenset({".git", ".venv", "venv", "node_modules", "__pycache__",
-                  ".tox", ".nox", "build", "dist", ".mypy_cache",
-                  ".pytest_cache", ".ruff_cache"})
+# Tool, cache and VCS directories that never hold project source; skipped at any depth.
+SKIP_ANYWHERE = frozenset({".git", ".venv", "node_modules", "__pycache__",
+                           ".tox", ".nox", ".mypy_cache", ".pytest_cache", ".ruff_cache"})
+# Valid Python package names: skipped only at the audit root, so that a nested
+# package such as ``app/build`` or ``pkg/dist`` is still audited. A nested
+# ``venv`` is skipped only when it is a real virtual environment (pyvenv.cfg).
+SKIP_ROOT_ONLY = frozenset({"venv", "build", "dist"})
+SKIP = SKIP_ANYWHERE | SKIP_ROOT_ONLY
+
+
+def skipped(directory: Path, name: str, at_root: bool) -> bool:
+    if name in SKIP_ANYWHERE:
+        return True
+    if name in SKIP_ROOT_ONLY and at_root:
+        return True
+    return name == "venv" and (directory / name / "pyvenv.cfg").is_file()
 
 
 class FilesystemSourceProvider:
@@ -29,8 +42,9 @@ class FilesystemSourceProvider:
             yield from pending
             pending.clear()
             kept = []
+            at_root = Path(directory) == root
             for name in sorted(dirs):
-                if name in SKIP:
+                if skipped(Path(directory), name, at_root):
                     continue
                 path = Path(directory) / name
                 if path.is_symlink():

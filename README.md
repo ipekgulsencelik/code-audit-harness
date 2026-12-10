@@ -31,8 +31,8 @@ for a static audit. Runtime dependencies: Python standard library only.
 | Exit code | Meaning |
 | --- | --- |
 | 0 | PASS: no findings at or above the severity threshold, no scan errors |
-| 1 | FAIL: at least one finding at or above the threshold |
-| 2 | INCOMPLETE: some input could not be analyzed or no Python files found |
+| 1 | FAIL: at least one finding at or above the threshold (even if other input was incomplete) |
+| 2 | INCOMPLETE: no blocking finding, but some input could not be analyzed or no Python files found |
 
 `--fail-on low|medium|high|critical` defaults to high. `--require-tests` adds a
 high finding if no conventionally named test file (`test_*.py`, `*_test.py`)
@@ -54,7 +54,12 @@ Git mode compares the exact base commit/ref to committed HEAD (not merge-base).
 Use an independently trusted base SHA in CI. It reads added/modified Python
 blobs directly from the object database, including changes in normally excluded
 directories. It ignores uncommitted changes and does not analyze deleted files.
-No changed Python blobs is INCOMPLETE (exit 2), not a successful full audit.
+No changed Python blobs is INCOMPLETE (exit 2), not a successful full audit,
+unless `--allow-no-python-changes` is given: then a diff that verifiably
+changes no Python file passes (read failures stay INCOMPLETE). Global Git
+configuration is ignored, so a checkout owned by another user (container CI)
+is refused; `--git-trust-owner` adds a `safe.directory` entry scoped to the
+audited root. Use it only for a checkout you already trust.
 The report records scope, base and head SHA. Risk only covers the selected scope.
 `--require-tests` is incompatible with Git mode; run the full directory audit
 separately. Git mode requires a locally available Git executable, trusted Git
@@ -99,9 +104,12 @@ codeaudit . --engine mypy --format json
 codeaudit . --engine ruff --engine bandit --engine mypy --dependency-lock requirements-audit.txt --format sarif
 ```
 
-Mypy runs with trusted fixed arguments, no project config or installed
-third-party type packages, and checks untyped function bodies. Missing
-third-party stubs can create findings; inline type ignores and Any can hide
+Mypy runs with trusted fixed arguments, a harness-written config outside the
+snapshot (explicit package bases: the snapshot root and an optional `src/`
+layout), no project config or installed third-party type packages, and checks
+untyped function bodies. Same-named modules in different directories no longer
+abort the run. Unresolved imports (`import-not-found`, `import-untyped`) are
+medium findings, other type errors high; inline type ignores and Any can hide
 errors. Type checking is not a complete hallucination detector.
 
 The explicit dependency-lock option performs an online PyPI advisory lookup:
@@ -260,10 +268,10 @@ architecture review and live advisory verification remain follow-up work.
 | Rule | Severity | Detection |
 | --- | --- | --- |
 | SEC001 | high | eval / exec |
-| SEC002 | high | os.system or selected subprocess functions with literal shell=True |
-| SEC003 | high | pickle/dill and unsafe YAML deserialization APIs |
-| SEC004 | high | selected TLS bypass calls |
-| SEC005 | high | credential-like identifiers assigned string literals |
+| SEC002 | high | os.system/os.popen, subprocess.getoutput/getstatusoutput, asyncio.create_subprocess_shell, or subprocess functions with a truthy literal shell |
+| SEC003 | high | pickle/dill/cloudpickle/marshal/shelve loaders and Unpicklers, yaml.load with an unsafe Loader, yaml.full_load/unsafe_load |
+| SEC004 | high | verify=False on requests/httpx or session/client HTTP calls, unverified SSL contexts, check_hostname=False, CERT_NONE |
+| SEC005 | high | credential-like names (incl. camelCase, keyword arguments, dict keys) with string literals |
 | SEC006 | high | direct interpolated query passed to execute-like methods |
 | REL001 | medium | broad exception handlers that contain only pass / ellipsis |
 | REL002 | medium | assert outside conventionally named test files |
@@ -304,8 +312,10 @@ run untrusted tests or package installation in a privileged workflow.
 ## Limitations and threat model
 
 This is a prototype, not a production security boundary. It scans Python files
-only, with fixed excluded directory names (virtual environments, caches, build
-outputs, node_modules, .git). It rejects oversized (>1 MB) and symlinked Python
+only, with fixed excluded directory names. Caches, `.git`, `.venv` and
+node_modules are skipped at any depth; `build`, `dist` and `venv` only at the
+audit root (a nested `venv` only when it contains `pyvenv.cfg`), so nested
+packages with those names are audited. It rejects oversized (>1 MB) and symlinked Python
 files, and reports non-excluded symlink directories as incomplete. It does not
 follow directory symlinks. Use a read-only, stable checkout; concurrent file
 mutation can undermine path checks. AST parsing and compilation can consume

@@ -45,6 +45,9 @@ def verify(root: Path, severity: Severity, require_tests: bool, engines: tuple[s
             return merge_graph(report, source, files, graph_policy) if graph_policy is not None else report
     except (EngineError, OSError) as exc:
         names = ("builtin", *dict.fromkeys(engines), *(("module-graph",) if graph_policy is not None else ()))
-        return Report((), (f"Cannot build Python snapshot ({type(exc).__name__}).",),
+        # EngineError messages are harness-authored (with relative paths); OS
+        # error text can contain absolute local paths, so only its type is kept.
+        detail = str(exc) if isinstance(exc, EngineError) and str(exc) else type(exc).__name__
+        return Report((), (f"Cannot build Python snapshot: {detail}",),
                       0, severity, scope="python-snapshot",
                       engine_status=tuple((name, "incomplete") for name in names))

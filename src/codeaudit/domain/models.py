@@ -42,9 +42,12 @@ class Report:
 
     @property
     def exit_code(self) -> int:
-        if self.errors:
-            return 2
-        return int(any(f.severity >= self.fail_on for f in self.findings))
+        # A blocking finding is a definite FAIL even when other input could not
+        # be analyzed: missing evidence can never turn it into a PASS. Errors
+        # without blocking findings remain INCOMPLETE.
+        if any(f.severity >= self.fail_on for f in self.findings):
+            return 1
+        return 2 if self.errors else 0
 
     def to_dict(self) -> dict:
         return {"schema_version": 1, "status": {0: "pass", 1: "fail", 2: "incomplete"}[self.exit_code],

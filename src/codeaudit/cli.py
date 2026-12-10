@@ -17,6 +17,10 @@ def main(argv: list[str] | None = None, *, service: AuditService | None = None) 
     parser.add_argument("--require-tests", action="store_true", help="Require a conventionally named test file (not execution).")
     parser.add_argument("--format", choices=["text", "json", "sarif"], default="text")
     parser.add_argument("--git-base", help="Compare committed HEAD with this base commit/ref; ignores working tree.")
+    parser.add_argument("--git-trust-owner", action="store_true",
+                        help="Git mode: accept a trusted checkout owned by another user (container CI).")
+    parser.add_argument("--allow-no-python-changes", action="store_true",
+                        help="Git mode: PASS when the diff verifiably changes no Python file.")
     parser.add_argument("--engine", choices=service.engine_names, action="append", default=[],
                         help="Opt in to an installed static engine; repeat to select several.")
     parser.add_argument("--dependency-lock", help="Explicit online PyPI advisory lookup of a relative pinned inventory")
@@ -26,7 +30,9 @@ def main(argv: list[str] | None = None, *, service: AuditService | None = None) 
     request = AuditRequest(root=Path(args.path), severity=Severity[args.fail_on.upper()],
                            require_tests=args.require_tests, git_base=args.git_base,
                            engines=tuple(args.engine), dependency_lock=args.dependency_lock,
-                           design_checks=args.design_checks, graph_policy=args.graph_policy)
+                           design_checks=args.design_checks, graph_policy=args.graph_policy,
+                           git_trust_owner=args.git_trust_owner,
+                           allow_no_python_changes=args.allow_no_python_changes)
     try:
         report = service.execute(request)
     except InvalidAuditRequest as exc:
