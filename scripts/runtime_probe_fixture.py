@@ -31,8 +31,12 @@ def denied_write(directory):
     parent = Path(directory)
     # The DAC permission bits must permit the synthetic non-root user's
     # creation attempt. Reject symlinks and unexpected submounts.
-    info = parent.lstat()
-    if (not stat.S_ISDIR(info.st_mode) or parent.resolve() != parent
+    try:
+        info = parent.lstat()
+        resolved = parent.resolve(strict=True)
+    except OSError:
+        return 'fixture-permissions'
+    if (not stat.S_ISDIR(info.st_mode) or resolved != parent
             or info.st_mode & 0o003 != 0o003):
         return 'fixture-permissions'
     if directory == '/var/tmp':
