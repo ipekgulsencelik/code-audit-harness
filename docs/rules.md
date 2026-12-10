@@ -6,12 +6,22 @@ severity, relative path, line, message and remediation. Source lines and
 credential values are never copied into a finding.
 
 Findings with the same rule, file and line are reported once. Import aliases
-(`import subprocess as sp`, `from os import system`) are resolved per file,
-without lexical-scope tracking. Literal dynamic lookups are resolved too:
-`getattr(os, "system")`, `__import__("os")` and
-`importlib.import_module("subprocess")`. A star import (`from subprocess
-import *`) binds only the risky public names the rules look for, and never a
-name the file imports explicitly or defines at module level.
+(`import subprocess as sp`, `from os import system`) are resolved in
+lexical scopes, including nested functions, classes, lambdas and
+comprehensions. Local parameters and non-import bindings shadow inherited
+aliases; class namespaces are not enclosing function scopes. Default
+arguments and the first comprehension iterable use the surrounding scope.
+Literal dynamic lookups also resolve aliased import functions.
+
+This is a flow-insensitive approximation, not a Python interpreter or
+control-flow analysis. Explicit imports take precedence over other bindings
+in the same scope; multiple imports of one name use the last traversed
+import. Global/nonlocal declarations, assignment expressions in
+comprehensions, class body evaluation order, type-parameter scopes,
+reassignment, conditional imports and indirect calls are not fully modeled.
+Unresolved bare names may still be matched by a rule. Star imports bind only
+known risky public names and yield to explicit imports and local bindings.
+Both false positives and false negatives remain possible.
 
 ## Built-in rules (always on)
 
