@@ -67,3 +67,17 @@ runtime_verified false and quality_gate_passed false.
 - [Docker Engine security](https://docs.docker.com/engine/security/)
 - [Docker rootless mode](https://docs.docker.com/engine/security/rootless/)
 - [Docker none network driver](https://docs.docker.com/engine/network/drivers/none)
+
+## Phase 3.2A — Docker adapter preparation
+
+The internal `infrastructure/docker_plan.py` module builds an argument vector
+for `docker create` (not `run` or `start`) and validates supplied image-inspect
+data. It does not contact a daemon. The only planned entrypoint is a fixed
+Python probe, not target code. The initial adapter targets Linux amd64 and
+requires a compatible Docker Engine (25+) and Linux kernel (5.12+) for
+recursive read-only mounts. It disables image health checks and persistent
+container logging, sets a small shared-memory limit, and rejects ambiguous
+mount paths. Image inspect evidence must match the approved reference and
+platform and contain no declared volumes. No image signature, actual mount,
+security profile, deadline, or cleanup has been verified yet. No new runtime
+CLI is exposed. See the official Docker [bind mount documentation](https://docs.docker.com/engine/storage/bind-mounts/).

@@ -125,3 +125,7 @@ exit-code priority remains unchanged.
 `sandbox_cli.py` is a separate presentation entry point. No execution adapter
 exists yet. This separation keeps static audit verdicts independent of future
 runtime evidence. See [sandbox threat model](sandbox-threat-model.md).
+
+Phase 3.2A adds `infrastructure/docker_plan.py`, a pure Docker argv builder
+and image metadata validator. There is still no executable Docker transport.
+The existing static audit and sandbox-plan CLI are unchanged.
