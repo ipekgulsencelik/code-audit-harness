@@ -1,4 +1,4 @@
-"""Validate the committed Linux verification lock before installation."""
+"""Validate a committed Linux dependency lock before installation."""
 import argparse
 from pathlib import Path
 import platform
@@ -6,7 +6,7 @@ import re
 import sys
 import tomllib
 
-from scripts.generate_dependency_lock import canonical, roots
+from scripts.generate_dependency_lock import canonical, exact_roots, roots
 
 LINE = re.compile(r"([a-z0-9]+(?:-[a-z0-9]+)*)==([0-9]+(?:\.[0-9]+)*) --hash=sha256:[0-9a-f]{64}")
 MAX_LOCK_BYTES = 128_000
@@ -26,32 +26,42 @@ def validate_lock(content: str, expected: dict[str, str]) -> dict[str, str]:
             raise ValueError("Duplicate or oversized inventory.")
         pins[name] = version
     if not expected or any(pins.get(name) != version for name, version in expected.items()):
-        raise ValueError("Lock does not match project verification pins.")
+        raise ValueError("Lock does not match required direct pins.")
     return pins
 
 
-def selected_lock() -> Path:
+def selected_lock(profile: str = "verification") -> Path:
     version = f"{sys.version_info.major}.{sys.version_info.minor}"
     if (sys.implementation.name != "cpython" or sys.platform != "linux"
             or platform.machine() != "x86_64" or version not in {"3.11", "3.12", "3.13"}):
         raise ValueError("No verified lock for this interpreter/platform.")
-    return Path("requirements") / f"verification-py{version}-linux-x86_64.txt"
+    if profile not in {"verification", "build"} or (profile == "build" and version != "3.12"):
+        raise ValueError("No verified lock for this profile.")
+    return Path("requirements") / f"{profile}-py{version}-linux-x86_64.txt"
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.parse_args()
+    parser.add_argument("--profile", choices=("verification", "build"), default="verification")
+    args = parser.parse_args()
     try:
-        path = selected_lock()
-        with Path("pyproject.toml").open("rb") as stream:
-            expected = roots(tomllib.load(stream))
+        path = selected_lock(args.profile)
+        if args.profile == "build":
+            with Path("requirements/build-roots.txt").open("rb") as stream:
+                raw = stream.read(MAX_LOCK_BYTES + 1)
+            if len(raw) > MAX_LOCK_BYTES:
+                raise ValueError("Build profile exceeds size limit.")
+            expected = exact_roots(raw.decode("utf-8").splitlines())
+        else:
+            with Path("pyproject.toml").open("rb") as stream:
+                expected = roots(tomllib.load(stream))
         with path.open("rb") as stream:
             data = stream.read(MAX_LOCK_BYTES + 1)
         if len(data) > MAX_LOCK_BYTES:
             raise ValueError("Lock exceeds size limit.")
         validate_lock(data.decode("utf-8"), expected)
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
-        print("Verification dependency lock missing, invalid or unsupported.", file=sys.stderr)
+        print("Dependency lock missing, invalid or unsupported.", file=sys.stderr)
         return 2
     print(path.as_posix())
     return 0

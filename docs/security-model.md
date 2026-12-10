@@ -155,5 +155,14 @@ is limited to the tested source, resolved build tool set and runner platform;
 it is not an attestation of package safety, a guarantee across hosts, or a
 claim that arbitrary future commits build identically. Interpreter and pip
 bootstrap, runner image, source metadata, PyPI and reviewed dependencies
-remain trust assumptions. This stage does not alter release publishing or
-adopt generated build locks automatically.
+remain trust assumptions. Candidate generation does not adopt new build locks automatically.
+The initial reviewed build lock is enforced in the final release packaging
+stage and its shared non-publishing CI self-test.
+
+The release build helper exposes the exact compared final distributions only
+after metadata, byte equality and installation smoke checks. It retains raw
+sdists, lock bytes, commit identity and comparison evidence. The trusted
+publisher configuration is unchanged. The initial Python and pip bootstrap,
+editable test installation's build backend, composite action installation,
+other platforms, live advisory checks and cross-host reproducibility are
+still outside this guarantee.

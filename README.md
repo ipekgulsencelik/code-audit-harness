@@ -203,9 +203,8 @@ medium/low findings remain visible. See
 A separate CI workflow generates reviewable SHA-256-pinned verification
 requirements for CPython 3.11–3.13 on Linux x86_64 and verifies their clean
 installation. The first three reviewed verification locks are committed under `requirements/`
-and required by repository CI and the release test stage. Local default and
-composite action installation, build dependencies and other platforms are
-not yet locked.
+and required by repository CI and the release test stage. Local default and composite action installation, verification-stage build
+backend installation, and other platforms are not yet locked.
 See [contributing](CONTRIBUTING.md#dependency-lock-candidates).
 
 ## Build reproducibility candidates
@@ -215,8 +214,9 @@ hash-checked CPython 3.12 Linux x86_64 candidates, builds wheel and sdist twice
 from the same committed source in independent environments, checks metadata,
 and compares SHA-256 digests. An explicit deterministic sdist packaging
 step fixes archive metadata before validation, retaining the original archives.
-Mismatches in the final distributions fail that workflow and preserve evidence. Until reviewed build locks are adopted, release build dependencies
-remain outside the verified lock scope. See [contributing](CONTRIBUTING.md#build-lock-and-reproducibility-candidates).
+Mismatches in the final distributions fail that workflow and preserve evidence. A committed build lock is now required for the final release packaging
+stage; the same script runs on every push and PR without publishing. The
+verification-stage editable installation's build backend is not yet locked. See [contributing](CONTRIBUTING.md#build-lock-and-reproducibility-candidates).
 
 ## Roadmap
 
@@ -230,3 +230,8 @@ remain outside the verified lock scope. See [contributing](CONTRIBUTING.md#build
 ## License
 
 CodeAudit Harness is released under the [MIT License](LICENSE).
+
+The locked release build uses the committed CPython 3.12 Linux x86_64
+build profile, compares both independent package sets, and smoke-tests
+installation of the final wheel and normalized sdist. The publishing job
+receives only the compared final distributions after all checks succeed.
