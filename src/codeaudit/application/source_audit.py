@@ -24,10 +24,14 @@ def audit_sources(provider: SourceProvider, fail_on: Severity = Severity.HIGH,
     try:
         for entry in provider.entries():
             if isinstance(entry, SourceError):
-                errors.append(entry.message)
+                errors.append(entry.message if isinstance(entry.message, str) and entry.message else
+                              "Source provider returned invalid error evidence.")
                 continue
             if not isinstance(entry, SourceFile):
                 errors.append("Source provider returned invalid evidence.")
+                continue
+            if not isinstance(entry.path, str):
+                errors.append("Source provider returned invalid path.")
                 continue
             path = PurePosixPath(entry.path)
             if (not entry.path or path.is_absolute() or ".." in path.parts
