@@ -8,6 +8,8 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-10
+
 ### Added
 
 - Composite GitHub Action (`action.yml`) to run the audit in other
