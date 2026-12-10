@@ -156,3 +156,27 @@ New fixed categories distinguish source absence, propagation rejection and
 recursive-read-only rejection. No fallback to writable or non-recursive
 mounts is introduced; ambiguous creation still requires worker discard.
 Live validation remains pending.
+
+## Phase 3.3A — stopped isolation configuration evidence
+
+PR #38 verified the never-started lifecycle and cleanup in runs
+[48626285307](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48626285307) and [48626296495](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48626296495).
+The next stage validates the actual container inspect response before any
+future runtime test: numeric CPU, RAM, swap, PID and shared-memory bounds,
+core ulimit, non-root UID/GID, no-new-privileges, capability drop, private
+namespaces, network none, read-only root, exact bind source/destination and
+recursive read-only/private propagation, tmpfs options, fixed command,
+healthcheck, restart and logging configuration. Missing or mismatched required
+fields are rejected; fixed failure categories identify the affected control.
+The daemon-reported fields follow the [Engine API schema](https://docs.docker.com/reference/api/engine/).
+The concrete probe records configuration_verified only after validation;
+CI evidence schema v2 requires that flag as well as successful cleanup.
+No start/run/exec, target code, or automatic fallback is introduced. These
+checks are not an exhaustive container policy attestation, effective kernel
+control verification or a live vulnerability assessment. Configuration shape
+compatibility on the actual daemon remains to be tested. Runtime, execution
+and quality-gate flags remain false.
+
+### Initial live configuration evidence
+
+PR #39 runs [48627522633](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48627522633) and [48627569138](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48627569138) both reported configuration_verified and cleanup_verified true, with execution_performed and runtime_verified false. The separate multi-engine self-audit blocked merge on two MYPY-index findings in docker_isolation.py (lines 58 and 69 in head 26be9803d8bc488a07e82dedd6a62b3795509506). The Python 3.13 SARIF artifact 16443779636 confirms the locations. Replace helper-based mount shape checks with explicit guards so the type checker can narrow the list before indexing; add malformed-list coverage. No evidence requirements have been weakened. Fresh full CI remains necessary before merge or the next runtime stage.

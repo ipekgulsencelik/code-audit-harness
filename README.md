@@ -223,7 +223,9 @@ verification-stage editable installation's build backend is not yet locked. See 
 A dedicated GitHub-hosted integration workflow provisions a fixed digest-pinned
 Python fixture and checks real daemon prerequisites, never-started container
 creation and cleanup. It does not execute target code or any container process,
-and does not certify effective isolation. Initial CI verification is pending.
+and does not certify effective isolation. The stopped lifecycle was verified
+in PR #38. Phase 3.3A adds strict daemon-reported configuration checks before
+any future execution; live verification of those new checks is pending.
 See [sandbox threat model](docs/sandbox-threat-model.md#phase-32e--real-stopped-container-integration).
 
 ## Roadmap

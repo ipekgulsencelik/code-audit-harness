@@ -8,6 +8,15 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Phase 3.3A — stopped isolation evidence
+
+- Follow-up Docker checks and all 374 executed tests passed, with the two index findings absent. The new malformed-list fixture triggered a MYPY-var-annotated finding (run 48629022910, artifact 16446203518); explicitly type the heterogeneous fixture tuple without removing any cases or suppressing Mypy. Full CI revalidation pending.
+
+- Initial push and PR live Docker checks passed reported configuration and cleanup validation; two Mypy index findings blocked the separate quality gate. Use explicit mount-list type narrowing without weakening validation and add a malformed-list regression test. Updated CI verification pending.
+
+- Verify the daemon-reported isolation configuration of the never-started probe, including selected resource, privilege, namespace, mount and fixed-command controls. Reject missing or mismatched required evidence.
+- Add a strict configuration_verified flag to the CI evidence schema v2 and nine regression tests. No container execution or runtime isolation claims; actual configuration validation awaits CI.
+
 ### Real Docker stopped-probe integration
 
 - Real lifecycle diagnostics identified `create / mount-rejected`. Explicitly set private recursive bind propagation while preserving forced recursive read-only mounting. Distinguish missing source, propagation and recursive-read-only failures. Add three regression tests. The underlying rejection reason and compatibility correction still require real CI verification.
