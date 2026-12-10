@@ -8,6 +8,11 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Fixed runtime timeout acceptance
+
+- Record PR #44's successful live OOM and cleanup evidence. Add a separate finite timeout fixture, three-second bounded Docker wait, verified owned running state after timeout, explicit SIGTERM with two-second stop grace and exact graceful exit evidence. Recheck owned inactive state before non-force cleanup.
+- Permit shorter bounded private transport deadlines without raising the ten-second cap. Add twelve regression tests and a separate hosted workflow. Live timeout evidence pending; no arbitrary target execution or general cancellation attestation.
+
 ### Fixed runtime OOM acceptance
 
 - Record PR #43's twelve-control live runtime evidence. Add an independent fixed 128 MiB no-extra-swap OOM fixture with bounded allocation count and deadline, exact stopped configuration, successful Docker wait 137, matching OOMKilled inspection and verified cleanup.
