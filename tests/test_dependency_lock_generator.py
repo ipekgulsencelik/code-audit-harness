@@ -19,7 +19,7 @@ def wheel(name: str, version: str, requested: bool) -> dict[str, Any]:
 class DependencyLockGeneratorTest(unittest.TestCase):
     def setUp(self):
         self.expected = {"example": "1.2"}
-        self.report = {"version": "1", "environment": {"implementation_name": "cpython",
+        self.report: dict[str, Any] = {"version": "1", "environment": {"implementation_name": "cpython",
                        "sys_platform": "linux", "platform_machine": "x86_64",
                        "python_version": "3.12"},
                        "install": [wheel("Example", "1.2", True), wheel("Zed", "2.0", False)]}
