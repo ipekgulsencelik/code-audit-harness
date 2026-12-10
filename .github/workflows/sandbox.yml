@@ -1,0 +1,21 @@
+name: Sandbox integration
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    env:
+      # Approved, digest-pinned image. The harness never pulls; this job does.
+      CODEAUDIT_SANDBOX_IMAGE: docker.io/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e .
+      - run: docker pull "$CODEAUDIT_SANDBOX_IMAGE"
+      - run: docker info --format '{{.ServerVersion}} cgroup v{{.CgroupVersion}} kernel {{.KernelVersion}}'
+      - run: python -m unittest tests.test_docker_integration -v
+      - name: No containers left behind
+        run: test -z "$(docker ps --all --quiet --filter name=codeaudit-)"

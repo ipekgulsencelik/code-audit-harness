@@ -47,7 +47,7 @@ def build_sandbox_plan(policy: SandboxPolicy) -> dict:
         "limitations": [
             "No Docker daemon was contacted.",
             "The image reference was validated syntactically, not authenticated.",
-            "Runtime enforcement, test evidence and cleanup remain unimplemented.",
+            "This plan enforces nothing; codeaudit-sandbox-run applies and checks these controls.",
             "Containers share a kernel; hostile workloads require a dedicated disposable VM.",
         ],
     }

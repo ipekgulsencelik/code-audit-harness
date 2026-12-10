@@ -249,3 +249,29 @@ For SARIF upload on pull requests from forks, the token is read-only, so
 `upload-sarif` fails there; upload the `report-file` as an artifact instead.
 The hardening notes in [Running in CI](#running-in-ci) apply to the action
 too.
+
+## Isolated test runner
+
+`codeaudit-sandbox-run` is a separate, opt-in command that runs a project's
+tests in a disposable Docker container. It needs a local Linux Docker daemon
+(25+, cgroup v2) and an approved image that is already pulled by digest:
+
+```bash
+docker pull docker.io/library/python@sha256:<digest>
+codeaudit-sandbox-run path/to/project \
+    --image docker.io/library/python@sha256:<digest> \
+    --runner unittest --timeout-seconds 60
+```
+
+| Option | Default | Allowed |
+| --- | --- | --- |
+| `--runner` | `unittest` | `unittest`, `pytest` (pytest must be in the image) |
+| `--cpu-millis` | 1000 | 100–2000 |
+| `--memory-mib` | 512 | 128–2048 |
+| `--pids` | 64 | 16–128 |
+| `--timeout-seconds` | 60 | 1–300 |
+
+It prints JSON and exits 0 when tests pass, 1 when they fail and 2 when the
+run is INCOMPLETE, including when Docker is unavailable. No option disables
+an isolation control. See the
+[sandbox threat model](sandbox-threat-model.md#phase-33--opt-in-test-runner).

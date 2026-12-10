@@ -168,7 +168,7 @@ dependency (`DEP-*`) rules are opt-in. See the full
 | [Rule catalog](docs/rules.md) | Every rule, its severity, what it detects and known blind spots |
 | [Architecture](docs/architecture.md) | Layers, modules, audit flow and extension points |
 | [Security model](docs/security-model.md) | Trust assumptions, limits and what a PASS does and does not mean |
-| [Sandbox threat model](docs/sandbox-threat-model.md) | Phase 3.1 plan contract and requirements before dynamic execution |
+| [Sandbox threat model](docs/sandbox-threat-model.md) | Isolated test runner: controls, fail-closed steps, result mapping and limits |
 | [Adding a rule](docs/adding-a-rule.md) | How to add an AST rule or a verification engine |
 | [Contributing](CONTRIBUTING.md) | Development setup, checks and pull request conventions |
 | [Security policy](SECURITY.md) | How to report a vulnerability privately |
@@ -184,17 +184,29 @@ that the code is correct, secure or well tested. Read the
 [security model](docs/security-model.md) before using the harness on untrusted
 code.
 
-## Phase 3.1 — sandbox planning
+## Isolated test runner (opt-in)
 
-The separate `codeaudit-sandbox-plan` command validates a digest-pinned image
-reference and bounded resource policy, then prints a declarative plan. It does
-not contact Docker, execute target code or produce a passing audit verdict.
-See the [sandbox threat model](docs/sandbox-threat-model.md).
+`codeaudit-sandbox-run` runs a project's tests inside a disposable Docker
+container on a local Linux daemon: no network, read-only root and snapshot,
+non-root user, no capabilities, and hard CPU, memory, PID, time and output
+limits. It exits 0 when tests pass, 1 when they fail and 2 (INCOMPLETE) when
+Docker is missing or any control, limit or cleanup cannot be verified. It
+never pulls images or falls back to the host.
+
+```bash
+docker pull docker.io/library/python@sha256:<digest>
+codeaudit-sandbox-run path/to/project --image docker.io/library/python@sha256:<digest>
+```
+
+A passing test run is not a security verdict and does not change the
+`codeaudit` result. `codeaudit-sandbox-plan` still prints the declarative plan
+without contacting Docker. See the
+[sandbox threat model](docs/sandbox-threat-model.md).
 
 ## Roadmap
 
-- Isolated test execution with restricted network, resource limits, hidden
-  acceptance tests, coverage and mutation testing.
+- Hidden acceptance tests, coverage and mutation testing on top of the
+  isolated test runner.
 - Semantic checks for generated code (hallucinated APIs), an evidence-backed
   independent reviewer and false-positive adjudication.
 - An evaluation corpus with precision and recall tracking.

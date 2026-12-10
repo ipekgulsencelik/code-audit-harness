@@ -1,6 +1,8 @@
-"""Bounded, read-only Docker CLI transport for trusted Linux workers.
+"""Bounded Docker CLI transport for trusted Linux workers.
 
-No create, start, exec, pull, or remove command is exposed here.
+``LocalDockerInspector`` exposes only read-only inspection. The container
+commands used by the opt-in test runner live in ``docker_runtime.py`` and
+go through the same bounded ``invoke`` helper.
 """
 import json
 import os
@@ -25,7 +27,16 @@ class DockerTransportError(Exception):
     """Docker evidence is unavailable or unverifiable."""
 
 
-def _read_bounded(process, timeout: int, limit: int) -> bytes:
+class DockerTimeoutError(DockerTransportError):
+    """The Docker command did not finish before its deadline."""
+
+
+class DockerOutputLimitError(DockerTransportError):
+    """The Docker command produced more output than allowed."""
+
+
+def _read_bounded_status(process, timeout: float, limit: int) -> tuple[int, bytes]:
+    """Read at most ``limit`` bytes before ``timeout``; return exit code and output."""
     deadline = time.monotonic() + timeout
     output = bytearray()
     with selectors.DefaultSelector() as selector:
@@ -33,24 +44,34 @@ def _read_bounded(process, timeout: int, limit: int) -> bytes:
         while True:
             remaining = deadline - time.monotonic()
             if remaining <= 0 or not selector.select(remaining):
-                raise DockerTransportError("Docker command timed out.")
+                raise DockerTimeoutError("Docker command timed out.")
             block = os.read(process.stdout.fileno(), min(65536, limit + 1 - len(output)))
             if not block:
                 break
             output.extend(block)
             if len(output) > limit:
-                raise DockerTransportError("Docker response exceeds limit.")
-        if process.wait(timeout=max(0, deadline - time.monotonic())) != 0:
-            raise DockerTransportError("Docker command failed.")
-    return bytes(output)
+                raise DockerOutputLimitError("Docker response exceeds limit.")
+        try:
+            code = process.wait(timeout=max(0, deadline - time.monotonic()))
+        except subprocess.TimeoutExpired as exc:
+            raise DockerTimeoutError("Docker command timed out.") from exc
+    return code, bytes(output)
 
 
-def _run_readonly(args: tuple[str, ...]) -> bytes:
-    if not (args == ("info", "--format", "{{json .}}") or
-            (len(args) == 3 and args[:2] == ("image", "inspect")
-             and isinstance(args[2], str) and len(args[2]) <= 255
-             and IMAGE_REFERENCE.fullmatch(args[2]) is not None)):
-        raise DockerTransportError("Unsupported Docker inspection command.")
+def _read_bounded(process, timeout: int, limit: int) -> bytes:
+    code, output = _read_bounded_status(process, timeout, limit)
+    if code != 0:
+        raise DockerTransportError("Docker command failed.")
+    return output
+
+
+def invoke(args: tuple[str, ...], timeout: float = COMMAND_TIMEOUT, limit: int = MAX_OUTPUT,
+           merge_stderr: bool = False) -> tuple[int, bytes]:
+    """Run one already-validated Docker CLI command against the local socket.
+
+    Callers must validate ``args`` against their own allowlist first. The CLI
+    gets a fresh empty config, a minimal environment and no stdin.
+    """
     if sys.platform != "linux":
         raise DockerTransportError("A trusted Linux worker is required.")
     try:
@@ -62,15 +83,27 @@ def _run_readonly(args: tuple[str, ...]) -> bytes:
             with subprocess.Popen(
                 [DOCKER, "--config", config, "--host", "unix://" + SOCKET, *args],
                 cwd=config, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL, shell=False,
+                stderr=subprocess.STDOUT if merge_stderr else subprocess.DEVNULL, shell=False,
             ) as process:
                 try:
-                    return _read_bounded(process, COMMAND_TIMEOUT, MAX_OUTPUT)
+                    return _read_bounded_status(process, timeout, limit)
                 finally:
                     if process.poll() is None:
                         process.kill()
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise DockerTransportError("Docker transport unavailable or timed out.") from exc
+    except OSError as exc:
+        raise DockerTransportError("Docker transport unavailable.") from exc
+
+
+def _run_readonly(args: tuple[str, ...]) -> bytes:
+    if not (args == ("info", "--format", "{{json .}}") or
+            (len(args) == 3 and args[:2] == ("image", "inspect")
+             and isinstance(args[2], str) and len(args[2]) <= 255
+             and IMAGE_REFERENCE.fullmatch(args[2]) is not None)):
+        raise DockerTransportError("Unsupported Docker inspection command.")
+    code, output = invoke(args)
+    if code != 0:
+        raise DockerTransportError("Docker command failed.")
+    return output
 
 
 def _decode(payload: bytes):

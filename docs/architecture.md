@@ -122,11 +122,12 @@ through independent repository review. External engines are not yet required
 for the full repository self-audit. The documented FAIL-before-INCOMPLETE
 exit-code priority remains unchanged.
 
-## Dynamic verification (planning and inspection only)
+## Dynamic verification (opt-in sandbox runner)
 
-**Current state:** no target code is ever executed, and nothing below is
-wired into `bootstrap.py` or the `codeaudit` command. The static audit verdict
-does not depend on any of it.
+**Current state:** the `codeaudit` command never executes target code, and
+nothing below is wired into `bootstrap.py`. The static audit verdict does not
+depend on any of it. The separate `codeaudit-sandbox-run` command runs a
+project's tests in an isolated Docker container and fails closed.
 
 | Module | Phase | What it does |
 | --- | --- | --- |
@@ -135,7 +136,8 @@ does not depend on any of it.
 | `infrastructure/docker_plan.py` | 3.2A | Pure Docker `create` argv builder and image metadata validator; runs no process |
 | `infrastructure/docker_transport.py` | 3.2B | Read-only, bounded `docker info` and `docker image inspect` over the local socket |
 | `infrastructure/docker_preflight.py` | 3.2B | Reports daemon and image prerequisites from that evidence |
-| `infrastructure/docker_lifecycle.py` | 3.2B | Stopped-probe contract; container creation and removal exist only as test fakes |
+| `infrastructure/docker_lifecycle.py` | 3.2B | Stopped-probe contract, exercised with test fakes |
+| `infrastructure/docker_runtime.py`, `sandbox_cli.py` | 3.3 | Opt-in runner: allowlisted create/inspect/start/remove, container configuration check, deadline, output cap, verified cleanup; `codeaudit-sandbox-run` command |
 
-See the [sandbox threat model](sandbox-threat-model.md) before adding any
-runtime adapter.
+See the [sandbox threat model](sandbox-threat-model.md) before changing the
+runner or enabling it for untrusted input.

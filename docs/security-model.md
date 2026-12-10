@@ -7,7 +7,8 @@ and a PASS is not a security certification.
 
 ## What the harness guarantees
 
-- **Target code is never executed.** Source is parsed with `ast.parse` and
+- **Target code is never executed** by the `codeaudit` audit (see
+  [opt-in dynamic execution](#opt-in-dynamic-execution) for the separate runner). Source is parsed with `ast.parse` and
   compiled only to surface compiler-level syntax errors. The compiled code is
   never run. No target module is imported, and no target dependency or
   configuration is installed or loaded.
@@ -78,9 +79,16 @@ SHA, and the CLI exit code as the gate.
 Please do not open a public issue for a security problem in the harness itself.
 Report it privately as described in [SECURITY.md](../SECURITY.md).
 
-## Future dynamic execution
+## Opt-in dynamic execution
 
-The separate sandbox planner is deliberately non-executing. Its output
-specifies required controls but does not verify their enforcement. Read the
-[threat model](sandbox-threat-model.md) before implementing or enabling any
-runtime adapter. The current static audit trust boundary is unchanged.
+The `codeaudit` audit never runs target code; everything above still holds
+for it. The separate, opt-in `codeaudit-sandbox-run` command does run a
+project's tests, only inside a Docker container with no network, a read-only
+root and read-only Python-only snapshot, a non-root user, all capabilities
+dropped, and hard CPU, memory, PID, time and output limits. It checks the
+container's configuration before starting it and returns INCOMPLETE when
+Docker is missing or any control, limit or cleanup cannot be confirmed. It
+never falls back to the host. Its pass/fail comes from code under review and
+is not part of any audit verdict. Containers share the host kernel: use a
+disposable VM worker without credentials for hostile input. Read the
+[threat model](sandbox-threat-model.md) before enabling it.
