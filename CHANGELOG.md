@@ -8,6 +8,11 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Phase 3.4A — isolated test contract
+
+- Record PR #45's verified cooperative timeout and cleanup evidence. Add an immutable digest-bound request, typed reported outcomes, reserved runner protocol and pure fail-closed report consistency assessor.
+- Add thirteen regression tests for request binding, case accounting, exact safety flags, normalized exit codes, skipped tests and incomplete execution. The assessment cannot grant runtime or static quality-gate approval. Retain previous real Docker CI gates; no concrete execution adapter or CLI integration. New CI pending.
+
 ### Fixed runtime timeout acceptance
 
 - Record PR #44's successful live OOM and cleanup evidence. Add a separate finite timeout fixture, three-second bounded Docker wait, verified owned running state after timeout, explicit SIGTERM with two-second stop grace and exact graceful exit evidence. Recheck owned inactive state before non-force cleanup.
