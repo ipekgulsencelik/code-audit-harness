@@ -73,3 +73,7 @@ class SourceProviderTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(EngineError):
                 snapshot(Path(tmp) / "missing", Path(tmp) / "copy")
+
+    def test_invalid_path_type_is_incomplete(self):
+        report = audit_sources(MemorySource([SourceFile(None, b"x=1")]))
+        self.assertEqual(report.exit_code, 2)

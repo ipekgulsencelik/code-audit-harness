@@ -255,6 +255,28 @@ trees and trusted provider implementations are still required; filesystem
 race protection and OS-level isolation are not provided. The final
 architecture review and live advisory verification remain follow-up work.
 
+## Phase 2D.6: architecture acceptance
+
+The self-audit CI gate now runs the built-in design checks plus an explicit
+repository architecture policy (`config/self-architecture.json`). It rejects
+high-severity findings, incomplete evidence, and static module cycles even
+when the cycle severity is medium. The SARIF artifact is uploaded on failure
+as well as success. The tool registry no longer imports the composition root.
+
+```sh
+codeaudit . --require-tests --design-checks --graph-policy config/self-architecture.json --fail-on high --format sarif > audit.sarif
+python scripts/check_self_audit.py audit.sarif
+```
+
+The architecture guard is a static regression gate, not a formal proof of
+SOLID. Core contracts and adapters are separated; legacy top-level facades
+remain to preserve imports. Remaining technical debt includes graph policy
+and graph I/O separation, strict whole-project type checking, complete
+external tool self-audit, locked transitive dependencies, live advisory
+verification, resource limits and isolated dynamic execution. Do not treat
+a passing static audit as production readiness. Protect the CI workflow,
+policy and test files through repository review controls.
+
 ## Rules
 
 | Rule | Severity | Detection |

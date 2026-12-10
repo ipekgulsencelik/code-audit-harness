@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 
 from .application.verification import EngineRegistry, run_verification
-from .bootstrap import default_registry
+from .infrastructure.tool_registry import default_registry
 from .domain.ports import AuditContext, EngineError
 from .infrastructure.snapshot import snapshot
 from .infrastructure.static_tools import parse_mypy

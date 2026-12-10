@@ -1,0 +1,114 @@
+{
+  "package": "codeaudit",
+  "source_root": "src",
+  "forbidden": [
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.infrastructure"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.presentation"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.bootstrap"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.cli"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.scanner"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.engines"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.git_scan"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.dependencies"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.module_graph"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.sarif"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.rules"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.design"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.models"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.infrastructure"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.presentation"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.bootstrap"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.cli"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.scanner"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.engines"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.git_scan"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.dependencies"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.module_graph"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.sarif"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.rules"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.design"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.models"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.application"
+    }
+  ]
+}

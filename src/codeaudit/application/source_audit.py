@@ -26,6 +26,9 @@ def audit_sources(provider: SourceProvider, fail_on: Severity = Severity.HIGH,
             if not isinstance(entry, SourceFile):
                 errors.append("Source provider returned invalid evidence.")
                 continue
+            if not isinstance(entry.path, str):
+                errors.append("Source provider returned invalid path.")
+                continue
             path = PurePosixPath(entry.path)
             if (not entry.path or path.is_absolute() or ".." in path.parts
                     or path.as_posix() != entry.path or path.suffix != ".py"
