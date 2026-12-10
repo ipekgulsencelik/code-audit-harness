@@ -1,6 +1,8 @@
 """Synthetic evidence and mocked runtime lifecycle; no daemon in unit tests."""
 import ast
 import json
+import stat
+import sys
 from pathlib import Path
 import tempfile
 from typing import Any
@@ -10,7 +12,7 @@ from unittest.mock import patch
 from codeaudit.domain.sandbox import SandboxPolicy
 from codeaudit.infrastructure.docker_transport import DockerTransportError
 from scripts.runtime_probe_fixture import PROBE_CODE
-from scripts.verify_runtime_probe import FIXTURE_IMAGE, _RuntimeProbe, run_probe, validate_controls
+from scripts.verify_runtime_probe import FIXTURE_IMAGE, _RuntimeProbe, filesystem_diagnostics, run_probe, validate_controls
 
 
 class FixedRuntimeProbeTest(unittest.TestCase):
@@ -198,3 +200,37 @@ class FixedRuntimeProbeTest(unittest.TestCase):
             self.assertFalse(result["effective_controls_verified"])
             self.assertTrue(result["cleanup_verified"])
             self.assertTrue(result["discard_worker_required"])
+
+    @unittest.skipUnless(sys.platform == "linux", "POSIX fixture permissions")
+    def test_only_private_synthetic_child_changes_permissions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            parent = Path(directory)
+            probe = _RuntimeProbe(parent)
+            self.assertEqual(stat.S_IMODE(parent.stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(probe._snapshot.stat().st_mode), 0o1733)
+            self.assertEqual(list(probe._snapshot.iterdir()), [])
+
+    @unittest.skipUnless(sys.platform == "linux", "POSIX fixture permissions")
+    def test_shared_fixture_parent_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            parent = Path(directory)
+            parent.chmod(0o755)
+            with self.assertRaises(DockerTransportError):
+                _RuntimeProbe(parent)
+            self.assertEqual(list(parent.iterdir()), [])
+
+    def test_filesystem_diagnostics_are_allowlisted(self):
+        row = self.evidence()
+        row["root_write"] = "permission-denied"
+        row["workspace_write"] = "private fixture text"
+        row["tmp_round_trip"] = 1
+        self.assertEqual(filesystem_diagnostics(row), {"root_write": "permission-denied",
+                                                       "workspace_write": "invalid-evidence",
+                                                       "tmp_round_trip": False})
+
+    def test_dac_and_fixture_mount_errors_do_not_pass(self):
+        for outcome in ("permission-denied", "already-exists", "fixture-permissions", "fixture-mount"):
+            with self.subTest(outcome=outcome):
+                row = self.evidence()
+                row["root_write"] = outcome
+                self.assertFalse(validate_controls(row, SandboxPolicy(FIXTURE_IMAGE))["filesystem_behavior"])
