@@ -8,6 +8,11 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Self-audit remediation
+
+- Address the 31 Mypy diagnostics identified by the initial multi-engine inventory: typed collections, AST node narrowing, nullable probe identities, Git executable validation and heterogeneous SARIF records.
+- Preserve malformed-input regression tests with explicitly typed fixtures and narrowly scoped casts for deliberately invalid arguments. No production rule suppression or severity changes. Re-run all engines to verify remediation; findings remain diagnostic until independently reviewed.
+
 ### Multi-engine evidence
 
 - Run Ruff, Bandit and Mypy on the whole repository in the existing CI matrix, alongside the unchanged blocking architecture gate.
