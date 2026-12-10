@@ -121,3 +121,21 @@ no retry on a different daemon or host execution. The runner and daemon remain
 trusted prerequisites. Successful CI proves only the stopped lifecycle on the
 tested worker; effective isolation and resource controls require separate runtime
 acceptance tests. Initial live CI verification is pending.
+
+### Image inspection compatibility
+
+Initial real integration runs 48621397365 and 48621439048 downloaded the
+approved fixture but failed closed during image evidence validation, before
+container creation. The old combined validation error did not identify the
+specific failed field. Docker API 1.52 omits unset image Config fields, including
+Volumes; see the [Engine API version history](https://docs.docker.com/reference/api/engine/version-history/).
+The read-only image inspection command now explicitly requests API 1.44
+(the Docker 25 baseline), retaining the requirement for an explicit empty or
+null Volumes field. All other Docker commands retain normal API negotiation.
+No API fallback is used. Docker Hub official library image evidence may use
+the familiar repository name or library-prefixed name, but the digest must
+match exactly; other registries require an exact approved reference. Fixed
+validation error categories distinguish ID, digest, platform and volume
+failures without including raw daemon data. This compatibility correction
+requires fresh real integration evidence; it is not a confirmed root cause
+or a runtime isolation result.
