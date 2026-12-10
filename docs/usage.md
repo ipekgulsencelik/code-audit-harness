@@ -58,8 +58,11 @@ database:
 - Files in normally excluded directories are included if they changed.
 - The report records `scope: git-diff`, `base_commit` and `head_commit`. The
   risk score covers only the changed files.
-- With no changed Python blob the run is INCOMPLETE, unless you pass
-  `--allow-no-python-changes`. Read failures stay INCOMPLETE either way.
+- With no added or modified Python blob the run is INCOMPLETE, unless you
+  pass `--allow-no-python-changes` and the Python trees are identical.
+  Deletion-only Python diffs and read failures remain INCOMPLETE even with
+  that option. If added/modified Python blobs exist, the audit covers those
+  blobs only; a deleted module's impact is not analyzed.
 - `--require-tests`, `--engine`, `--dependency-lock` and `--graph-policy`
   need directory mode. Run a separate directory audit for them.
 

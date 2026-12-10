@@ -8,6 +8,11 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Fixed
+
+- Deletion-only Python diffs cannot pass as unchanged with `--allow-no-python-changes`.
+- Reconcile the stopped-container probe from PR #18 with the current v0.2.0 architecture, retaining the composite action and release changes. Ten mock lifecycle tests and three Git regression tests; no real Docker runtime acceptance yet.
+
 ### Added
 
 - Composite GitHub Action (`action.yml`) to run the audit in other

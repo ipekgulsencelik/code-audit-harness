@@ -16,10 +16,10 @@ def analyze(source: str, path: str, design_checks: bool):
     return analyze_ast(source, path, default_strategies(design_checks))
 
 
-def changed_files(reader: GitSnapshotReader, base: str, head: str) -> tuple[list[str], dict]:
-    """Python paths added or modified between two commits, with head entries."""
+def changed_files(reader: GitSnapshotReader, base: str, head: str) -> tuple[list[str], dict, bool]:
+    """Added/modified Python paths, head entries, and whether Python was deleted."""
     before, after = reader.tree(base), reader.tree(head)
-    return sorted(name for name in after if before.get(name) != after[name]), after
+    return sorted(name for name in after if before.get(name) != after[name]), after, bool(before.keys() - after.keys())
 
 
 def read_blob(reader: GitSnapshotReader, entry: tuple[str, str, str]) -> bytes:
@@ -52,12 +52,13 @@ def audit_git(root: Path, base_ref: str, fail_on: Severity, design_checks: bool,
     errors: list[str] = []
     scanned = 0
     changed: list[str] | None = None
+    deleted = False
     base = head = None
     try:
         reader = reader_factory(root)
         base = reader.commit(base_ref)
         head = reader.commit("HEAD")
-        changed, after = changed_files(reader, base, head)
+        changed, after, deleted = changed_files(reader, base, head)
         for name in changed:
             try:
                 findings.extend(analyze_bytes(read_blob(reader, after[name]), name, strategies))
@@ -68,7 +69,7 @@ def audit_git(root: Path, base_ref: str, fail_on: Severity, design_checks: bool,
         errors.append(str(exc) if isinstance(exc, GitAuditError) else "Cannot read Git snapshot.")
     # Opt-in: a diff that verifiably touches no Python blob may pass. Any read
     # failure (changed is None) or unanalyzable blob still yields INCOMPLETE.
-    if scanned == 0 and not (allow_no_python_changes and changed == [] and not errors):
+    if scanned == 0 and not (allow_no_python_changes and changed == [] and not deleted and not errors):
         errors.append("No added or modified Python blobs were analyzed.")
     return Report(ordered(findings), tuple(sorted(errors)), scanned, fail_on,
                   scope="git-diff", base_commit=base, head_commit=head)

@@ -58,3 +58,23 @@ class GitScanTest(unittest.TestCase):
         self.git("rm", "old.py")
         self.git("commit", "-qm", "delete")
         self.assertEqual(scan_git(self.root, self.base).exit_code, 2)
+
+    def test_deletion_only_with_allow_no_python_changes(self):
+        self.git("rm", "old.py")
+        self.git("commit", "-qm", "delete")
+        report = scan_git(self.root, self.base, allow_no_python_changes=True)
+        self.assertEqual(report.exit_code, 2)
+        self.assertEqual(report.files_scanned, 0)
+
+    def test_non_python_change_with_allow_no_python_changes(self):
+        self.commit("notes.txt", "documentation")
+        report = scan_git(self.root, self.base, allow_no_python_changes=True)
+        self.assertEqual(report.exit_code, 0)
+        self.assertEqual(report.files_scanned, 0)
+
+    def test_python_deletion_and_new_python_file(self):
+        self.git("rm", "old.py")
+        self.commit("new.py", "print(42)")
+        report = scan_git(self.root, self.base, allow_no_python_changes=True)
+        self.assertEqual(report.exit_code, 0)
+        self.assertEqual(report.files_scanned, 1)
