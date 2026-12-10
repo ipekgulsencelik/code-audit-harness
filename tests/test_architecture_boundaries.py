@@ -1,5 +1,6 @@
 """AST-based inward dependency guard for the migrated layers."""
 import ast
+import json
 from pathlib import Path
 import unittest
 
@@ -67,23 +68,6 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             self.assertFalse(allowed(name, "application"))
 
 
-LEGACY_FACADES = {"engines", "scanner", "rules", "design", "git_scan", "dependencies",
-                  "models", "sarif", "module_graph"}
-SELF_POLICY = {
-    "package": "codeaudit",
-    "source_root": "src",
-    "forbidden": [
-        *({"from": f"codeaudit.{layer}", "to": f"codeaudit.{facade}"}
-          for layer in ("domain", "application", "infrastructure", "presentation", "bootstrap")
-          for facade in sorted(LEGACY_FACADES)),
-        {"from": "codeaudit.infrastructure", "to": "codeaudit.presentation"},
-        {"from": "codeaudit.infrastructure", "to": "codeaudit.cli"},
-        {"from": "codeaudit.presentation", "to": "codeaudit.application"},
-        {"from": "codeaudit.presentation", "to": "codeaudit.infrastructure"},
-    ],
-}
-
-
 class SelfGraphTest(unittest.TestCase):
     """Dogfood the module-graph check on the harness's own source tree."""
 
@@ -93,7 +77,7 @@ class SelfGraphTest(unittest.TestCase):
         repo = Path(__file__).resolve().parents[1]
         sources = {path.relative_to(repo).as_posix(): path.read_bytes()
                    for path in sorted((repo / "src" / "codeaudit").rglob("*.py"))}
-        findings = analyze_graph(sources, parse_policy(SELF_POLICY))
+        findings = analyze_graph(sources, parse_policy(json.loads((repo / "config" / "self-architecture.json").read_text(encoding="utf-8"))))
         self.assertEqual([(f.rule, f.path, f.line, f.message) for f in findings], [])
 
     def test_composition_root_has_no_deferred_imports(self):
