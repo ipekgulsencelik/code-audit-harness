@@ -205,8 +205,9 @@ class StoppedProbeTest(unittest.TestCase):
 
     def test_reject_malformed_mount_list_shapes(self):
         self.create()
+        invalid_mounts: tuple[object, ...] = (None, {}, [], [None], [True], [{}, {}])
         for section in ("HostConfig", "container"):
-            for value in (None, {}, [], [None], [True], [{}, {}]):
+            for value in invalid_mounts:
                 with self.subTest(section=section, value=value):
                     row = self.evidence()
                     target = row["HostConfig"] if section == "HostConfig" else row
