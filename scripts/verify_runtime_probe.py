@@ -1,5 +1,7 @@
 """CI-only fixed trusted runtime probe. No caller-supplied program or target."""
 import json
+import os
+import stat
 from pathlib import Path
 import re
 import sys
@@ -89,11 +91,16 @@ class _RuntimeProbe(_StoppedProbe):
     _probe_code = PROBE_CODE
 
     def __init__(self, directory: Path):
+        if sys.platform == "linux":
+            parent = directory.lstat()
+            if (not stat.S_ISDIR(parent.st_mode) or stat.S_IMODE(parent.st_mode) != 0o700
+                    or parent.st_uid != os.getuid()):
+                raise DockerTransportError("Private synthetic fixture parent required.")
         super().__init__(directory)
         # The parent is the private TemporaryDirectory; this empty synthetic
         # child must permit DAC writes to test the read-only mount itself.
         # Never apply this mode to a target snapshot or shared host directory.
-        self._snapshot.chmod(0o777)
+        self._snapshot.chmod(0o1733)
 
     def execute(self, identity: str) -> bytes:
         self._require_owned(identity)
