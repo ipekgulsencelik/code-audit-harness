@@ -4,6 +4,7 @@ on:
     branches:
       - main
       - security/runtime-timeout-behavior
+      - security/isolated-test-contract
   pull_request:
     paths:
       - 'scripts/timeout_probe_fixture.py'
@@ -12,6 +13,9 @@ on:
       - 'scripts/verify_runtime_probe.py'
       - 'src/codeaudit/infrastructure/docker_*.py'
       - 'src/codeaudit/domain/sandbox.py'
+      - 'src/codeaudit/domain/isolated_tests.py'
+      - 'src/codeaudit/application/isolated_test_evidence.py'
+      - 'tests/test_isolated_test_evidence.py'
       - 'config/stopped-probe-image.txt'
       - 'tests/test_timeout_probe.py'
       - '.github/workflows/docker-fixed-timeout-probe.yml'
