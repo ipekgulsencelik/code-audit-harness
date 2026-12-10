@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 
-from ..domain.sandbox import SandboxPolicy
+from ..domain.sandbox import IMAGE_REFERENCE, SandboxPolicy
 from .docker_plan import validate_image_evidence
 
 MAX_OUTPUT = 1_048_576
@@ -46,6 +46,11 @@ def _read_bounded(process, timeout: int, limit: int) -> bytes:
 
 
 def _run_readonly(args: tuple[str, ...]) -> bytes:
+    if not (args == ("info", "--format", "{{json .}}") or
+            (len(args) == 3 and args[:2] == ("image", "inspect")
+             and isinstance(args[2], str) and len(args[2]) <= 255
+             and IMAGE_REFERENCE.fullmatch(args[2]) is not None)):
+        raise DockerTransportError("Unsupported Docker inspection command.")
     if sys.platform != "linux":
         raise DockerTransportError("A trusted Linux worker is required.")
     try:
