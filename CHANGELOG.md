@@ -8,6 +8,25 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Added
+
+- `codeaudit-sandbox-run`: opt-in runner that executes a project's tests
+  (`unittest` or `pytest`) in a disposable Docker container with no network,
+  read-only root and snapshot, non-root user, no capabilities, and CPU,
+  memory, PID, deadline and 1 MiB output limits. It verifies the created
+  container's configuration before start, always removes the container and
+  verifies removal, and returns INCOMPLETE (exit 2) when Docker is missing or
+  any step cannot be verified.
+- Opt-in Docker integration tests (`CODEAUDIT_SANDBOX_IMAGE`) and a
+  `Sandbox integration` workflow.
+
+### Fixed
+
+- Docker mount argument now includes `bind-propagation=rprivate`, which
+  Docker requires with `bind-recursive=readonly`.
+- Image evidence accepts the short Docker Hub digest form and an omitted
+  empty `Config.Volumes`, as reported by current Docker engines.
+
 ## [0.2.0] - 2026-12-10
 
 First tagged release. It contains every change since the 0.1.0 development
