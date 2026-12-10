@@ -202,3 +202,17 @@ class StoppedProbeTest(unittest.TestCase):
     def test_reject_restart_and_logging_drift(self):
         self.check_drift("HostConfig", (("RestartPolicy", {"Name": "always"}),
                          ("LogConfig", {"Type": "json-file"})), "isolation-lifecycle")
+
+    def test_reject_malformed_mount_list_shapes(self):
+        self.create()
+        for section in ("HostConfig", "container"):
+            for value in (None, {}, [], [None], [True], [{}, {}]):
+                with self.subTest(section=section, value=value):
+                    row = self.evidence()
+                    target = row["HostConfig"] if section == "HostConfig" else row
+                    target["Mounts"] = value
+                    with patch(TRANSPORT, return_value=json.dumps([row]).encode()):
+                        with self.assertRaises(DockerTransportError) as failure:
+                            self.probe.is_stopped(CID)
+                        self.assertEqual(failure.exception.category, "isolation-mounts")
+                        self.assertFalse(self.probe.configuration_verified)
