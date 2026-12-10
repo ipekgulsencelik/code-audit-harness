@@ -24,6 +24,8 @@ def build_create_args(policy: SandboxPolicy, snapshot: PurePosixPath, name: str)
         raise ValueError("Expected an unambiguous absolute Linux snapshot path.")
     if not source.startswith("/") or source.startswith("//"):
         raise ValueError("Only Linux snapshot paths are supported.")
+    # Explicit rprivate propagation is required by recursive read-only
+    # validation on Docker implementations; do not rely on implicit defaults.
     cpus = f"{policy.cpu_millis // 1000}.{policy.cpu_millis % 1000:03d}"
     memory = f"{policy.memory_mib}m"
     return (
@@ -36,7 +38,7 @@ def build_create_args(policy: SandboxPolicy, snapshot: PurePosixPath, name: str)
         "--cpus", cpus, "--memory", memory, "--memory-swap", memory,
         "--pids-limit", str(policy.pids), "--ulimit", "core=0:0",
         "--tmpfs", "/tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777",
-        "--mount", f"type=bind,src={source},dst=/workspace,readonly,bind-recursive=readonly",
+        "--mount", f"type=bind,src={source},dst=/workspace,readonly,bind-propagation=rprivate,bind-recursive=readonly",
         "--workdir=/workspace", "--env=HOME=/tmp", "--env=PYTHONDONTWRITEBYTECODE=1",
         "--entrypoint=/usr/local/bin/python", policy.image,
         "-I", "-B", "-c", "print('codeaudit-probe')",
