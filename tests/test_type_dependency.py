@@ -3,11 +3,12 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
 
-from codeaudit.dependencies import audit_dependencies, parse_advisories, read_pins
-from codeaudit.engines import parse_mypy, verify
-from codeaudit.models import Report, Severity
+from codeaudit.application.dependency_audit import audit_inventory
+from codeaudit.infrastructure.advisories import parse_advisories, read_pins
+from codeaudit.infrastructure.static_tools import parse_mypy
+from tests.harness_helpers import verify
+from codeaudit.domain.models import Report, Severity
 
 
 class TypeDependencyTest(unittest.TestCase):
@@ -58,14 +59,14 @@ class TypeDependencyTest(unittest.TestCase):
 
     def test_lookup_failure_blocks_gate(self):
         (self.root / "req.txt").write_text("foo==1.2")
-        with patch("codeaudit.dependencies.lookup", side_effect=ValueError("network")):
-            report = audit_dependencies(self.report, self.root, "req.txt")
+        def failing_lookup(pins, path):
+            raise ValueError("network")
+        report = audit_inventory(self.report, self.root, "req.txt", read_pins, failing_lookup)
         self.assertEqual(report.exit_code, 2)
         self.assertEqual(dict(report.engine_status)["pip-audit"], "incomplete")
 
     def test_clean_lookup(self):
         (self.root / "req.txt").write_text("foo==1.2")
-        with patch("codeaudit.dependencies.lookup", return_value=[]):
-            report = audit_dependencies(self.report, self.root, "req.txt")
+        report = audit_inventory(self.report, self.root, "req.txt", read_pins, lambda pins, path: [])
         self.assertEqual(report.exit_code, 0)
         self.assertEqual(dict(report.engine_status)["pip-audit"], "completed")

@@ -5,7 +5,9 @@ from pathlib import Path
 import unittest
 from unittest.mock import Mock
 
-from codeaudit.application.audit import AuditRequest, AuditService, InvalidAuditRequest
+from codeaudit.application.audit import (
+    AuditRequest, AuditService, DirectoryAuditRequest, GitAuditRequest, InvalidAuditRequest,
+)
 from codeaudit.cli import main
 from codeaudit.domain.models import Report, Severity
 from codeaudit.presentation.formatters import render_report
@@ -26,14 +28,15 @@ class AuditUseCaseTest(unittest.TestCase):
     def test_directory_dispatch(self):
         request = AuditRequest(self.root, engines=("ruff",), design_checks=True)
         self.assertIs(self.service.execute(request), self.report)
-        self.directory.run.assert_called_once_with(request)
+        self.directory.run.assert_called_once_with(
+            DirectoryAuditRequest(self.root, engines=("ruff",), design_checks=True))
         self.git.run.assert_not_called()
         self.dependencies.run.assert_not_called()
 
     def test_git_dispatch(self):
-        request = AuditRequest(self.root, git_base="HEAD~1")
+        request = AuditRequest(self.root, git_base="HEAD~1", git_trust_owner=True)
         self.service.execute(request)
-        self.git.run.assert_called_once_with(request)
+        self.git.run.assert_called_once_with(GitAuditRequest(self.root, "HEAD~1", trust_owner=True))
         self.directory.run.assert_not_called()
 
     def test_dependency_stage_receives_report(self):
@@ -66,7 +69,13 @@ class AuditUseCaseTest(unittest.TestCase):
             exit_code = main(["project", "--engine", "ruff", "--format", "json"], service=self.service)
         self.assertEqual(exit_code, 0)
         self.assertEqual(json.loads(output.getvalue())["status"], "pass")
-        self.directory.run.assert_called_once_with(AuditRequest(self.root, engines=("ruff",)))
+        self.directory.run.assert_called_once_with(DirectoryAuditRequest(self.root, engines=("ruff",)))
+
+    def test_adapters_receive_only_their_mode_options(self):
+        self.assertNotIn("git_base", DirectoryAuditRequest.__dataclass_fields__)
+        self.assertNotIn("dependency_lock", DirectoryAuditRequest.__dataclass_fields__)
+        self.assertNotIn("engines", GitAuditRequest.__dataclass_fields__)
+        self.assertNotIn("graph_policy", GitAuditRequest.__dataclass_fields__)
 
     def test_cli_invalid_request(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:

@@ -9,7 +9,7 @@ import unittest
 from codeaudit.cli import main
 from codeaudit.domain.limits import MAX_BYTES
 from codeaudit.domain.models import Severity
-from codeaudit.engines import verify
+from tests.harness_helpers import verify
 
 
 class PartialSnapshotTest(unittest.TestCase):

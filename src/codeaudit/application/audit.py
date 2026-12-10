@@ -45,16 +45,53 @@ GIT_MODE_CONSTRAINTS: tuple[tuple[str, str], ...] = (
 )
 
 
+@dataclass(frozen=True)
+class DirectoryAuditRequest:
+    """What a directory audit needs: only directory-mode options."""
+    root: Path
+    severity: Severity = Severity.HIGH
+    require_tests: bool = False
+    design_checks: bool = False
+    engines: tuple[str, ...] = ()
+    graph_policy: Path | None = None
+
+
+@dataclass(frozen=True)
+class GitAuditRequest:
+    """What a Git diff audit needs: only Git-mode options."""
+    root: Path
+    base: str
+    severity: Severity = Severity.HIGH
+    design_checks: bool = False
+    trust_owner: bool = False
+    allow_no_python_changes: bool = False
+
+
+def directory_request(request: AuditRequest) -> DirectoryAuditRequest:
+    """The directory-mode part of a validated request."""
+    return DirectoryAuditRequest(request.root, request.severity, request.require_tests,
+                                 request.design_checks, request.engines, request.graph_policy)
+
+
+def git_request(request: AuditRequest) -> GitAuditRequest:
+    """The Git-mode part of a validated request; ``git_base`` must be set."""
+    if request.git_base is None:
+        raise InvalidAuditRequest("Git mode requires --git-base")
+    return GitAuditRequest(request.root, request.git_base, request.severity,
+                           request.design_checks, request.git_trust_owner,
+                           request.allow_no_python_changes)
+
+
 class DirectoryAudit(Protocol):
     """Audits a directory tree."""
-    def run(self, request: AuditRequest) -> Report:
+    def run(self, request: DirectoryAuditRequest) -> Report:
         """Return a report; failures become report errors, never exceptions."""
         ...
 
 
 class GitAudit(Protocol):
     """Audits the Python files changed between two commits."""
-    def run(self, request: AuditRequest) -> Report:
+    def run(self, request: GitAuditRequest) -> Report:
         """Return a report; failures become report errors, never exceptions."""
         ...
 
@@ -79,8 +116,10 @@ class AuditService:
         request.validate()
         if any(name not in self.engine_names for name in request.engines):
             raise InvalidAuditRequest("Unknown verification engine.")
-        adapter = self.git if request.git_base is not None else self.directory
-        report = adapter.run(request)
+        if request.git_base is not None:
+            report = self.git.run(git_request(request))
+        else:
+            report = self.directory.run(directory_request(request))
         if request.dependency_lock is not None:
             report = self.dependencies.run(report, request.root, request.dependency_lock)
         return report

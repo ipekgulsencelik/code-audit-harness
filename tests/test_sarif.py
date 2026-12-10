@@ -1,8 +1,8 @@
 import unittest
 
-from codeaudit.models import Report, Severity
-from codeaudit.rules import analyze
-from codeaudit.sarif import to_sarif
+from codeaudit.domain.models import Report, Severity
+from tests.harness_helpers import analyze
+from codeaudit.presentation.sarif import to_sarif
 
 
 class SarifTest(unittest.TestCase):

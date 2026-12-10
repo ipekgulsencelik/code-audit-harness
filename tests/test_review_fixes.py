@@ -10,12 +10,12 @@ from pathlib import Path
 from codeaudit.application.audit import AuditRequest, InvalidAuditRequest
 from codeaudit.domain.models import Finding, Report, Severity
 from codeaudit.domain.ports import AuditContext
-from codeaudit.engines import parse, verify
-from codeaudit.git_scan import scan_git
+from tests.harness_helpers import parse, verify
+from tests.harness_helpers import scan_git
 from codeaudit.infrastructure.git_reader import GitReader
 from codeaudit.infrastructure.static_tools import MYPY_CONFIG, mypy_setup, parse_mypy
-from codeaudit.rules import analyze
-from codeaudit.scanner import scan
+from tests.harness_helpers import analyze
+from tests.harness_helpers import scan
 
 
 def rules(source, path="app.py"):

@@ -5,8 +5,9 @@ from pathlib import Path
 import tempfile
 import unittest
 from codeaudit.cli import main
-from codeaudit.models import Severity
-from codeaudit.scanner import MAX_BYTES, scan
+from codeaudit.domain.models import Severity
+from codeaudit.domain.limits import MAX_BYTES
+from tests.harness_helpers import scan
 
 
 class ScannerTest(unittest.TestCase):

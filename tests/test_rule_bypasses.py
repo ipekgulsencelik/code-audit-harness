@@ -1,7 +1,7 @@
 """Known bypasses of the built-in rules that are now detected, and safe variants."""
 import unittest
 
-from codeaudit.rules import analyze
+from tests.harness_helpers import analyze
 
 
 def rules(source, path="app.py"):
