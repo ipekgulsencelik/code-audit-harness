@@ -7,6 +7,7 @@ on:
       - security/stopped-isolation-evidence
       - security/fixed-runtime-probe
       - security/runtime-filesystem-behavior
+      - security/runtime-network-behavior
   pull_request:
     paths:
       - 'src/codeaudit/infrastructure/docker_*.py'
