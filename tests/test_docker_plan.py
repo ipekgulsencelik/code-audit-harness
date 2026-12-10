@@ -88,3 +88,35 @@ class DockerPlanTest(unittest.TestCase):
         for override in overrides:
             with self.subTest(override=override), self.assertRaises(ValueError):
                 validate_image_evidence(SandboxPolicy(IMAGE), [{**valid, **override}])
+
+    def test_official_image_digest_familiar_names(self):
+        identity = "sha256:" + "c" * 64
+        for reference in (IMAGE, IMAGE.removeprefix("docker.io/library/"),
+                          IMAGE.removeprefix("docker.io/")):
+            with self.subTest(reference=reference):
+                evidence = [{"Id": identity, "RepoDigests": [reference], "Os": "linux",
+                             "Architecture": "amd64", "Config": {"Volumes": {}}}]
+                self.assertEqual(validate_image_evidence(SandboxPolicy(IMAGE), evidence), identity)
+
+    def test_official_name_does_not_relax_digest_or_registry(self):
+        identity = "sha256:" + "c" * 64
+        for reference in ("python@sha256:" + "d" * 64,
+                          IMAGE.replace("docker.io", "example.com"),
+                          IMAGE.replace("library/python", "other/python")):
+            with self.subTest(reference=reference), self.assertRaisesRegex(ValueError, "repository digest"):
+                evidence = [{"Id": identity, "RepoDigests": [reference], "Os": "linux",
+                             "Architecture": "amd64", "Config": {"Volumes": None}}]
+                validate_image_evidence(SandboxPolicy(IMAGE), evidence)
+
+    def test_custom_registry_requires_exact_reference(self):
+        reference = IMAGE.replace("docker.io", "example.com")
+        evidence = [{"Id": "sha256:" + "c" * 64, "RepoDigests": [IMAGE], "Os": "linux",
+                     "Architecture": "amd64", "Config": {"Volumes": None}}]
+        with self.assertRaisesRegex(ValueError, "repository digest"):
+            validate_image_evidence(SandboxPolicy(reference), evidence)
+
+    def test_missing_volume_field_remains_rejected(self):
+        evidence = [{"Id": "sha256:" + "c" * 64, "RepoDigests": [IMAGE], "Os": "linux",
+                     "Architecture": "amd64", "Config": {}}]
+        with self.assertRaisesRegex(ValueError, "volume evidence absent"):
+            validate_image_evidence(SandboxPolicy(IMAGE), evidence)
