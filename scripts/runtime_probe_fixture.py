@@ -1,8 +1,9 @@
-"""Fixed synthetic runtime fixture. No audited source, network traffic or stress."""
+"""Fixed synthetic runtime fixture. No audited source, external payloads or stress."""
 # This constant is the only command accepted by the CI runtime adapter.
 PROBE_CODE = """import errno
 import json
 import os
+import socket
 import stat
 from pathlib import Path
 
@@ -76,6 +77,38 @@ def tmp_round_trip():
         path.unlink()
     return matched and not path.exists()
 
+def network_behavior():
+    # Refuse the active loopback test if either interface inventory differs.
+    if (sorted(os.listdir('/sys/class/net')) != ['lo']
+            or sorted(name for _, name in socket.if_nameindex()) != ['lo']):
+        return {'loopback_round_trip': False, 'external_ipv4_route': 'interface-mismatch'}
+    loopback = False
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as receiver:
+            receiver.settimeout(1.0)
+            receiver.bind(('127.0.0.1', 0))
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
+                sender.settimeout(1.0)
+                sender.bind(('127.0.0.1', 0))
+                sent = sender.sendto(b'fixture', receiver.getsockname())
+                data, source = receiver.recvfrom(32)
+                loopback = (sent == 7 and data == b'fixture'
+                            and source == sender.getsockname())
+    except OSError:
+        loopback = False
+    # UDP connect performs a route lookup without sending a datagram.
+    # Fixed numeric TEST-NET-1 address; no DNS, remote listener or payload.
+    outcome = 'other-error'
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as outbound:
+            outbound.settimeout(1.0)
+            outbound.connect(('192.0.2.1', 9))
+            outcome = 'unexpected-route'
+    except OSError as error:
+        if error.errno == errno.ENETUNREACH:
+            outcome = 'network-unreachable'
+    return {'loopback_round_trip': loopback, 'external_ipv4_route': outcome}
+
 cgroup = Path('/sys/fs/cgroup')
 result = {
     'uid': os.getuid(), 'euid': os.geteuid(),
@@ -85,6 +118,7 @@ result = {
     'seccomp': int(status['Seccomp']),
     'capabilities': {key: int(status[key], 16) for key in ('CapInh', 'CapPrm', 'CapEff', 'CapBnd', 'CapAmb')},
     'interfaces': sorted(os.listdir('/sys/class/net')),
+    'network_behavior': network_behavior(),
     'cgroup': read('/proc/self/cgroup').strip(),
     'cpu_max': read(cgroup / 'cpu.max').strip(),
     'memory_max': read(cgroup / 'memory.max').strip(),
