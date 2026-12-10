@@ -111,8 +111,11 @@ pip report v1, verifies the resulting candidate by installing into two fresh
 virtual environments with `--require-hashes`, and builds both distributions
 from separate copies of the same `git archive` source with build isolation
 disabled. `SOURCE_DATE_EPOCH` is the commit timestamp; timezone, locale and
-Python hash seed are fixed. It checks both package sets with Twine and compares
-raw SHA-256 digests, without rewriting either distribution. Evidence is
+Python hash seed are fixed. Before checking both package sets with Twine, each independent build
+normalizes its own sdist archive metadata using `scripts/normalize_sdist.py`.
+Original sdists remain in the artifact; file payloads and ordinary permission
+modes are preserved. The final wheel and sdist bytes are then compared using
+raw SHA-256 digests, without comparison-time rewriting. Evidence is
 uploaded even on failure. A non-matching wheel or sdist fails the comparison.
 Review the package inventory, archive provenance, metadata and comparison
 report before adopting a build lock. The profile's versions are selected
