@@ -90,3 +90,18 @@ class NormalizeSdistTest(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             normalize(self.a, self.first, 100)
         self.assertEqual(self.first.read_bytes(), b"original")
+
+    def test_reject_unknown_metadata(self):
+        with tarfile.open(self.a, "w:gz", format=tarfile.PAX_FORMAT) as archive:
+            info = tarfile.TarInfo("pkg/a")
+            info.size = 1
+            info.pax_headers = {"SCHILY.xattr.user.fixture": "value"}
+            archive.addfile(info, io.BytesIO(b"a"))
+        with self.assertRaises(ValueError):
+            normalize(self.a, self.first, 100)
+
+    def test_reject_invalid_epoch(self):
+        self.archive(self.a, [("pkg/a", b"a", tarfile.REGTYPE)], 10)
+        for epoch in (-1, 4294967296, True):
+            with self.subTest(epoch=epoch), self.assertRaises(ValueError):
+                normalize(self.a, self.first, epoch)
