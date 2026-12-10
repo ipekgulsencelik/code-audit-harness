@@ -12,7 +12,7 @@ from unittest.mock import patch
 from codeaudit.domain.sandbox import SandboxPolicy
 from codeaudit.infrastructure.docker_transport import DockerTransportError
 from scripts.runtime_probe_fixture import PROBE_CODE
-from scripts.verify_runtime_probe import FIXTURE_IMAGE, _RuntimeProbe, filesystem_diagnostics, network_diagnostics, run_probe, validate_controls
+from scripts.verify_runtime_probe import FIXTURE_IMAGE, _RuntimeProbe, filesystem_diagnostics, network_diagnostics, resource_diagnostics, run_probe, validate_controls
 
 
 class FixedRuntimeProbeTest(unittest.TestCase):
@@ -29,11 +29,14 @@ class FixedRuntimeProbeTest(unittest.TestCase):
                 "tmp_bytes": 67108864, "shm_bytes": 16777216,
                 "root_write": "read-only", "workspace_write": "read-only", "tmp_round_trip": True,
                 "network_behavior": {"loopback_round_trip": True,
-                                     "external_ipv4_route": "network-unreachable"}}
+                                     "external_ipv4_route": "network-unreachable"},
+                "cpu_behavior": {"workers_completed": 2, "throttle_delta": 3, "bounded_completion": True},
+                "pid_behavior": {"baseline": 2, "peak": 64, "event_delta": 1,
+                                 "recovered": True, "creation_rejected": True}}
 
     def test_complete_kernel_evidence(self):
         controls = validate_controls(self.evidence(), SandboxPolicy(FIXTURE_IMAGE))
-        self.assertEqual(len(controls), 10)
+        self.assertEqual(len(controls), 12)
         self.assertTrue(all(controls.values()))
 
     def test_missing_and_extra_evidence(self):
@@ -197,7 +200,7 @@ class FixedRuntimeProbeTest(unittest.TestCase):
             probe.exited_cleanly.return_value = True
             probe.absent.return_value = True
             result = run_probe()
-            self.assertEqual(result["schema_version"], 3)
+            self.assertEqual(result["schema_version"], 4)
             self.assertEqual(result["status"], "incomplete")
             self.assertFalse(result["effective_controls_verified"])
             self.assertTrue(result["cleanup_verified"])
@@ -290,3 +293,61 @@ class FixedRuntimeProbeTest(unittest.TestCase):
             self.assertTrue(result["cleanup_verified"])
             self.assertTrue(result["discard_worker_required"])
             self.assertEqual(result["network_diagnostics"]["external_ipv4_route"], "unexpected-route")
+
+    def test_cpu_behavior_requires_throttling_and_worker_completion(self):
+        cases: tuple[tuple[str, object], ...] = (
+            ("workers_completed", 1), ("throttle_delta", 0),
+            ("bounded_completion", False), ("bounded_completion", 1))
+        for key, value in cases:
+            with self.subTest(key=key):
+                row = self.evidence()
+                row["cpu_behavior"][key] = value
+                controls = validate_controls(row, SandboxPolicy(FIXTURE_IMAGE))
+                self.assertTrue(controls["cpu_limit"])
+                self.assertFalse(controls["cpu_behavior"])
+
+    def test_pid_behavior_requires_limit_rejection_and_recovery(self):
+        cases: tuple[tuple[str, object], ...] = (
+            ("baseline", 0), ("baseline", 64), ("peak", 63), ("peak", 65),
+            ("event_delta", 0), ("recovered", False), ("creation_rejected", False))
+        for key, value in cases:
+            with self.subTest(key=key):
+                row = self.evidence()
+                row["pid_behavior"][key] = value
+                controls = validate_controls(row, SandboxPolicy(FIXTURE_IMAGE))
+                self.assertTrue(controls["pids_limit"])
+                self.assertFalse(controls["pid_behavior"])
+
+    def test_resource_diagnostics_reject_invalid_counters(self):
+        values: tuple[object, ...] = (True, -1, 1001, "1", None)
+        for value in values:
+            with self.subTest(value=value):
+                row = self.evidence()
+                row["cpu_behavior"]["throttle_delta"] = value
+                self.assertEqual(resource_diagnostics(row), {})
+        row = self.evidence()
+        row["pid_behavior"]["unknown"] = 1
+        self.assertEqual(resource_diagnostics(row), {})
+
+    def test_missing_resource_behavior_evidence_fails_closed(self):
+        row = self.evidence()
+        del row["cpu_behavior"]
+        self.assertEqual(validate_controls(row, SandboxPolicy(FIXTURE_IMAGE)), {})
+
+    def test_resource_behavior_failure_blocks_success_after_cleanup(self):
+        row = self.evidence()
+        row["pid_behavior"]["recovered"] = False
+        with patch("scripts.verify_runtime_probe.inspect_prerequisites",
+                   return_value={"image_id": "sha256:" + "b" * 64}), patch(
+                "scripts.verify_runtime_probe._RuntimeProbe") as adapter:
+            probe = adapter.return_value
+            probe.create.return_value = "a" * 64
+            probe.is_stopped.return_value = True
+            probe.execute.return_value = json.dumps(row).encode()
+            probe.exited_cleanly.return_value = True
+            probe.absent.return_value = True
+            result = run_probe()
+            self.assertEqual(result["status"], "incomplete")
+            self.assertFalse(result["effective_controls_verified"])
+            self.assertTrue(result["cleanup_verified"])
+            self.assertTrue(result["discard_worker_required"])
