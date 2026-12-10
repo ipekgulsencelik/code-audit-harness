@@ -3,6 +3,7 @@
 PROBE_CODE = """import errno
 import json
 import os
+import stat
 from pathlib import Path
 
 def read(path):
@@ -14,10 +15,12 @@ def read(path):
 
 status = dict(line.split(':', 1) for line in read('/proc/self/status').splitlines() if ':' in line)
 mounts = {}
+mount_points = set()
 for line in read('/proc/self/mountinfo').splitlines():
     before, after = line.split(' - ', 1)
     fields = before.split()
     path = fields[4]
+    mount_points.add(path)
     if path in ('/', '/workspace', '/tmp', '/dev/shm'):
         if path in mounts:
             raise ValueError('Ambiguous mount evidence')
@@ -25,11 +28,30 @@ for line in read('/proc/self/mountinfo').splitlines():
 def denied_write(directory):
     # Fixed exclusive creation; never overwrite a file. Only EROFS proves
     # this particular write was blocked by a read-only filesystem.
-    path = Path(directory) / '.codeaudit-synthetic-write-probe'
+    parent = Path(directory)
+    # The DAC permission bits must permit the synthetic non-root user's
+    # creation attempt. Reject symlinks and unexpected submounts.
+    info = parent.lstat()
+    if (not stat.S_ISDIR(info.st_mode) or parent.resolve() != parent
+            or info.st_mode & 0o003 != 0o003):
+        return 'fixture-permissions'
+    if directory == '/var/tmp':
+        if ('/var' in mount_points or '/var/tmp' in mount_points
+                or info.st_dev != os.stat('/').st_dev):
+            return 'fixture-mount'
+    elif directory != '/workspace' or '/workspace' not in mount_points:
+        return 'fixture-mount'
+    path = parent / '.codeaudit-synthetic-write-probe'
     try:
         stream = path.open('xb')
     except OSError as error:
-        return 'read-only' if error.errno == errno.EROFS else 'other-error'
+        if error.errno == errno.EROFS:
+            return 'read-only'
+        if error.errno in (errno.EACCES, errno.EPERM):
+            return 'permission-denied'
+        if error.errno == errno.EEXIST:
+            return 'already-exists'
+        return 'other-error'
     # Exclusive creation itself is a mutation. Once it succeeds, never
     # interpret a subsequent write/close failure as read-only evidence.
     try:
@@ -65,7 +87,7 @@ result = {
     'swap_max': read(cgroup / 'memory.swap.max').strip(),
     'pids_max': read(cgroup / 'pids.max').strip(),
     'mounts': mounts,
-    'root_write': denied_write('/'),
+    'root_write': denied_write('/var/tmp'),
     'workspace_write': denied_write('/workspace'),
     'tmp_round_trip': tmp_round_trip(),
     'tmp_bytes': os.statvfs('/tmp').f_frsize * os.statvfs('/tmp').f_blocks,
