@@ -8,6 +8,17 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Real Docker stopped-probe integration
+
+- Real lifecycle diagnostics identified `create / mount-rejected`. Explicitly set private recursive bind propagation while preserving forced recursive read-only mounting. Distinguish missing source, propagation and recursive-read-only failures. Add three regression tests. The underlying rejection reason and compatibility correction still require real CI verification.
+
+- Subsequent real CI passed daemon and image prerequisites but reported incomplete lifecycle and unverified cleanup. Capture bounded dual-stream Docker diagnostics and emit fixed failure-stage/category evidence, with nine regression tests. No raw daemon output, retry, security-control relaxation or runtime execution. The exact failed command remains undetermined until new CI.
+
+- Address the initial live image-evidence validation failure using the documented Docker API 1.44 image-inspect compatibility shape and exact Docker Hub official repository name equivalence. Preserve explicit empty-volume validation, no API fallback, and fixed diagnostic categories. Six additional regression tests. New live CI pending.
+
+- Add a dedicated GitHub-hosted disposable-worker workflow with a fixed Docker Hub official Python digest fixture, explicitly provisioned outside the harness. Exclude fork PR jobs; never start or execute a container, and never mount target files.
+- Validate exact stopped lifecycle and cleanup evidence, preserving false runtime/execution/quality-gate flags. Add six evidence contract tests. Live CI verification pending; no runtime approval or vulnerability attestation.
+
 ### Locked release packaging
 
 - Adopt the 31-package build lock from the successful PR #36 artifact after verifying archive, wheel hashes, roots, distribution digests and exact lock bytes.

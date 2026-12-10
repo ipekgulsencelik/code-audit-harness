@@ -1,0 +1,51 @@
+name: Docker stopped-probe integration
+on:
+  push:
+    branches:
+      - main
+      - security/real-docker-stopped-probe
+  pull_request:
+    paths:
+      - 'src/codeaudit/infrastructure/docker_*.py'
+      - 'src/codeaudit/domain/sandbox.py'
+      - 'config/stopped-probe-image.txt'
+      - 'scripts/verify_stopped_probe.py'
+      - '.github/workflows/docker-stopped-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  stopped:
+    # Never run fork code against a daemon or a self-hosted runner.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install trusted harness
+        run: bash scripts/install_locked_verification.sh
+      - name: Provision digest-pinned stopped fixture
+        run: |
+          set -euo pipefail
+          umask 077
+          image="$(cat config/stopped-probe-image.txt)"
+          [[ "$image" =~ ^docker\.io/library/python@sha256:[0-9a-f]{64}$ ]]
+          cfg="$(mktemp -d "$RUNNER_TEMP/codeaudit-docker-fixture.XXXXXXXX")"
+          # Explicit provisioning outside the harness, no start/run/exec.
+          env -i PATH=/usr/bin:/bin HOME="$cfg" LANG=C /usr/bin/docker --config "$cfg" --host unix:///var/run/docker.sock pull --platform linux/amd64 "$image"
+      - name: Verify stopped container lifecycle
+        run: |
+          set -euo pipefail
+          umask 077
+          python -m scripts.verify_stopped_probe --trusted-disposable-worker | tee "$RUNNER_TEMP/stopped-probe.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: stopped-probe-evidence
+          path: ${{ runner.temp }}/stopped-probe.json
+          if-no-files-found: warn

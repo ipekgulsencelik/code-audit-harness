@@ -1,5 +1,6 @@
 """Transport and preflight tests use mocks, not a Docker daemon."""
 import json
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -8,7 +9,7 @@ from unittest.mock import Mock, patch
 
 from codeaudit.domain.sandbox import SandboxPolicy
 from codeaudit.infrastructure.docker_preflight import inspect_prerequisites, validate_daemon_info
-from codeaudit.infrastructure.docker_transport import DockerTransportError, LocalDockerInspector, _decode, _read_bounded, _run_readonly
+from codeaudit.infrastructure.docker_transport import DockerTransportError, LocalDockerInspector, _decode, _failure_category, _read_bounded, _run_readonly
 
 
 IMAGE = "docker.io/library/python@sha256:" + "a" * 64
@@ -115,3 +116,69 @@ class DockerTransportTest(unittest.TestCase):
             finally:
                 if process.poll() is None:
                     process.kill()
+
+    def test_api_pin_applies_only_to_image_inspection(self):
+        transport = "codeaudit.infrastructure.docker_transport"
+        for args in (("info", "--format", "{{json .}}"), ("image", "inspect", IMAGE)):
+            with self.subTest(args=args), patch(transport + ".sys.platform", "linux"), patch(
+                    transport + ".Path.stat", return_value=Mock(st_mode=stat.S_IFSOCK)), patch(
+                    transport + ".tempfile.TemporaryDirectory") as temp, patch(
+                    transport + ".subprocess.Popen") as popen, patch(
+                    transport + "._read_bounded", return_value=b"fixture"):
+                temp.return_value.__enter__.return_value = "/fixture"
+                popen.return_value.__enter__.return_value.poll.return_value = 0
+                self.assertEqual(_run_readonly(args), b"fixture")
+                env = popen.call_args.kwargs["env"]
+                if args[0] == "image":
+                    self.assertEqual(env["DOCKER_API_VERSION"], "1.44")
+                else:
+                    self.assertNotIn("DOCKER_API_VERSION", env)
+
+    def test_image_inspect_reports_fixed_validation_reason(self):
+        document = [{"Id": IDENTITY, "RepoDigests": [IMAGE], "Os": "linux",
+                     "Architecture": "amd64", "Config": {}}]
+        with patch("codeaudit.infrastructure.docker_transport._run_readonly",
+                   return_value=json.dumps(document).encode()):
+            with self.assertRaisesRegex(DockerTransportError, "volume evidence absent"):
+                LocalDockerInspector().image_identity(SandboxPolicy(IMAGE))
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux pipe selector required")
+    def test_stderr_is_classified_without_raw_text(self):
+        code = "import sys; sys.stderr.write('invalid mount config: private fixture'); sys.exit(1)"
+        with subprocess.Popen([sys.executable, "-I", "-c", code], stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, shell=False) as process:
+            with self.assertRaises(DockerTransportError) as failure:
+                _read_bounded(process, 5, 128)
+            self.assertEqual(failure.exception.category, "mount-rejected")
+            self.assertNotIn("private fixture", str(failure.exception))
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux pipe selector required")
+    def test_combined_docker_stream_limit(self):
+        code = "import sys; sys.stdout.write('a' * 24); sys.stderr.write('b' * 24)"
+        with subprocess.Popen([sys.executable, "-I", "-c", code], stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, shell=False) as process:
+            try:
+                with self.assertRaises(DockerTransportError) as failure:
+                    _read_bounded(process, 5, 32)
+                self.assertEqual(failure.exception.category, "output-limit")
+            finally:
+                if process.poll() is None:
+                    process.kill()
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux pipe selector required")
+    def test_successful_stdout_does_not_include_stderr(self):
+        code = "import sys; sys.stderr.write('fixture warning'); print('fixture')"
+        with subprocess.Popen([sys.executable, "-I", "-c", code], stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, shell=False) as process:
+            self.assertEqual(_read_bounded(process, 5, 128), b"fixture\n")
+
+    def test_mount_failure_categories_are_specific(self):
+        cases = (
+            (b"invalid mount config: bind source path does not exist: fixture", "mount-source-missing"),
+            (b"invalid mount config: bind-recursive=readonly requires bind-propagation=rprivate", "mount-propagation-rejected"),
+            (b"invalid mount config: recursively read-only unsupported", "mount-recursive-readonly-rejected"),
+            (b"invalid mount config: other", "mount-rejected"),
+        )
+        for message, category in cases:
+            with self.subTest(category=category):
+                self.assertEqual(_failure_category(message), category)

@@ -2,8 +2,7 @@
 
 ## Current status
 
-Planning and read-only inspection only. No target code, image pull or
-container is executed. Phase 3.2B adds a read-only transport that can query
+Planning, read-only inspection and an internal stopped-container probe are implemented. No target code or container process is executed. The separate CI integration job explicitly provisions a digest-pinned fixture outside the harness. Phase 3.2B adds a read-only transport that can query
 the local Docker daemon (`docker info`, `docker image inspect`), but it is not
 wired into any command. A plan is not a runtime preflight, a passing test, or
 proof of isolation. The static audit remains the default and unchanged. See
@@ -104,3 +103,56 @@ attest cancellation of daemon-side requests.
 ## Phase 3.2C — reconciled stopped-container probe
 
 The internal library function `probe_stopped_container(policy, trusted_disposable_worker=True)` opts in to creating, inspecting and removing a never-started fixed probe on an independently trusted disposable worker. It uses the inspected local image ID and a fresh empty directory. No target files are accepted. Cleanup removes only the returned ID without force and verifies absence using a successful container listing. Any ambiguous creation, unexpected state or unverified removal requires discarding the worker. The caller's trust assertion does not attest the VM or daemon. No start, exec, pull or dynamic test CLI is exposed. The concrete adapter is covered by mocks; real Docker integration and effective runtime isolation remain unverified.
+
+## Phase 3.2E — real stopped-container integration
+
+A dedicated GitHub-hosted Linux workflow checks the actual local Docker daemon.
+It explicitly provisions the fixed official Python image reference in
+`config/stopped-probe-image.txt`, using Docker Hub's published index digest
+for `python:3.12.16-slim-bookworm` (see [source](https://hub.docker.com/layers/library/python/3.12-slim-bookworm?tab=layers)).
+The fixture is selected solely for never-started lifecycle testing, not approved
+for runtime execution or attested as vulnerability-free. No mutable tag fallback,
+no target mount, no container start, run or exec, no credentials or self-hosted
+runner. Fork PR jobs are excluded. The harness itself never pulls images.
+The evidence checker requires exact complete create/stopped/cleanup evidence
+and false execution, runtime verification and quality-gate flags. The hosted
+worker must be discarded on uncertain cleanup; job failure ends the job, with
+no retry on a different daemon or host execution. The runner and daemon remain
+trusted prerequisites. Successful CI proves only the stopped lifecycle on the
+tested worker; effective isolation and resource controls require separate runtime
+acceptance tests. Initial live CI verification is pending.
+
+### Image inspection compatibility
+
+Initial real integration runs 48621397365 and 48621439048 downloaded the
+approved fixture but failed closed during image evidence validation, before
+container creation. The old combined validation error did not identify the
+specific failed field. Docker API 1.52 omits unset image Config fields, including
+Volumes; see the [Engine API version history](https://docs.docker.com/reference/api/engine/version-history/).
+The read-only image inspection command now explicitly requests API 1.44
+(the Docker 25 baseline), retaining the requirement for an explicit empty or
+null Volumes field. All other Docker commands retain normal API negotiation.
+No API fallback is used. Docker Hub official library image evidence may use
+the familiar repository name or library-prefixed name, but the digest must
+match exactly; other registries require an exact approved reference. Fixed
+validation error categories distinguish ID, digest, platform and volume
+failures without including raw daemon data. This compatibility correction
+requires fresh real integration evidence; it is not a confirmed root cause
+or a runtime isolation result.
+
+### Lifecycle failure diagnostics
+
+Runs [48622260019](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48622260019) and [48622268256](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48622268256) passed reported daemon and image prerequisites but returned incomplete lifecycle evidence with creation attempted, cleanup unverified and worker discard required. The failed operation is not identifiable from that report. To diagnose the next attempt, the transport drains stdout and stderr concurrently under the existing shared 1 MiB limit and deadline. It emits only fixed failure categories, never raw stderr. Incomplete lifecycle reports now identify the failed stage (preflight, create, identity, inspection/state, remove or absence) and a bounded diagnostic category. Cleanup failures take precedence in this diagnostic. These categories are hints, not proof of the daemon's actual state. Successful evidence has the unchanged exact schema. No create retry, force removal, start or relaxation of the isolation plan is introduced. The CI worker must still be discarded whenever required. Real lifecycle validation remains pending.
+
+### Recursive read-only mount compatibility
+
+Real CI runs 48622982794 and 48622993247 reported `create / mount-rejected`.
+The mount builder now explicitly sets `bind-propagation=rprivate` in addition
+to `readonly,bind-recursive=readonly`, rather than relying on the default.
+See [Docker bind mount documentation](https://docs.docker.com/engine/storage/bind-mounts/).
+This is a compatibility correction, not a proven root cause; the previous
+category did not distinguish missing sources or rejected recursive options.
+New fixed categories distinguish source absence, propagation rejection and
+recursive-read-only rejection. No fallback to writable or non-recursive
+mounts is introduced; ambiguous creation still requires worker discard.
+Live validation remains pending.

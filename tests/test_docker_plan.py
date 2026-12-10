@@ -41,7 +41,7 @@ class DockerPlanTest(unittest.TestCase):
         argv = self.args()
         self.assertEqual(argv.count("--mount"), 1)
         self.assertEqual(argv[argv.index("--mount") + 1],
-                         f"type=bind,src={SNAPSHOT},dst=/workspace,readonly,bind-recursive=readonly")
+                         f"type=bind,src={SNAPSHOT},dst=/workspace,readonly,bind-propagation=rprivate,bind-recursive=readonly")
         self.assertIn("/tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777", argv)
 
     def test_no_host_escape_flags(self):
@@ -69,7 +69,7 @@ class DockerPlanTest(unittest.TestCase):
 
     def test_spaces_remain_one_argument(self):
         argv = self.args(snapshot=PurePosixPath("/tmp/snapshot with spaces"))
-        self.assertIn("type=bind,src=/tmp/snapshot with spaces,dst=/workspace,readonly,bind-recursive=readonly", argv)
+        self.assertIn("type=bind,src=/tmp/snapshot with spaces,dst=/workspace,readonly,bind-propagation=rprivate,bind-recursive=readonly", argv)
 
 
     def test_image_evidence_matches_digest_and_platform(self):
@@ -88,3 +88,43 @@ class DockerPlanTest(unittest.TestCase):
         for override in overrides:
             with self.subTest(override=override), self.assertRaises(ValueError):
                 validate_image_evidence(SandboxPolicy(IMAGE), [{**valid, **override}])
+
+    def test_official_image_digest_familiar_names(self):
+        identity = "sha256:" + "c" * 64
+        for reference in (IMAGE, IMAGE.removeprefix("docker.io/library/"),
+                          IMAGE.removeprefix("docker.io/")):
+            with self.subTest(reference=reference):
+                evidence = [{"Id": identity, "RepoDigests": [reference], "Os": "linux",
+                             "Architecture": "amd64", "Config": {"Volumes": {}}}]
+                self.assertEqual(validate_image_evidence(SandboxPolicy(IMAGE), evidence), identity)
+
+    def test_official_name_does_not_relax_digest_or_registry(self):
+        identity = "sha256:" + "c" * 64
+        for reference in ("python@sha256:" + "d" * 64,
+                          IMAGE.replace("docker.io", "example.com"),
+                          IMAGE.replace("library/python", "other/python")):
+            with self.subTest(reference=reference), self.assertRaisesRegex(ValueError, "repository digest"):
+                evidence = [{"Id": identity, "RepoDigests": [reference], "Os": "linux",
+                             "Architecture": "amd64", "Config": {"Volumes": None}}]
+                validate_image_evidence(SandboxPolicy(IMAGE), evidence)
+
+    def test_custom_registry_requires_exact_reference(self):
+        reference = IMAGE.replace("docker.io", "example.com")
+        evidence = [{"Id": "sha256:" + "c" * 64, "RepoDigests": [IMAGE], "Os": "linux",
+                     "Architecture": "amd64", "Config": {"Volumes": None}}]
+        with self.assertRaisesRegex(ValueError, "repository digest"):
+            validate_image_evidence(SandboxPolicy(reference), evidence)
+
+    def test_missing_volume_field_remains_rejected(self):
+        evidence = [{"Id": "sha256:" + "c" * 64, "RepoDigests": [IMAGE], "Os": "linux",
+                     "Architecture": "amd64", "Config": {}}]
+        with self.assertRaisesRegex(ValueError, "volume evidence absent"):
+            validate_image_evidence(SandboxPolicy(IMAGE), evidence)
+
+    def test_bind_propagation_and_recursive_readonly_are_explicit(self):
+        mount = self.args()[self.args().index("--mount") + 1].split(",")
+        self.assertIn("readonly", mount)
+        self.assertIn("bind-propagation=rprivate", mount)
+        self.assertIn("bind-recursive=readonly", mount)
+        self.assertNotIn("bind-recursive=writable", mount)
+        self.assertNotIn("bind-propagation=shared", mount)

@@ -174,3 +174,13 @@ The local Python tool adapter uses bounded dual-stream capture with a small
 queue, explicit deadlines and fresh temporary environment. No change to the
 ProcessRunner port or static CLI is required. These are capture bounds, not
 OS resource isolation; see the security model for remaining limitations.
+
+## Real Docker stopped-probe integration
+
+The non-publishing `Docker stopped-probe integration` workflow provisions a
+fixed digest-pinned fixture on a GitHub-hosted disposable Linux runner. It calls
+`verify_stopped_probe.py` against the existing internal stopped-probe adapter,
+checks strict typed evidence, and stores the JSON result. No audited input is
+mounted and no container starts. Fork PR jobs are excluded. The fixture
+provisioning step is outside the harness's no-pull transport. This is a lifecycle
+integration test, not verification of effective runtime isolation.
