@@ -91,5 +91,14 @@ resolves wheel-only reports for CPython 3.11–3.13 on Linux x86_64, then
 verifies hash-checked installs. Download each successful artifact and
 review its report, candidate requirements and verification marker. Do not
 commit synthetic fixture hashes or automatically promote fresh resolution
-results. Existing install commands are unchanged until a reviewed lock is
-adopted. Build and non-Linux lock targets are separate future work.
+results. The first reviewed locks are committed under `requirements/`. CI and the
+release test stage install them in a clean virtual environment using
+`--require-hashes`; no unlocked fallback is allowed. Local development
+commands above and the composite action remain unchanged. Build and non-Linux
+lock targets are separate future work.
+
+For a matching Linux x86_64 CPython environment, select the committed lock
+with `python -m scripts.check_dependency_lock` and install it in a clean
+virtual environment with `python -m pip install --require-hashes --only-binary=:all: -r <lock>`.
+Install the trusted local project separately with `--no-deps` and run
+`python -m pip check`. Build-system dependencies are not yet hash-locked.
