@@ -11,11 +11,18 @@ from .presentation.formatters import render_report
 def main(argv: list[str] | None = None, *, service: AuditService | None = None) -> int:
     if service is None:
         service = default_audit_service()
-    parser = argparse.ArgumentParser(description="Static Python audit. Target code is never imported or executed.")
-    parser.add_argument("path", nargs="?", default=".")
-    parser.add_argument("--fail-on", choices=[s.name.lower() for s in Severity], default="high")
+    parser = argparse.ArgumentParser(
+        prog="codeaudit",
+        description="Static Python audit. Target code is never imported or executed.",
+        epilog="Exit codes: 0 PASS, 1 FAIL (blocking finding), 2 INCOMPLETE or invalid options. "
+               "See docs/usage.md for details.")
+    parser.add_argument("path", nargs="?", default=".",
+                        help="Directory to audit; the repository root in Git mode (default: .).")
+    parser.add_argument("--fail-on", choices=[s.name.lower() for s in Severity], default="high",
+                        help="Lowest severity that fails the run (default: high).")
     parser.add_argument("--require-tests", action="store_true", help="Require a conventionally named test file (not execution).")
-    parser.add_argument("--format", choices=["text", "json", "sarif"], default="text")
+    parser.add_argument("--format", choices=["text", "json", "sarif"], default="text",
+                        help="Report format (default: text).")
     parser.add_argument("--git-base", help="Compare committed HEAD with this base commit/ref; ignores working tree.")
     parser.add_argument("--git-trust-owner", action="store_true",
                         help="Git mode: accept a trusted checkout owned by another user (container CI).")
@@ -23,7 +30,7 @@ def main(argv: list[str] | None = None, *, service: AuditService | None = None) 
                         help="Git mode: PASS when the diff verifiably changes no Python file.")
     parser.add_argument("--engine", choices=service.engine_names, action="append", default=[],
                         help="Opt in to an installed static engine; repeat to select several.")
-    parser.add_argument("--dependency-lock", help="Explicit online PyPI advisory lookup of a relative pinned inventory")
+    parser.add_argument("--dependency-lock", help="Explicit online PyPI advisory lookup of a pinned inventory, relative to PATH.")
     parser.add_argument("--design-checks", action="store_true", help="Opt in to architecture and test-quality heuristics.")
     parser.add_argument("--graph-policy", type=Path, help="Explicit trusted JSON architecture policy; directory mode only.")
     args = parser.parse_args(argv)

@@ -1,0 +1,122 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
+aims to follow [Semantic Versioning](https://semver.org/) once it makes its
+first tagged release.
+
+The package version is still `0.1.0`. Development so far was delivered in
+phases through pull requests; each entry below names its phase and PR.
+
+## [Unreleased]
+
+### Documentation
+
+- README rewritten as a concise user guide. Phase notes moved into this
+  changelog, and reference material moved into `docs/` (usage, rule catalog,
+  architecture, security model, adding a rule), plus `CONTRIBUTING.md`.
+- Removed the outdated `test-results.txt` and `self-audit.json` snapshots; CI
+  produces current results. Regenerated `examples/sample-report.json`.
+
+### Fixed — review hardening (#12)
+
+- Nested packages named `build`, `dist` or `venv` are now audited. These names
+  are skipped only at the audit root, and a nested `venv` only when it contains
+  `pyvenv.cfg`.
+- SEC002 also detects `os.popen`, `subprocess.getoutput`,
+  `subprocess.getstatusoutput`, `asyncio.create_subprocess_shell` and truthy
+  `shell` literals.
+- SEC003 also detects unsafe `yaml.load` loaders, `yaml.full_load`,
+  Unpicklers, `marshal`, `shelve`, `cloudpickle`, `jsonpickle` and
+  `pandas.read_pickle`.
+- SEC004 also detects `verify=False` on session and client calls,
+  `check_hostname = False`, `verify_mode = ssl.CERT_NONE` and
+  `session.verify = False`.
+- SEC005 also detects keyword arguments, dict keys, camelCase names, tuple
+  assignments and `*_TOKEN` names. A bare `test` prefix no longer exempts a
+  value.
+- mypy uses a harness-owned configuration with explicit package bases, so
+  same-named modules no longer abort the run and `src/` layouts resolve.
+  Unresolved-import findings are now medium.
+- Ruff syntax errors with a null code are reported as `RUFF-E999` instead of
+  making the run INCOMPLETE.
+- Snapshot failures now report their reason.
+
+### Changed (#12)
+
+- **Exit policy:** a finding at or above the threshold now returns FAIL (1)
+  even when other input was incomplete. INCOMPLETE (2) means errors with no
+  blocking finding.
+
+### Added (#12)
+
+- `--git-trust-owner` accepts a trusted checkout owned by another user, and Git
+  ownership errors now say what to do.
+- `--allow-no-python-changes` lets a Git diff with no Python changes pass.
+
+## Development history (0.1.0)
+
+### Phase 2D.5 — source provider boundary (#10)
+
+- `FilesystemSourceProvider` owns directory discovery. `audit_sources`
+  consumes typed source and error records, and `scan` accepts an injected
+  provider. Snapshots reuse the same selection, size and symlink policies.
+
+### Phase 2D.4 — Git and dependency infrastructure ports (#9)
+
+- Git comparison depends on the `GitSnapshotReader` protocol and reads blob
+  sizes before contents. Dependency auditing uses injected inventory and
+  advisory callables, and pip-audit runs through the process runner with a
+  120-second timeout.
+
+### Phase 2D.3 — extensible AST rule strategies (#8)
+
+- Built-in rules moved to the domain layer as independent `RuleStrategy`
+  implementations sharing one parse and alias resolution. Trusted callers can
+  add `extra_strategies`. Architecture tests enforce inward imports.
+
+### Phase 2D.2 — application use case and presentation boundary (#7)
+
+- `AuditRequest` validates option combinations, and `AuditService` routes
+  directory, Git and dependency audits through injected ports. Report
+  formatting moved to `presentation/`.
+
+### Phase 2D.1 — engine contracts and dependency inversion (#6)
+
+- Immutable domain models, `AuditContext`, `AuditEngine` and `ProcessRunner`
+  protocols, an `EngineRegistry`, and a composition root in `bootstrap.py`.
+
+### Phase 2C.2 — architecture policy and module graph (#5)
+
+- `--graph-policy` loads an explicit, trusted JSON policy and adds `ARC002`
+  (forbidden import), `ARC003` (import cycle) and `MOD001` (unresolvable local
+  import).
+
+### Phase 2C — design and test-quality checks (#4)
+
+- `--design-checks` adds `ARC001` (layer violation), `DES001` (complexity),
+  `DES002` (function length), `TST001` (constant assertion) and `TST002`
+  (placeholder test).
+
+### Phase 2B.2 — type checks and dependency advisories (#3)
+
+- `--engine mypy` with fixed, isolated arguments.
+- `--dependency-lock` checks an exact-pin inventory with pip-audit against the
+  PyPI advisory service.
+
+### Phase 2B — verification engines (#2)
+
+- `--engine ruff` and `--engine bandit` run on an isolated, Python-only
+  snapshot with fixed arguments, a 60-second timeout and strict evidence
+  validation.
+
+### Phase 2 — Git diff and SARIF (#1)
+
+- `--git-base` audits Python files changed between committed snapshots.
+- SARIF 2.1.0 output.
+
+### Phase 1 — static core
+
+- AST rules `SEC001`–`SEC006`, `REL001`, `REL002`, `PY001`, `QA001`.
+- Fail-closed exit policy, risk score, text and JSON output, and CI across
+  Python 3.11–3.13.

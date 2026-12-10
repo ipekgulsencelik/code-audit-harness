@@ -1,0 +1,78 @@
+# Rule catalog
+
+All rules are static. Rule IDs and severities are stable, so they are safe to
+reference in CI policies and SARIF tooling. Every finding carries a rule ID,
+severity, relative path, line, message and remediation. Source lines and
+credential values are never copied into a finding.
+
+Findings with the same rule, file and line are reported once. Import aliases
+(`import subprocess as sp`, `from os import system`) are resolved per file,
+without lexical-scope tracking.
+
+## Built-in rules (always on)
+
+| ID | Severity | Detects | Known blind spots |
+| --- | --- | --- | --- |
+| SEC001 | high | Calls to `eval` / `exec` (including `builtins.eval`) | `getattr(builtins, "eval")`, `__import__`, `compile` + indirect execution |
+| SEC002 | high | `os.system`, `os.popen`, `subprocess.getoutput`, `subprocess.getstatusoutput`, `asyncio.create_subprocess_shell`; `subprocess.run/Popen/call/check_call/check_output` with a truthy literal `shell` | `shell` passed through a variable or `**kwargs` |
+| SEC003 | high | `pickle`/`_pickle`/`cPickle`/`dill`/`cloudpickle` load functions and Unpicklers, `marshal.load(s)`, `shelve.open`, `jsonpickle.decode`, `pandas.read_pickle`, `yaml.unsafe_load(_all)`, `yaml.full_load(_all)`, `yaml.load(_all)` with `Loader`, `UnsafeLoader`, `FullLoader` or their C variants | A loader passed through a variable; `torch.load` and other framework loaders |
+| SEC004 | high | `verify` set to a falsy literal (not `None`) on `requests.*`/`httpx.*` or on session/client calls (`get`, `post`, `request`, `send`, `Session`, `Client`, …); `ssl._create_unverified_context()`; `x.check_hostname = False`; `x.verify_mode = ssl.CERT_NONE`; `x.verify = False` | Verification disabled through environment variables or config objects |
+| SEC005 | high | String literal of 6+ characters assigned to a credential-like name (`password`, `passwd`, `api_key`, `token`, `access_token`, `secret`, `secret_key`, `client_secret`, `private_key`). Covers assignments, annotated and tuple assignments, keyword arguments, string dict keys and camelCase names | Secrets under unrelated names, in comments, or encoded/concatenated |
+| SEC006 | high | `execute` / `executemany` / `executescript` whose first argument is an f-string, `+` or `%` expression, or `.format()` call | Queries built in a variable first; ORMs' raw-SQL helpers |
+| REL001 | medium | Bare `except:` or `except Exception/BaseException:` whose body is only `pass` or `...` | Tuple handlers, bodies that only `continue` or `return` |
+| REL002 | medium | `assert` outside a test file (`test_*.py`, `*_test.py`); asserts are stripped under `python -O` | Test helpers and `conftest.py` are not recognized as test files |
+| PY001 | high | Syntax errors from the parser or compiler | — |
+| QA001 | high | No test file found (only with `--require-tests`) | Presence check only: an empty test file satisfies it |
+
+Values that are clearly placeholders are not reported by SEC005: for example
+`changeme`, `example`, `test`, `xxxxxx`, `<token>`, `${VAR}`, or values
+starting with a placeholder word and a separator (`test-key`,
+`your_api_key`).
+
+## Design and test-quality rules (`--design-checks`)
+
+These are review signals based on syntax and conventional names. They do not
+prove SOLID compliance or test adequacy.
+
+| ID | Severity | Detects |
+| --- | --- | --- |
+| ARC001 | high | A module under a `domain` or `application` directory imports an outer conventional layer (`infrastructure`, `presentation`, `adapters`, `api`), or a `domain` module imports a framework (`fastapi`, `django`, `flask`, `sqlalchemy`, `requests`, `httpx`, `redis`, `psycopg`, `boto3`) |
+| DES001 | medium | Estimated cyclomatic complexity above 10 (nested functions are counted separately) |
+| DES002 | medium | Function longer than 80 source lines |
+| TST001 | medium | Always-true assertion in a test (`assert True`, `assert 1 == 1`, `assertTrue(True)`, `assertEqual(1, 1)`) |
+| TST002 | high | Test function whose body is only `pass`, docstrings, constants or literal returns |
+
+Layer names can match by coincidence. Dynamic imports, alternate layouts, test
+helpers and mocks can escape detection. Thresholds are fixed.
+
+## Module-graph rules (`--graph-policy`)
+
+| ID | Severity | Detects |
+| --- | --- | --- |
+| ARC002 | high | An import that matches a forbidden `from → to` prefix pair in the policy |
+| ARC003 | medium | A cycle (strongly connected component) in the static local import graph |
+| MOD001 | high | An import inside the declared package that resolves to no module, or a relative import that climbs above the package |
+
+The graph covers explicit `import` statements only. It does not resolve
+third-party APIs, attributes, dynamic imports, compiled extensions or import
+hooks. Conditional and `TYPE_CHECKING` imports can form cycles that are
+harmless at runtime. Edges from a package's `__init__` are approximate, and
+self-edges are ignored.
+
+## Engine rules (`--engine`)
+
+| Prefix | Source | Severity |
+| --- | --- | --- |
+| `RUFF-<code>` | Ruff rules `E4`, `E7`, `E9`, `F`; `RUFF-E999` for syntax errors | high for `F821`–`F823` and `E9xx`, otherwise medium |
+| `BANDIT-<test_id>` | Bandit checks | Bandit's severity |
+| `MYPY-<error-code>` | mypy errors | medium for `import-not-found` / `import-untyped`, otherwise high |
+
+Look up the code in the upstream tool's documentation for details.
+
+## Dependency rules (`--dependency-lock`)
+
+| Prefix | Severity | Detects |
+| --- | --- | --- |
+| `DEP-<advisory id>` | high | A known advisory (for example `PYSEC-…` or `GHSA-…`) for an exact pinned version |
+
+Severity is conservative and is not a CVSS rating.

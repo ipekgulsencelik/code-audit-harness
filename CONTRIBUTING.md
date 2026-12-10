@@ -1,0 +1,84 @@
+# Contributing
+
+Thank you for helping improve CodeAudit Harness. This guide covers the
+development setup, the checks a change must pass and the pull request
+conventions.
+
+## Development setup
+
+Python 3.11 or newer is required. CI tests 3.11, 3.12 and 3.13.
+
+```sh
+git clone https://github.com/ipekgulsencelik/code-audit-harness
+cd code-audit-harness
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+python -m pip install -e ".[verification]"
+```
+
+The `verification` extra installs the pinned Ruff, Bandit, mypy and pip-audit
+versions. The engine integration tests are skipped without it.
+
+## Checks
+
+Run the same checks as CI before you open a pull request:
+
+```sh
+python -m unittest discover -s tests -v
+codeaudit . --require-tests --fail-on high
+codeaudit . --require-tests --fail-on high --format sarif > audit.sarif
+```
+
+The harness audits itself. Any high finding in `src/` or `tests/` fails CI.
+
+## Design principles
+
+Every change must keep these properties:
+
+1. **Never execute target code.** No import, `exec` or subprocess that loads
+   or runs the audited project, its configuration, its plugins or its
+   dependencies.
+2. **Fail closed.** If evidence is missing, ambiguous or malformed, report an
+   error (INCOMPLETE) rather than a pass. Validate external tool output
+   strictly.
+3. **Keep reports safe.** Never copy source lines, literal values or raw tool
+   messages into findings. Escape anything that reaches a terminal.
+4. **Respect the layers.** `domain` and `application` stay free of I/O and
+   import only inward (enforced by `tests/test_architecture_boundaries.py`).
+   Concrete filesystem, Git and process access belongs in `infrastructure`.
+   See [architecture](docs/architecture.md).
+5. **No runtime dependencies.** The core uses only the standard library.
+   Optional tools go in the `verification` extra with exact pins.
+6. **Stay deterministic.** The same input must produce the same report, in the
+   same order.
+
+## Tests
+
+- Add regression tests for every behavior change, covering both the detected
+  and the safe variant.
+- Keep risky code samples inside string literals, so the self-audit does not
+  flag the test files.
+- Use fakes (`MemorySource`, fake runners and readers) instead of network
+  access. The live PyPI advisory lookup is never called in tests.
+- Mark tests that need optional tools or `git` with `unittest.skipUnless`.
+
+To add a rule or an engine, follow [adding a rule](docs/adding-a-rule.md).
+
+## Pull requests
+
+- Branch from `main` with a descriptive prefix: `feature/…`, `fix/…`,
+  `refactor/…` or `docs/…`.
+- Write commit messages in the
+  [Conventional Commits](https://www.conventionalcommits.org/) style:
+  `feat: …`, `fix: …`, `refactor: …`, `docs: …`, `test: …`.
+- Keep each pull request focused. Describe what changed, why, how you tested
+  it, and any change to rules, severities, exit codes or CLI options.
+- Update the documentation and add an entry under `Unreleased` in
+  [CHANGELOG.md](CHANGELOG.md) for any user-visible change.
+- CI must be green before merge.
+
+## Reporting security issues
+
+Do not open a public issue for a vulnerability in the harness. Contact the
+maintainer privately through GitHub. See the
+[security model](docs/security-model.md) for what is in and out of scope.

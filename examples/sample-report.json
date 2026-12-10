@@ -38,5 +38,9 @@
       "remediation": "Use parameterized queries; allowlist dynamic identifiers."
     }
   ],
-  "errors": []
+  "errors": [],
+  "scope": "directory",
+  "base_commit": null,
+  "head_commit": null,
+  "engine_status": {}
 }
