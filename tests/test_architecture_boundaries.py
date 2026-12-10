@@ -1,7 +1,6 @@
 """AST-based inward dependency guard for the migrated layers."""
 import ast
 from pathlib import Path
-import sys
 import unittest
 
 
@@ -32,8 +31,9 @@ def allowed(module, layer):
         prefixes = ("codeaudit.domain",) if layer == "domain" else (
             "codeaudit.domain", "codeaudit.application")
         return any(module == prefix or module.startswith(prefix + ".") for prefix in prefixes)
-    return module.split(".")[0] in sys.stdlib_module_names and module.split(".")[0] not in {
-        "subprocess", "socket", "http", "urllib", "multiprocessing", "ctypes"
+    # Deliberately small allowlist: expanding core dependencies requires review.
+    return module.split(".")[0] in {
+        "ast", "dataclasses", "enum", "io", "pathlib", "re", "tokenize", "types", "typing",
     }
 
 
@@ -60,3 +60,8 @@ class ArchitectureBoundaryTest(unittest.TestCase):
     def test_domain_cannot_import_application(self):
         self.assertFalse(allowed("codeaudit.application.audit", "domain"))
         self.assertTrue(allowed("codeaudit.domain.models", "application"))
+
+    def test_core_cannot_import_filesystem_or_network_modules(self):
+        for name in ("os", "subprocess", "socket", "requests", "tempfile"):
+            self.assertFalse(allowed(name, "domain"))
+            self.assertFalse(allowed(name, "application"))
