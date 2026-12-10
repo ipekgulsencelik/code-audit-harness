@@ -14,6 +14,20 @@ from scripts.runtime_probe_fixture import PROBE_CODE
 FIXTURE_IMAGE = "docker.io/library/python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64"
 ACKNOWLEDGEMENT = "--trusted-disposable-worker"
 CAPABILITIES = ("CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb")
+WRITE_OUTCOMES = ("read-only", "permission-denied", "already-exists", "other-error",
+                  "unexpected-write", "fixture-permissions", "fixture-mount")
+
+
+def filesystem_diagnostics(evidence: object) -> dict[str, str | bool]:
+    """Expose only allowlisted outcomes, never paths or exception text."""
+    if not isinstance(evidence, dict):
+        return {}
+    details: dict[str, str | bool] = {}
+    for key in ("root_write", "workspace_write"):
+        value = evidence.get(key)
+        details[key] = value if isinstance(value, str) and value in WRITE_OUTCOMES else "invalid-evidence"
+    details["tmp_round_trip"] = evidence.get("tmp_round_trip") is True
+    return details
 
 
 def _integer(value: object, expected: int) -> bool:
@@ -74,6 +88,13 @@ class _RuntimeProbe(_StoppedProbe):
     """Internal fixed-program specialization; never accepts command input."""
     _probe_code = PROBE_CODE
 
+    def __init__(self, directory: Path):
+        super().__init__(directory)
+        # The parent is the private TemporaryDirectory; this empty synthetic
+        # child must permit DAC writes to test the read-only mount itself.
+        # Never apply this mode to a target snapshot or shared host directory.
+        self._snapshot.chmod(0o777)
+
     def execute(self, identity: str) -> bytes:
         self._require_owned(identity)
         if not self.is_stopped(identity):
@@ -102,7 +123,7 @@ def run_probe() -> dict:
                     "execution_attempted": False, "execution_performed": False,
                     "effective_controls_verified": False, "cleanup_verified": False,
                     "discard_worker_required": False, "runtime_verified": False,
-                    "quality_gate_passed": False, "controls": {}}
+                    "quality_gate_passed": False, "controls": {}, "filesystem_diagnostics": {}}
     with tempfile.TemporaryDirectory(prefix="codeaudit-runtime-", dir="/tmp") as directory:
         probe = _RuntimeProbe(Path(directory))
         identity: str | None = None
@@ -124,7 +145,9 @@ def run_probe() -> dict:
                 raise DockerTransportError("Runtime probe exit state unverified.")
             result["execution_performed"] = True
             stage = "kernel-evidence"
-            controls = validate_controls(_decode(output), policy)
+            evidence = _decode(output)
+            result["filesystem_diagnostics"] = filesystem_diagnostics(evidence)
+            controls = validate_controls(evidence, policy)
             result["controls"] = controls
             result["effective_controls_verified"] = bool(controls) and all(controls.values())
             if not result["effective_controls_verified"]:
