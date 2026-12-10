@@ -117,3 +117,11 @@ or a formal SOLID proof. The policy, workflow and tests must be protected
 through independent repository review. External engines are not yet required
 for the full repository self-audit. The documented FAIL-before-INCOMPLETE
 exit-code priority remains unchanged.
+
+## Dynamic verification (Phase 3.1, planning only)
+
+`domain/sandbox.py` defines validated immutable resource policy;
+`application/sandbox_plan.py` produces a deterministic declarative plan;
+`sandbox_cli.py` is a separate presentation entry point. No execution adapter
+exists yet. This separation keeps static audit verdicts independent of future
+runtime evidence. See [sandbox threat model](sandbox-threat-model.md).
