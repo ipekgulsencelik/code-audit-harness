@@ -119,5 +119,19 @@ raw SHA-256 digests, without comparison-time rewriting. Evidence is
 uploaded even on failure. A non-matching wheel or sdist fails the comparison.
 Review the package inventory, archive provenance, metadata and comparison
 report before adopting a build lock. The profile's versions are selected
-candidate pins, not a vulnerability assessment. This workflow neither
-publishes packages nor changes the existing release installation path.
+candidate pins, not a vulnerability assessment. This candidate workflow neither publishes packages nor automatically
+changes the release lock. The reviewed initial build lock is committed.
+
+## Locked release build
+
+`bash scripts/build_locked_distributions.sh` is shared by the release job
+and the non-publishing `Locked release build self-test` workflow. It validates
+the committed build profile, installs wheel hashes in two fresh environments,
+uses the commit archive and fixed source epoch, normalizes each sdist, checks
+metadata, and compares both final package sets. The final wheel is installed
+in a fresh venv and the final sdist in a locked build venv with no dependency
+resolution or index access. CLI smoke checks must succeed before a distribution
+path is exposed. The CI script requires GitHub runner temporary/output paths.
+Only final release packaging is covered by this build lock; editable test
+installation still uses a separately resolved build backend. Refresh the
+build lock via a reviewed candidate workflow, not an unlocked fallback.
