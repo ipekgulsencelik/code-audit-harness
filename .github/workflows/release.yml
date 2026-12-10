@@ -34,15 +34,19 @@ jobs:
           codeaudit . --require-tests --design-checks --graph-policy config/self-architecture.json --engine ruff --engine bandit --engine mypy --fail-on high --format sarif > multi-engine-audit.sarif
           python scripts/check_engine_evidence.py multi-engine-audit.sarif 0
           python scripts/check_self_audit.py multi-engine-audit.sarif
-      - name: Build sdist and wheel
-        run: |
-          python -m pip install build twine
-          python -m build
-          python -m twine check --strict dist/*
+      - name: Build and verify reproducible distributions
+        id: locked-build
+        run: bash scripts/build_locked_distributions.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.locked-build.outputs.evidence-dir != ''
+        with:
+          name: release-build-evidence
+          path: ${{ steps.locked-build.outputs.evidence-dir }}
+          if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
-          path: dist/
+          path: ${{ steps.locked-build.outputs.dist-dir }}
           if-no-files-found: error
 
   publish:
