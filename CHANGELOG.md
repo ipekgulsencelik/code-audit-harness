@@ -8,6 +8,11 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Phase 3.4B.3 — pinned run approval
+
+- Record PR #48's 466 passing tests across Python 3.11–3.13 and all 18 push/PR CI jobs. Add bounded strict JSON manifest verification against an independent protected SHA-256 pin, exact policy/request binding and actual bundle digest comparison. No implicit approval or execution authorization.
+- Add twelve regression tests covering pin mismatch, candidate substitution, policy and case drift, malformed/duplicate fields and authorization flags. Retain previous Docker CI gates. No signer authentication, protected pin distribution, revocation, replay protection or runtime execution. Fresh CI pending.
+
 ### Phase 3.4B.2 — private bundle materialization
 
 - Record PR #47's 453 tests across the supported Python matrix and 18 successful CI jobs. Add Linux-only owner-private staging with separate target/suite directories, exclusive file creation, descriptor-relative no-follow verification, exact inventory and metadata checks, bounded reads and recomputed request-bound content digests.
