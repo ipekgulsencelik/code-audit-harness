@@ -5,6 +5,7 @@ on:
       - main
       - security/real-docker-stopped-probe
       - security/stopped-isolation-evidence
+      - security/fixed-runtime-probe
   pull_request:
     paths:
       - 'src/codeaudit/infrastructure/docker_*.py'
