@@ -191,6 +191,14 @@ reference and bounded resource policy, then prints a declarative plan. It does
 not contact Docker, execute target code or produce a passing audit verdict.
 See the [sandbox threat model](docs/sandbox-threat-model.md).
 
+## Repository self-audit
+
+CI retains the blocking built-in architecture gate and collects independent
+Ruff, Bandit and Mypy evidence on each supported Python version. The initial
+multi-engine inventory blocks incomplete evidence but retains coherent FAIL
+findings for adjudication without blocking CI on those findings yet. See
+[architecture](docs/architecture.md#multi-engine-self-audit-inventory).
+
 ## Roadmap
 
 - Isolated test execution with restricted network, resource limits, hidden
