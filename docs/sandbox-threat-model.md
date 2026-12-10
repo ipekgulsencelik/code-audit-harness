@@ -306,3 +306,29 @@ The twelve earlier control groups remain separately required. Actual OOM
 acceptance is pending new CI; daemon state is not an independent kernel event
 trace. No comprehensive runtime approval, arbitrary target execution, live
 image vulnerability attestation or daemon-side timeout cancellation is claimed.
+
+### Phase 3.3B — bounded timeout and termination acceptance
+
+PR #44 verified fixed memory/OOM acceptance and cleanup in
+[push run 48639922493](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48639922493)
+and [PR run 48639972903](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48639972903).
+A separate hosted workflow runs one fixed finite 30-second sleep fixture
+with a SIGTERM handler exiting 42. After exact stopped configuration and
+policy validation, the adapter starts the owned container and waits using
+a three-second client command deadline (existing maximum remains ten
+seconds). Only a classified timeout qualifies, and independently inspected
+running state after timeout is mandatory. Before stop, inspect again and
+require exact ID, name, image and running state. Stop sends SIGTERM with a
+two-second grace period; only matching exited state with fixture exit 42,
+PID zero, OOMKilled false and no daemon error is accepted. Docker may
+escalate to SIGKILL after its grace period; this does not count as graceful
+success. Removal rechecks owned inactive state and uses no force, followed
+by verified absence. Unexpected results or ambiguous cleanup require
+worker discard, without retries. The fixture exits naturally after its finite
+sleep if not terminated; natural exit is not accepted as timeout evidence.
+The deadline applies to the wait command, not the entire lifecycle. A Docker
+client timeout alone is never sufficient evidence of daemon cancellation.
+This tests one cooperative fixture, not arbitrary process-tree termination,
+strict end-to-end deadlines, noncooperative workload handling or general
+runtime approval. New live CI is pending. Existing twelve controls and OOM
+acceptance remain separate mandatory checks.

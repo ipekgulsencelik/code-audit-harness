@@ -236,3 +236,10 @@ requires Docker wait exit 137 and matching inspected OOMKilled exit state,
 then non-force removal and verified absence. Its separate evidence schema v1
 complements rather than replaces runtime schema v4's twelve control groups.
 No generic workload or input interface is exposed.
+
+The separate fixed timeout probe uses a shorter bounded transport deadline
+for Docker wait, then validates exact owned running state before explicit
+SIGTERM stop and requires the fixture-specific exited state. Removal checks
+owned inactive state before non-force cleanup and absence verification.
+The evidence schema v1 complements runtime and OOM evidence; it is not a
+generic timeout or process-tree cancellation interface.

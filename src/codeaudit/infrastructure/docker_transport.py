@@ -87,8 +87,10 @@ def _run_readonly(args: tuple[str, ...]) -> bytes:
     return _invoke_local(args)
 
 
-def _invoke_local(args: tuple[str, ...]) -> bytes:
+def _invoke_local(args: tuple[str, ...], *, timeout: int = COMMAND_TIMEOUT) -> bytes:
     """Private subprocess primitive; callers must construct restricted argv."""
+    if type(timeout) is not int or not 1 <= timeout <= COMMAND_TIMEOUT:
+        raise DockerTransportError("Invalid Docker command deadline.")
     if sys.platform != "linux":
         raise DockerTransportError("A trusted Linux worker is required.")
     try:
@@ -108,12 +110,14 @@ def _invoke_local(args: tuple[str, ...]) -> bytes:
                 stderr=subprocess.PIPE, shell=False,
             ) as process:
                 try:
-                    return _read_bounded(process, COMMAND_TIMEOUT, MAX_OUTPUT)
+                    return _read_bounded(process, timeout, MAX_OUTPUT)
                 finally:
                     if process.poll() is None:
                         process.kill()
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise DockerTransportError("Docker transport unavailable or timed out.", "transport-failure") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise DockerTransportError("Docker command timed out.", "timeout") from exc
+    except OSError as exc:
+        raise DockerTransportError("Docker transport unavailable.", "transport-failure") from exc
 
 
 def _decode(payload: bytes):

@@ -258,3 +258,5 @@ PR #41 verified the ninth fixed runtime control (filesystem behavior) in real CI
 PR #42 verified the tenth fixed runtime control (IPv4 behavior) in real CI. The next fixture adds bounded CPU throttling and PID-limit rejection/recovery observations; live verification is pending. These are synthetic acceptance tests, not general workload execution approval.
 
 PR #43 verified twelve fixed runtime control groups in real CI, including CPU throttling and PID rejection/recovery. A separate CI-only OOM acceptance fixture with a reduced 128 MiB limit now requires Docker wait, OOMKilled state and verified cleanup. Its first live result is pending; no arbitrary workload execution is enabled.
+
+PR #44 verified the separate 128 MiB OOM fixture in real CI. The next CI-only timeout fixture checks bounded Docker wait expiry, confirms the owned container remains running, then verifies graceful termination and cleanup. Live timeout evidence is pending; no arbitrary workload execution is enabled.
