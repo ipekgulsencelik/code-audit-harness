@@ -115,3 +115,18 @@ leave a daemon reader until the pipe closes. Git and Docker use separate
 adapters, and the Git output capture is not yet bounded. The interpreter,
 tools, host system directory and temporary directory remain trusted. Network
 advisories may fail closed on hosts that require a custom proxy or CA.
+
+## Dependency lock candidate generation
+
+The separate `Dependency lock candidates` workflow resolves the exact
+verification extra roots into wheel-only CPython 3.11/3.12/3.13 Linux x86_64
+candidates, using pip installation report v1. The generator validates
+platform, exact root pins, canonical unique names, numeric versions, PyPI
+wheel URLs and SHA-256 digests; it rejects direct and yanked artifacts.
+The workflow tests each candidate in a fresh venv with `--require-hashes`,
+`pip check` and tool version smoke tests. It uploads evidence only on success.
+Generated candidates are not automatically committed or used by production
+installations. Review the full resolved inventory, hashes and advisory
+exposure before adopting any lock. Build dependencies, other platforms,
+trusted pip/interpreter bootstrap and default installation paths are not yet
+locked. A hash verifies artifact identity, not the absence of vulnerabilities.
