@@ -251,12 +251,19 @@ The fixed runtime probe observes selected Linux kernel-reported isolation
 controls for one trusted, digest-pinned fixture on a disposable GitHub-hosted
 Linux VM. It does not run audited source or certify general runtime isolation.
 
-The initial eight fixed runtime control groups and cleanup passed real CI in PR #40. The next fixed fixture additionally requires read-only filesystem creation failures and a successful temporary-file round trip; that behavior gate awaits live CI.
+PRs #40–#45 verified twelve fixed runtime control groups, including filesystem,
+IPv4, CPU and PID behavior, plus separate OOM and cooperative timeout
+termination probes and verified cleanup on hosted CI. These are bounded
+synthetic acceptance tests, not authorization to run audited code.
 
-PR #41 verified the ninth fixed runtime control (filesystem behavior) in real CI. The next fixture adds an IPv4 loopback UDP round trip and a no-payload external route lookup; live verification is pending. This is not general network isolation certification.
+### Phase 3.4A — isolated test contract
 
-PR #42 verified the tenth fixed runtime control (IPv4 behavior) in real CI. The next fixture adds bounded CPU throttling and PID-limit rejection/recovery observations; live verification is pending. These are synthetic acceptance tests, not general workload execution approval.
-
-PR #43 verified twelve fixed runtime control groups in real CI, including CPU throttling and PID rejection/recovery. A separate CI-only OOM acceptance fixture with a reduced 128 MiB limit now requires Docker wait, OOMKilled state and verified cleanup. Its first live result is pending; no arbitrary workload execution is enabled.
-
-PR #44 verified the separate 128 MiB OOM fixture in real CI. The next CI-only timeout fixture checks bounded Docker wait expiry, confirms the owned container remains running, then verifies graceful termination and cleanup. Live timeout evidence is pending; no arbitrary workload execution is enabled.
+The new non-executing domain contract binds a test request to a sandbox
+policy, target snapshot digest, trusted suite digest and positive expected
+case count. The pure application assessor classifies consistent reported
+results as reported-pass, reported-fail or incomplete. Missing safety
+evidence, identity drift, skipped cases, count or exit-code mismatch,
+timeout and OOM cannot produce a reported pass. No execution adapter is
+registered, no target code is run, and neither runtime verification nor
+the static quality gate is granted by this assessment. Live CI for the
+new contract is pending.

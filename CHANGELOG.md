@@ -8,6 +8,13 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Phase 3.4A — isolated test contract
+
+- Initial CI: all 441 tests and the multi-engine gate passed on Python 3.12; Python 3.13 rejected both forbidden dataclass replacements with TypeError rather than the expected ValueError (push 48642278814, PR 48642317812). Python 3.11 matrix jobs were cancelled. Accept both exception types in the regression test, verify a permitted replacement succeeds, and verify both authorization flags remain false. No production logic changed. All prior Docker probes and locked build passed; fresh full matrix required before merge.
+
+- Record PR #45's verified cooperative timeout and cleanup evidence. Add an immutable digest-bound request, typed reported outcomes, reserved runner protocol and pure fail-closed report consistency assessor.
+- Add thirteen regression tests for request binding, case accounting, exact safety flags, normalized exit codes, skipped tests and incomplete execution. The assessment cannot grant runtime or static quality-gate approval. Retain previous real Docker CI gates; no concrete execution adapter or CLI integration. New CI pending.
+
 ### Fixed runtime timeout acceptance
 
 - Record PR #44's successful live OOM and cleanup evidence. Add a separate finite timeout fixture, three-second bounded Docker wait, verified owned running state after timeout, explicit SIGTERM with two-second stop grace and exact graceful exit evidence. Recheck owned inactive state before non-force cleanup.
