@@ -91,5 +91,10 @@ class Snapshot:
 
 class SnapshotFactory(Protocol):
     def __call__(self, root: Path) -> ContextManager[Snapshot]:
-        """Create a snapshot; raise EngineError or OSError if it cannot be complete."""
+        """Create a snapshot of the readable sources.
+
+        Unreadable entries are replayed by the snapshot provider as
+        ``SourceError``; raise EngineError or OSError when no usable snapshot
+        can be built (no readable Python file, resource limits, I/O failure).
+        """
         ...

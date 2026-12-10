@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Fix: in snapshot mode (`--engine` or `--graph-policy`), a symbolic link,
+  oversized or unreadable file no longer discards the whole snapshot. Readable
+  files are still audited, so a blocking finding gives FAIL instead of
+  INCOMPLETE; the skipped input is still reported and the module graph is
+  marked incomplete.
+- Add five regression tests.
+
+
 ## Phase 3.2B (unreleased)
 
 - Add bounded read-only local Docker CLI transport and reported prerequisite checks.
