@@ -275,3 +275,7 @@ Phase 3.4A passed 441 tests across Python 3.11–3.13 and all 18 push/PR CI jobs
 ### Phase 3.4B.2 — private bundle materialization
 
 PR #47 verified canonical bundle integrity with 453 tests on Python 3.11–3.13 and 18 successful push/PR CI jobs. A separate Linux-only staging adapter now prepares target and suite bytes in private temporary directories, rejects unexpected entries, links and metadata drift, and rechecks both content digests against the request. The adapter is not wired to Docker or any CLI. Its new CI verification is pending; no target code runs.
+
+### Phase 3.4B.3 — pinned run approval
+
+PR #48 verified private Linux staging with 466 tests on Python 3.11–3.13 and 18 successful push/PR CI jobs. The next stage checks a bounded, exact-schema approval manifest against an independently supplied protected SHA-256 pin, then matches the complete sandbox policy, target and test-suite digests and case count to the candidate and actual in-memory bundles. Approval matching does not grant execution authorization. The trust-anchor distribution, signer identity, revocation, replay protection and runtime handoff are not implemented. New CI is pending; no audited code is executed.
