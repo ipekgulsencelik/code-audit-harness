@@ -1,0 +1,48 @@
+"""Audit an isolated snapshot with built-in rules, engines and the module graph."""
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Iterator
+
+from ..domain.ast_rules import RuleStrategy
+from ..domain.models import Report, Severity
+from ..domain.module_graph import GraphPolicy
+from ..domain.ports import EngineError, SnapshotFactory, SourceError, SourceFile
+from .graph_audit import merge_graph
+from .source_audit import audit_sources
+from .verification import EngineRegistry, run_verification
+
+
+@dataclass(frozen=True)
+class EntrySource:
+    """Replays entries that were already read once from the snapshot."""
+    items: tuple[SourceFile | SourceError, ...]
+
+    def entries(self) -> Iterator[SourceFile | SourceError]:
+        yield from self.items
+
+
+def audit_snapshot(root: Path, severity: Severity, require_tests: bool, engines: tuple[str, ...],
+                   design_checks: bool, graph_policy: GraphPolicy | None, *,
+                   snapshot_factory: SnapshotFactory, registry: EngineRegistry,
+                   strategies: tuple[RuleStrategy, ...] | None = None) -> Report:
+    for engine in engines:
+        registry.get(engine)
+    try:
+        with snapshot_factory(root) as snap:
+            entries = EntrySource(tuple(snap.provider.entries()))
+            report = audit_sources(entries, severity, require_tests, design_checks, strategies=strategies)
+            report = run_verification(replace(report, scope="python-snapshot"), snap.context, registry, engines)
+            if graph_policy is None:
+                return report
+            complete = all(isinstance(item, SourceFile) for item in entries.items)
+            sources = ({item.path: item.data for item in entries.items if isinstance(item, SourceFile)}
+                       if complete else None)
+            return merge_graph(report, sources, graph_policy)
+    except (EngineError, OSError) as exc:
+        names = ("builtin", *dict.fromkeys(engines), *(("module-graph",) if graph_policy is not None else ()))
+        # EngineError messages are harness-authored (with relative paths); OS
+        # error text can contain absolute local paths, so only its type is kept.
+        detail = str(exc) if isinstance(exc, EngineError) and str(exc) else type(exc).__name__
+        return Report((), (f"Cannot build Python snapshot: {detail}",),
+                      0, severity, scope="python-snapshot",
+                      engine_status=tuple((name, "incomplete") for name in names))

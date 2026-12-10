@@ -5,7 +5,7 @@ from pathlib import Path
 from .application.audit import AuditRequest, AuditService, InvalidAuditRequest
 from .bootstrap import default_audit_service
 from .domain.models import Severity
-from .presentation.formatters import render_report
+from .presentation.formatters import FORMATTERS, render_report
 
 
 def main(argv: list[str] | None = None, *, service: AuditService | None = None) -> int:
@@ -21,7 +21,7 @@ def main(argv: list[str] | None = None, *, service: AuditService | None = None) 
     parser.add_argument("--fail-on", choices=[s.name.lower() for s in Severity], default="high",
                         help="Lowest severity that fails the run (default: high).")
     parser.add_argument("--require-tests", action="store_true", help="Require a conventionally named test file (not execution).")
-    parser.add_argument("--format", choices=["text", "json", "sarif"], default="text",
+    parser.add_argument("--format", choices=list(FORMATTERS), default="text",
                         help="Report format (default: text).")
     parser.add_argument("--git-base", help="Compare committed HEAD with this base commit/ref; ignores working tree.")
     parser.add_argument("--git-trust-owner", action="store_true",

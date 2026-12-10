@@ -1,8 +1,18 @@
-"""Composition root: the only place that wires default static tool strategies."""
+"""Composition root: the only place that chooses concrete strategies and adapters."""
+from .application.audit import AuditService
 from .application.verification import EngineRegistry
+from .domain.ast_rules import default_strategies
 from .domain.ports import ProcessRunner
+from .infrastructure.advisories import read_pins
+from .infrastructure.audit_adapters import LocalDirectoryAudit, LocalGitAudit, PinnedDependencyAudit
+from .infrastructure.git_reader import GitReader
+from .infrastructure.graph_policy import load_policy
 from .infrastructure.process import LocalProcessRunner
+from .infrastructure.snapshot import temporary_snapshot
+from .infrastructure.source_provider import FilesystemSourceProvider
 from .infrastructure.static_tools import StaticTool, parse_ruff, parse_bandit, parse_mypy, mypy_setup
+
+ADVISORY_TIMEOUT = 120
 
 
 def default_registry(runner: ProcessRunner | None = None) -> EngineRegistry:
@@ -21,12 +31,12 @@ def default_registry(runner: ProcessRunner | None = None) -> EngineRegistry:
     ))
 
 
-def default_audit_service():
-    # Lazy import keeps the legacy engines facade (which imports this module)
-    # compatible while its snapshot orchestration is migrated.
-    from .application.audit import AuditService
-    from .infrastructure.audit_adapters import LocalDirectoryAudit, LocalGitAudit, PinnedDependencyAudit
-
+def default_audit_service() -> AuditService:
     registry = default_registry()
-    return AuditService(LocalDirectoryAudit(registry), LocalGitAudit(),
-                        PinnedDependencyAudit(), registry.names)
+    return AuditService(
+        LocalDirectoryAudit(registry, default_strategies, load_policy,
+                            temporary_snapshot, FilesystemSourceProvider),
+        LocalGitAudit(default_strategies, GitReader),
+        PinnedDependencyAudit(LocalProcessRunner(timeout=ADVISORY_TIMEOUT), read_pins),
+        registry.names,
+    )

@@ -3,11 +3,11 @@ import ast
 import re
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Callable, Mapping, Protocol
+from typing import Callable, Iterable, Mapping, Protocol
 
-from .models import Finding, Severity
+from .models import Finding
 from .rule_catalog import finding
-from .design_rules import design_findings
+from .design_rules import DESIGN_CHECKS
 
 
 SECRET_NAME = re.compile(r"(?:^|_)(?:password|passwd|api_?key|access_?token|auth_?token|token|secret(?:_?key)?|client_?secret|private_?key)(?:$|_)", re.I)
@@ -239,11 +239,27 @@ def runtime_assert(node, context):
     return isinstance(node, ast.Assert) and not context.is_test_file
 
 
+DesignCheck = Callable[[ast.AST, str, bool], Iterable[tuple[str, int]]]
+
+
 @dataclass(frozen=True)
-class DesignStrategy:
+class DesignCheckRule:
+    """Adapts one design check (yielding rule keys and lines) to a RuleStrategy."""
+    check: DesignCheck
+
     def evaluate(self, context: RuleContext) -> tuple[Finding, ...]:
         return tuple(finding(key, context.path, line)
-                     for key, line in design_findings(context.tree, context.path, context.is_test_file))
+                     for key, line in self.check(context.tree, context.path, context.is_test_file))
+
+
+DESIGN_STRATEGIES: tuple[RuleStrategy, ...] = tuple(DesignCheckRule(check) for check in DESIGN_CHECKS)
+
+
+@dataclass(frozen=True)
+class DesignStrategy:
+    """All opt-in design checks as one strategy (kept for compatibility)."""
+    def evaluate(self, context: RuleContext) -> tuple[Finding, ...]:
+        return tuple(f for strategy in DESIGN_STRATEGIES for f in strategy.evaluate(context))
 
 
 DEFAULT_STRATEGIES: tuple[RuleStrategy, ...] = (
@@ -252,6 +268,14 @@ DEFAULT_STRATEGIES: tuple[RuleStrategy, ...] = (
     NodeRule("sql", sql), NodeRule("secret", secret),
     NodeRule("except", swallowed_exception), NodeRule("assert", runtime_assert),
 )
+
+
+def default_strategies(design_checks: bool = False) -> tuple[RuleStrategy, ...]:
+    """The built-in rule set, plus the opt-in design checks when requested."""
+    return DEFAULT_STRATEGIES + (DESIGN_STRATEGIES if design_checks else ())
+
+
+RuleSet = Callable[[bool], tuple[RuleStrategy, ...]]
 
 
 def analyze_ast(source: str, path: str, strategies: tuple[RuleStrategy, ...]) -> list[Finding]:

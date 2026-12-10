@@ -1,7 +1,7 @@
 """Small structural contracts for independent verification components."""
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Protocol
+from typing import ContextManager, Iterable, Protocol
 
 from .models import Finding
 
@@ -79,4 +79,17 @@ class SourceError:
 class SourceProvider(Protocol):
     def entries(self) -> Iterable[SourceFile | SourceError]:
         """Yield bounded source files or explicit read errors, never execute source."""
+        ...
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    """A bounded, Python-only copy of the audit target."""
+    context: AuditContext
+    provider: SourceProvider
+
+
+class SnapshotFactory(Protocol):
+    def __call__(self, root: Path) -> ContextManager[Snapshot]:
+        """Create a snapshot; raise EngineError or OSError if it cannot be complete."""
         ...

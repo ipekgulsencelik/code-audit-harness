@@ -7,6 +7,7 @@ from .domain.ports import AdvisoryLookup, InventoryReader
 from .infrastructure.advisories import (
     PIN, MAX_LOCK_BYTES, canonical, read_pins, parse_advisories, lookup_advisories,
 )
+from .bootstrap import ADVISORY_TIMEOUT
 from .infrastructure.process import LocalProcessRunner
 
 __all__ = ["PIN", "MAX_LOCK_BYTES", "canonical", "read_pins", "parse_advisories",
@@ -14,7 +15,7 @@ __all__ = ["PIN", "MAX_LOCK_BYTES", "canonical", "read_pins", "parse_advisories"
 
 
 def lookup(pins: dict[str, str], path: str) -> list[Finding]:
-    return lookup_advisories(pins, path, LocalProcessRunner(timeout=120))
+    return lookup_advisories(pins, path, LocalProcessRunner(timeout=ADVISORY_TIMEOUT))
 
 
 def audit_dependencies(report: Report, root: Path, relative: str, *,

@@ -61,8 +61,10 @@ For a check that needs more than one node at a time, implement the
 
 Keep the domain layer pure: allowed imports are the domain package and the
 standard-library modules allowlisted in
-`tests/test_architecture_boundaries.py`. Opt-in rules belong in
-`domain/design_rules.py` behind `--design-checks`.
+`tests/test_architecture_boundaries.py`. Opt-in design rules belong in
+`domain/design_rules.py`: write a function that takes `(tree, path,
+is_test_file)` and yields `(rule key, line)`, and add it to `DESIGN_CHECKS`.
+It then runs behind `--design-checks`.
 
 ## 3. Test it
 
