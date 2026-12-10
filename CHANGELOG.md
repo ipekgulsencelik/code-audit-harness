@@ -8,6 +8,11 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Real Docker stopped-probe integration
+
+- Add a dedicated GitHub-hosted disposable-worker workflow with a fixed Docker Hub official Python digest fixture, explicitly provisioned outside the harness. Exclude fork PR jobs; never start or execute a container, and never mount target files.
+- Validate exact stopped lifecycle and cleanup evidence, preserving false runtime/execution/quality-gate flags. Add six evidence contract tests. Live CI verification pending; no runtime approval or vulnerability attestation.
+
 ### Locked release packaging
 
 - Adopt the 31-package build lock from the successful PR #36 artifact after verifying archive, wheel hashes, roots, distribution digests and exact lock bytes.
