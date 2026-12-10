@@ -1,5 +1,12 @@
 # Changelog
 
+## Phase 3.1 (unreleased)
+
+- Add immutable sandbox policy with digest-only image references and bounded resource limits.
+- Add separate plan-only CLI and deterministic JSON contract; no runtime or target execution.
+- Document threat model and runtime acceptance criteria; add eleven contract tests.
+
+
 ## Architecture reconciliation (unreleased)
 
 - Preserve current main architecture and verdict priority while validating malformed engine findings and source records.

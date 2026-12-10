@@ -32,6 +32,7 @@ Changelog = "https://github.com/ipekgulsencelik/code-audit-harness/blob/main/CHA
 
 [project.scripts]
 codeaudit = "codeaudit.cli:main"
+codeaudit-sandbox-plan = "codeaudit.sandbox_cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

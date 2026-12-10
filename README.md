@@ -125,6 +125,7 @@ dependency (`DEP-*`) rules are opt-in. See the full
 | [Rule catalog](docs/rules.md) | Every rule, its severity, what it detects and known blind spots |
 | [Architecture](docs/architecture.md) | Layers, modules, audit flow and extension points |
 | [Security model](docs/security-model.md) | Trust assumptions, limits and what a PASS does and does not mean |
+| [Sandbox threat model](docs/sandbox-threat-model.md) | Phase 3.1 plan contract and requirements before dynamic execution |
 | [Adding a rule](docs/adding-a-rule.md) | How to add an AST rule or a verification engine |
 | [Contributing](CONTRIBUTING.md) | Development setup, checks and pull request conventions |
 | [Changelog](CHANGELOG.md) | Release and development history |
@@ -138,6 +139,13 @@ selected checks found nothing at or above the chosen threshold. It is not proof
 that the code is correct, secure or well tested. Read the
 [security model](docs/security-model.md) before using the harness on untrusted
 code.
+
+## Phase 3.1 — sandbox planning
+
+The separate `codeaudit-sandbox-plan` command validates a digest-pinned image
+reference and bounded resource policy, then prints a declarative plan. It does
+not contact Docker, execute target code or produce a passing audit verdict.
+See the [sandbox threat model](docs/sandbox-threat-model.md).
 
 ## Roadmap
 
