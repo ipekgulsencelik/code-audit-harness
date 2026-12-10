@@ -8,6 +8,10 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Fixed runtime IPv4 network behavior
+
+- Record PR #41's successful nine-control real Docker evidence. Add a loopback-only positive UDP round trip and no-datagram fixed documentation-address route lookup requiring ENETUNREACH. Runtime schema v3 requires a tenth control group and allowlisted diagnostics; five regression tests. Actual IPv4 behavior verification awaits CI; no IPv6 or comprehensive network attestation.
+
 ### Fixed runtime filesystem behavior
 
 - Initial real runs passed prior kernel checks and cleanup but failed the new combined behavior verdict. Separate DAC permissions from the read-only test with a checked root-mount /var/tmp fixture and private synthetic workspace child (01733 under owner-private 0700 parent). Preserve EROFS-only acceptance and add per-operation allowlisted diagnostics, plus four regression tests. New live CI pending; exact initial failing subtest was not recorded.
