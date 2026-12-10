@@ -4,12 +4,13 @@ import stat
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 import unittest
 from unittest.mock import Mock, patch
 
 from codeaudit.domain.sandbox import SandboxPolicy
 from codeaudit.infrastructure.docker_preflight import inspect_prerequisites, validate_daemon_info
-from codeaudit.infrastructure.docker_transport import DockerTransportError, LocalDockerInspector, _decode, _failure_category, _read_bounded, _run_readonly
+from codeaudit.infrastructure.docker_transport import DockerTransportError, LocalDockerInspector, _decode, _failure_category, _invoke_local, _read_bounded, _run_readonly
 
 
 IMAGE = "docker.io/library/python@sha256:" + "a" * 64
@@ -182,3 +183,11 @@ class DockerTransportTest(unittest.TestCase):
         for message, category in cases:
             with self.subTest(category=category):
                 self.assertEqual(_failure_category(message), category)
+
+    def test_invalid_command_deadlines_rejected_before_process(self):
+        values: tuple[Any, ...] = (True, 0, -1, 11, "3", None)
+        for value in values:
+            with self.subTest(value=value), patch("subprocess.Popen") as popen:
+                with self.assertRaises(DockerTransportError):
+                    _invoke_local(("container", "wait", "a" * 64), timeout=value)
+                popen.assert_not_called()
