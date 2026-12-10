@@ -10,8 +10,8 @@ def validate_daemon_info(document: dict) -> None:
         raise DockerTransportError("Invalid daemon evidence.")
     if document.get("OSType") != "linux" or document.get("Architecture") != "x86_64":
         raise DockerTransportError("Linux amd64 daemon required.")
-    version = re.match(r"^(\d+)\.", str(document.get("ServerVersion", "")))
-    kernel = re.match(r"^(\d+)\.(\d+)", str(document.get("KernelVersion", "")))
+    version = re.match(r"^([0-9]{1,4})\.", str(document.get("ServerVersion", "")))
+    kernel = re.match(r"^([0-9]{1,4})\.([0-9]{1,4})(?:[.-]|$)", str(document.get("KernelVersion", "")))
     if (version is None or int(version[1]) < 25 or kernel is None
             or (int(kernel[1]), int(kernel[2])) < (5, 12)):
         raise DockerTransportError("Required Docker or kernel version unavailable.")
@@ -23,7 +23,7 @@ def validate_daemon_info(document: dict) -> None:
     options = document.get("SecurityOptions")
     if not isinstance(options, list) or not all(isinstance(x, str) for x in options):
         raise DockerTransportError("Security options unavailable.")
-    if not any(x.startswith("name=seccomp,") and "profile=unconfined" not in x for x in options):
+    if "name=seccomp,profile=builtin" not in options:
         raise DockerTransportError("Seccomp evidence unavailable.")
 
 
