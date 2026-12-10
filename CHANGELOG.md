@@ -10,6 +10,8 @@ marked **Breaking**.
 
 ### Phase 3.3A — stopped isolation evidence
 
+- Follow-up Docker checks and all 374 executed tests passed, with the two index findings absent. The new malformed-list fixture triggered a MYPY-var-annotated finding (run 48629022910, artifact 16446203518); explicitly type the heterogeneous fixture tuple without removing any cases or suppressing Mypy. Full CI revalidation pending.
+
 - Initial push and PR live Docker checks passed reported configuration and cleanup validation; two Mypy index findings blocked the separate quality gate. Use explicit mount-list type narrowing without weakening validation and add a malformed-list regression test. Updated CI verification pending.
 
 - Verify the daemon-reported isolation configuration of the never-started probe, including selected resource, privilege, namespace, mount and fixed-command controls. Reject missing or mismatched required evidence.
