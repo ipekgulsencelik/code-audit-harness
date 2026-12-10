@@ -1,0 +1,178 @@
+# Usage
+
+```text
+codeaudit [PATH] [options]
+python -m codeaudit [PATH] [options]
+```
+
+`PATH` is the directory to audit (default: the current directory). In Git
+mode it must be the repository root.
+
+## Options
+
+| Option | Mode | Description |
+| --- | --- | --- |
+| `--fail-on {low,medium,high,critical}` | all | Lowest severity that fails the run. Default: `high`. |
+| `--format {text,json,sarif}` | all | Output format. Default: `text`. |
+| `--require-tests` | directory | Add `QA001` (high) when no file named `test_*.py` or `*_test.py` was scanned. Tests are not executed. |
+| `--design-checks` | all | Enable the design and test-quality heuristics (`ARC001`, `DES*`, `TST*`). |
+| `--git-base REF` | Git | Audit only Python files added or modified between `REF` and committed `HEAD`. |
+| `--git-trust-owner` | Git | Accept a trusted checkout owned by another user (typical in container CI). |
+| `--allow-no-python-changes` | Git | PASS when the diff verifiably changes no Python file. Default: INCOMPLETE. |
+| `--engine {ruff,bandit,mypy}` | directory | Run an installed verification engine. Repeat the option to run several. |
+| `--dependency-lock FILE` | directory | Check a pinned inventory (relative to `PATH`) against the PyPI advisory database. **Sends package names and versions online.** |
+| `--graph-policy FILE` | directory | Check imports against a trusted JSON architecture policy. |
+
+Invalid combinations, such as `--engine` together with `--git-base`, are
+rejected with exit code 2 before any analysis starts.
+
+## Directory mode
+
+```sh
+codeaudit /path/to/project --require-tests
+```
+
+Every `.py` file under `PATH` is read (up to 1 MB per file) and analyzed.
+
+- **Skipped everywhere:** `.git`, `.venv`, `node_modules`, `__pycache__`,
+  `.tox`, `.nox`, `.mypy_cache`, `.pytest_cache`, `.ruff_cache`.
+- **Skipped only at the audit root:** `build`, `dist`, `venv`. A nested `venv`
+  is also skipped when it contains `pyvenv.cfg`. Nested packages with these
+  names, such as `app/build/`, are audited.
+- Symbolic links are never followed. A symlinked Python file or directory, an
+  oversized file, an undecodable file or a traversal error makes the run
+  INCOMPLETE. Other files are still analyzed and reported.
+- A directory with no Python files is INCOMPLETE.
+
+## Git mode
+
+```sh
+codeaudit . --git-base origin/main --format sarif > audit.sarif
+```
+
+Git mode compares the exact base commit with committed `HEAD`, not the
+merge-base. It reads added and modified Python blobs straight from the object
+database:
+
+- Uncommitted changes are ignored. Deleted files are not analyzed.
+- Files in normally excluded directories are included if they changed.
+- The report records `scope: git-diff`, `base_commit` and `head_commit`. The
+  risk score covers only the changed files.
+- With no changed Python blob the run is INCOMPLETE, unless you pass
+  `--allow-no-python-changes`. Read failures stay INCOMPLETE either way.
+- `--require-tests`, `--engine`, `--dependency-lock` and `--graph-policy`
+  need directory mode. Run a separate directory audit for them.
+
+Requirements and trust:
+
+- A local `git` executable and both commits available locally (use enough
+  fetch depth in CI).
+- In CI, pass an independently trusted base SHA, not a ref that the change
+  under review can move.
+- Global and system Git configuration and `GIT_*` environment variables are
+  ignored, and `core.fsmonitor` is disabled. Repository-local metadata must be
+  trusted: do not run Git mode on an untrusted `.git` directory or with an
+  attacker-controlled `PATH`.
+- Because global configuration is ignored, a CI-level `safe.directory` entry is
+  not seen. If Git reports "dubious ownership", add `--git-trust-owner`. It
+  trusts only the audited root, so use it only for a checkout you already
+  trust.
+
+## Verification engines
+
+```sh
+python -m pip install ".[verification]"
+codeaudit /path/to/project --engine ruff --engine bandit --engine mypy
+```
+
+The harness copies only the Python files (at most 32 MB and 4,000 files) into
+a temporary snapshot. Both the built-in rules and the engines analyze that
+snapshot. Target configuration files are never copied, and each tool runs
+with `python -I`, fixed arguments and a 60-second timeout.
+
+| Engine | Configuration | Severity mapping |
+| --- | --- | --- |
+| Ruff | `--isolated`, rules `E4,E7,E9,F`, `noqa` ignored | `F821`–`F823`, `E9xx` and syntax errors (`E999`) high; others medium |
+| Bandit | `--ignore-nosec` | Bandit's own severity |
+| mypy | Harness-owned config written outside the snapshot, explicit package bases (snapshot root and `src/`), `--no-site-packages`, `--check-untyped-defs` | `import-not-found` and `import-untyped` medium; other errors high |
+
+A missing tool, an unexpected exit code, an exit code that does not match the
+diagnostics, or a finding outside the snapshot makes the run INCOMPLETE. Tool
+messages and source lines are not copied into reports. Look up the rule ID in
+the tool's own documentation.
+
+Third-party packages are not installed, so mypy cannot see their types.
+Inline `# type: ignore` and `Any` can hide errors.
+
+## Dependency advisories
+
+```sh
+codeaudit /path/to/project --dependency-lock requirements-audit.txt
+```
+
+The inventory must be a flat UTF-8 file of exact numeric pins
+(`requests==2.32.5`), with optional blank lines and full-line comments. URLs,
+includes, markers, options, extras, ranges and duplicates are rejected. The
+file may contain at most 500 packages and 128 KB.
+
+pip-audit queries the PyPI advisory service with `--no-deps --strict`. Every
+known advisory becomes a high `DEP-<id>` finding. The harness does not resolve
+dependencies: supply a complete transitive inventory yourself. A malformed
+inventory, a failed lookup, or a package missing from the evidence makes the
+run INCOMPLETE.
+
+## Architecture policy
+
+```sh
+codeaudit /path/to/project --graph-policy /trusted/architecture-policy.json
+```
+
+```json
+{
+  "package": "app",
+  "source_root": "src",
+  "forbidden": [
+    {"from": "app.domain", "to": "app.infrastructure"},
+    {"from": "app.domain", "to": "fastapi"}
+  ]
+}
+```
+
+The policy names one top-level package, its relative source root, and up to
+100 forbidden `from → to` module-prefix pairs. Keep it outside the audited
+checkout, or load it from a protected ref: it is never discovered in target
+code. See [rules](rules.md#module-graph-rules---graph-policy) for `ARC002`, `ARC003` and
+`MOD001`, and [`examples/architecture-policy.json`](../examples/architecture-policy.json).
+
+## Output formats
+
+- **text**: one line per finding with its remediation, then a summary line.
+  Paths and errors are ASCII-escaped, so they cannot inject terminal control
+  sequences.
+- **json**: `schema_version`, `status`, `risk_score`, `files_scanned`,
+  `fail_on`, `findings`, `errors`, `scope`, `base_commit`, `head_commit` and
+  `engine_status`. See [`examples/sample-report.json`](../examples/sample-report.json).
+- **sarif**: SARIF 2.1.0 with rule metadata, locations, invocation status and
+  scan errors as tool notifications. Upload is not configured.
+
+Reports contain relative paths, line numbers, rule IDs, severities and
+remediation text. Paths can themselves be sensitive, so review reports before
+you publish them.
+
+## Running in CI
+
+The repository's own workflow (`.github/workflows/ci.yml`) is a self-test, not
+a hardened gate for untrusted pull requests. To gate external or AI-generated
+changes:
+
+1. Install a trusted, pinned release of the harness in a separate job.
+2. Check out the target separately. Use read-only permissions and no secrets.
+3. Protect the workflow and any policy file from modification by the pull
+   request under review.
+4. Never install the target's packages or run its tests in a privileged job.
+5. Enforce the CLI exit code. Upload SARIF as evidence if you need it.
+
+```yaml
+- run: python -m pip install "codeaudit-harness[verification] @ git+https://github.com/ipekgulsencelik/code-audit-harness@<trusted-sha>"
+- run: codeaudit target --git-base "${{ github.event.pull_request.base.sha }}" --format sarif > audit.sarif
+```

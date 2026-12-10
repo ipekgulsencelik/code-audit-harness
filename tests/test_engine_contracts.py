@@ -1,6 +1,7 @@
 import ast
 from dataclasses import dataclass
 from pathlib import Path
+import tempfile
 import unittest
 
 from codeaudit.application.verification import EngineRegistry, run_verification
@@ -33,7 +34,10 @@ class FakeRunner:
 
 class ContractTest(unittest.TestCase):
     def setUp(self):
-        self.context = AuditContext(Path.cwd(), frozenset({"a.py"}))
+        # Engines may write harness-owned config into the audit workspace.
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.context = AuditContext(Path(workspace.name), frozenset({"a.py"}))
         self.report = Report((), (), 1, Severity.HIGH)
 
     def test_new_engine_without_orchestrator_changes(self):

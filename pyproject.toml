@@ -6,11 +6,29 @@ build-backend = "setuptools.build_meta"
 name = "codeaudit-harness"
 version = "0.1.0"
 description = "Fail-closed static quality gate for Python code, including AI-generated changes"
+readme = "README.md"
 requires-python = ">=3.11"
+keywords = ["static-analysis", "security", "code-review", "ast", "sarif", "ai-generated-code"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+    "Topic :: Software Development :: Quality Assurance",
+]
 dependencies = []
 
 [project.optional-dependencies]
 verification = ["ruff==0.11.13", "bandit==1.8.3", "mypy==1.18.2", "pip-audit==2.9.0"]
+
+[project.urls]
+Homepage = "https://github.com/ipekgulsencelik/code-audit-harness"
+Documentation = "https://github.com/ipekgulsencelik/code-audit-harness/tree/main/docs"
+Changelog = "https://github.com/ipekgulsencelik/code-audit-harness/blob/main/CHANGELOG.md"
 
 [project.scripts]
 codeaudit = "codeaudit.cli:main"

@@ -10,8 +10,13 @@ from .rule_catalog import finding
 from .design_rules import design_findings
 
 
-SECRET_NAME = re.compile(r"(?:^|_)(?:password|passwd|api_?key|access_?token|auth_?token|secret(?:_?key)?|client_?secret|private_?key)(?:$|_)", re.I)
-PLACEHOLDER = re.compile(r"^(?:changeme|change_me|example.*|dummy.*|fake.*|test.*|your[_ -].*|placeholder.*|replace[_ -].*|<.*>|\$\{.*\}|\*+)$", re.I)
+SECRET_NAME = re.compile(r"(?:^|_)(?:password|passwd|api_?key|access_?token|auth_?token|token|secret(?:_?key)?|client_?secret|private_?key)(?:$|_)", re.I)
+# Whole-value placeholders, or placeholder words followed by a separator. A bare
+# prefix (e.g. "test...") is not enough: "testing-live-key" is still reported.
+PLACEHOLDER = re.compile(r"^(?:changeme|change_me|example|dummy|fake|test|testing|placeholder|"
+                         r"(?:example|dummy|fake|test|placeholder)[_ .:-].*|your[_ -].*|"
+                         r"replace[_ -].*|<.*>|\$\{.*\}|\*+|x{3,})$", re.I)
+CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 
 
 def is_test(path: str) -> bool:
@@ -52,17 +57,39 @@ def literal_bool(node: ast.Call, key: str, value: bool) -> bool:
     return any(k.arg == key and isinstance(k.value, ast.Constant) and k.value.value is value for k in node.keywords)
 
 
+def literal_truthy(node: ast.Call, key: str) -> bool:
+    """Keyword set to a truthy literal, e.g. shell=True or shell=1."""
+    return any(k.arg == key and isinstance(k.value, ast.Constant) and bool(k.value.value)
+               for k in node.keywords)
+
+
+def literal_falsy(node: ast.Call, key: str) -> bool:
+    """Keyword set to a falsy literal other than None, e.g. verify=False or verify=0."""
+    return any(k.arg == key and isinstance(k.value, ast.Constant) and k.value.value is not None
+               and not k.value.value for k in node.keywords)
+
+
 def unsafe_sql(node: ast.AST) -> bool:
     return (isinstance(node, ast.JoinedStr) or
             isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Mod)) or
             isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "format")
 
 
+def secret_name(name: str) -> bool:
+    return bool(SECRET_NAME.search(CAMEL_BOUNDARY.sub("_", name)))
+
+
+def secret_value(value: ast.AST | None) -> bool:
+    return (isinstance(value, ast.Constant) and isinstance(value.value, str)
+            and len(value.value.strip()) >= 6 and not PLACEHOLDER.fullmatch(value.value.strip()))
+
+
 def credential(target: ast.AST, value: ast.AST | None) -> bool:
+    if isinstance(target, (ast.Tuple, ast.List)) and isinstance(value, (ast.Tuple, ast.List)):
+        return (len(target.elts) == len(value.elts)
+                and any(credential(t, v) for t, v in zip(target.elts, value.elts)))
     name = dotted(target).rsplit(".", 1)[-1]
-    return bool(SECRET_NAME.search(name) and isinstance(value, ast.Constant) and
-                isinstance(value.value, str) and len(value.value.strip()) >= 6 and
-                not PLACEHOLDER.fullmatch(value.value.strip()))
+    return bool(name and secret_name(name) and secret_value(value))
 
 
 
@@ -94,27 +121,86 @@ def dynamic(node, context):
         "eval", "exec", "builtins.eval", "builtins.exec"}
 
 
+# Functions that always run their command through a shell.
+ALWAYS_SHELL = frozenset({
+    "os.system", "os.popen", "subprocess.getoutput", "subprocess.getstatusoutput",
+    "asyncio.create_subprocess_shell", "commands.getoutput", "commands.getstatusoutput",
+})
+SHELL_OPTIONAL = frozenset({
+    "subprocess.run", "subprocess.Popen", "subprocess.call",
+    "subprocess.check_call", "subprocess.check_output",
+})
+
+
 def shell(node, context):
     if not isinstance(node, ast.Call):
         return False
     name = resolve(node.func, context.aliases)
-    return name == "os.system" or (name in {
-        "subprocess.run", "subprocess.Popen", "subprocess.call",
-        "subprocess.check_call", "subprocess.check_output"} and literal_bool(node, "shell", True))
+    return name in ALWAYS_SHELL or (name in SHELL_OPTIONAL and literal_truthy(node, "shell"))
+
+
+UNSAFE_DESERIALIZERS = frozenset({
+    "pickle.load", "pickle.loads", "pickle.Unpickler", "_pickle.load", "_pickle.loads",
+    "_pickle.Unpickler", "cPickle.load", "cPickle.loads", "dill.load", "dill.loads",
+    "dill.Unpickler", "cloudpickle.load", "cloudpickle.loads", "marshal.load", "marshal.loads",
+    "shelve.open", "jsonpickle.decode", "pandas.read_pickle",
+    "yaml.unsafe_load", "yaml.unsafe_load_all", "yaml.full_load", "yaml.full_load_all",
+})
+UNSAFE_YAML_LOADERS = frozenset({
+    "yaml.Loader", "yaml.UnsafeLoader", "yaml.FullLoader",
+    "yaml.CLoader", "yaml.CUnsafeLoader", "yaml.CFullLoader",
+})
+
+
+def yaml_loader(node: ast.Call) -> ast.AST | None:
+    for keyword in node.keywords:
+        if keyword.arg == "Loader":
+            return keyword.value
+    return node.args[1] if len(node.args) > 1 else None
 
 
 def pickle_call(node, context):
-    return isinstance(node, ast.Call) and resolve(node.func, context.aliases) in {
-        "pickle.load", "pickle.loads", "_pickle.load", "_pickle.loads", "dill.load",
-        "dill.loads", "yaml.unsafe_load", "yaml.unsafe_load_all"}
-
-
-def tls(node, context):
     if not isinstance(node, ast.Call):
         return False
     name = resolve(node.func, context.aliases)
-    return name == "ssl._create_unverified_context" or (
-        name.startswith(("requests.", "httpx.")) and literal_bool(node, "verify", False))
+    if name in UNSAFE_DESERIALIZERS:
+        return True
+    if name in {"yaml.load", "yaml.load_all"}:
+        loader = yaml_loader(node)
+        return loader is not None and resolve(loader, context.aliases) in UNSAFE_YAML_LOADERS
+    return False
+
+
+# HTTP client calls that accept verify=...; matched on the attribute name so that
+# session/client instances (``session.get(url, verify=False)``) are covered too.
+HTTP_VERIFY_CALLS = frozenset({
+    "get", "post", "put", "patch", "delete", "head", "options", "request", "send",
+    "stream", "Session", "Client", "AsyncClient",
+})
+
+
+def tls(node, context):
+    if isinstance(node, ast.Assign):
+        return any(tls_assignment(target, node.value, context) for target in node.targets)
+    if not isinstance(node, ast.Call):
+        return False
+    name = resolve(node.func, context.aliases)
+    if name == "ssl._create_unverified_context":
+        return True
+    if not literal_falsy(node, "verify"):
+        return False
+    attr = node.func.attr if isinstance(node.func, ast.Attribute) else name.rsplit(".", 1)[-1]
+    return name.startswith(("requests.", "httpx.")) or attr in HTTP_VERIFY_CALLS
+
+
+def tls_assignment(target, value, context):
+    """``ctx.verify_mode = ssl.CERT_NONE``, ``ctx.check_hostname = False``, ``session.verify = False``."""
+    if not isinstance(target, ast.Attribute):
+        return False
+    if target.attr == "verify_mode":
+        return resolve(value, context.aliases) == "ssl.CERT_NONE"
+    return (target.attr in {"check_hostname", "verify"} and isinstance(value, ast.Constant)
+            and value.value is False)
 
 
 def sql(node, context):
@@ -126,7 +212,17 @@ def sql(node, context):
 def secret(node, context):
     if isinstance(node, ast.Assign):
         return any(credential(target, node.value) for target in node.targets)
-    return isinstance(node, ast.AnnAssign) and credential(node.target, node.value)
+    if isinstance(node, ast.AnnAssign):
+        return credential(node.target, node.value)
+    if isinstance(node, ast.Call):
+        # connect(password="...") and dict(api_key="...")
+        return any(k.arg and secret_name(k.arg) and secret_value(k.value) for k in node.keywords)
+    if isinstance(node, ast.Dict):
+        # {"password": "..."}
+        return any(isinstance(k, ast.Constant) and isinstance(k.value, str)
+                   and secret_name(k.value) and secret_value(v)
+                   for k, v in zip(node.keys, node.values))
+    return False
 
 
 def swallowed_exception(node, context):

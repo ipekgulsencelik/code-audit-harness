@@ -30,7 +30,9 @@ class LocalGitAudit:
     def run(self, request: AuditRequest) -> Report:
         if request.git_base is None:
             raise ValueError("Git base required.")
-        return scan_git(request.root, request.git_base, request.severity, request.design_checks)
+        return scan_git(request.root, request.git_base, request.severity, request.design_checks,
+                        trust_owner=request.git_trust_owner,
+                        allow_no_python_changes=request.allow_no_python_changes)
 
 
 class PinnedDependencyAudit:

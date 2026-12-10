@@ -8,8 +8,13 @@ from ..domain.ports import GitAuditError
 
 
 class GitReader:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, trust_owner: bool = False):
         self.root = root.resolve()
+        # Global config is ignored below, so a CI-level safe.directory entry is
+        # not visible. Callers that already trust this checkout can opt in to
+        # accept a repository owned by another user (e.g. container CI).
+        self.config = ("-c", "core.fsmonitor=false",
+                       *(("-c", f"safe.directory={self.root}") if trust_owner else ()))
         self.git = shutil.which("git")
         if not self.git or not self.root.is_dir():
             raise GitAuditError("Git executable or repository directory unavailable.")
@@ -25,7 +30,7 @@ class GitReader:
     def run(self, *args: str) -> bytes:
         try:
             result = subprocess.run(
-                [self.git, "-c", "core.fsmonitor=false", *args],
+                [self.git, *self.config, *args],
                 cwd=self.root, env=self.env, stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
                 shell=False, check=False,
@@ -33,6 +38,9 @@ class GitReader:
         except (OSError, subprocess.TimeoutExpired):
             raise GitAuditError("Git command unavailable or timed out.") from None
         if result.returncode != 0:
+            if b"dubious ownership" in result.stderr:
+                raise GitAuditError("Git refused the repository because it is owned by another user; "
+                                    "pass --git-trust-owner only for a trusted checkout.")
             raise GitAuditError("Git command failed; check the commit and local object availability.")
         return result.stdout
 

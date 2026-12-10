@@ -20,9 +20,16 @@ class AuditRequest:
     dependency_lock: str | None = None
     design_checks: bool = False
     graph_policy: Path | None = None
+    git_trust_owner: bool = False
+    allow_no_python_changes: bool = False
 
     def validate(self) -> None:
-        if self.git_base is not None:
+        if self.git_base is None:
+            if self.git_trust_owner:
+                raise InvalidAuditRequest("--git-trust-owner requires --git-base")
+            if self.allow_no_python_changes:
+                raise InvalidAuditRequest("--allow-no-python-changes requires --git-base")
+        else:
             if self.graph_policy is not None:
                 raise InvalidAuditRequest("--graph-policy requires directory mode")
             if self.dependency_lock is not None:
