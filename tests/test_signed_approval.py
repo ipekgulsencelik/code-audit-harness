@@ -2,6 +2,7 @@
 from dataclasses import asdict, replace
 import hashlib
 import json
+import os
 import unittest
 from unittest.mock import patch
 
@@ -18,6 +19,8 @@ try:
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 except ImportError:
+    if os.environ.get("CODEAUDIT_REQUIRE_ED25519") == "1":
+        raise
     Ed25519PrivateKey = None
 
 
