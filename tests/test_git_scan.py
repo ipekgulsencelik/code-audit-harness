@@ -10,6 +10,11 @@ from tests.harness_helpers import scan_git
 @unittest.skipUnless(shutil.which("git"), "Git required")
 class GitScanTest(unittest.TestCase):
     def setUp(self):
+        executable = shutil.which("git")
+        if not executable:
+            self.skipTest("Git unavailable")
+            return
+        self.git_executable = str(Path(executable).resolve())
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
@@ -23,7 +28,7 @@ class GitScanTest(unittest.TestCase):
         self.base = self.git("rev-parse", "HEAD").strip()
 
     def git(self, *args):
-        return subprocess.check_output(["git", *args], cwd=self.root, text=True)
+        return subprocess.check_output([self.git_executable, *args], cwd=self.root, text=True, shell=False)
 
     def commit(self, name, source):
         (self.root / name).write_text(source, encoding="utf-8")
