@@ -49,12 +49,15 @@ class DockerTransportTest(unittest.TestCase):
         self.assertFalse(result["quality_gate_passed"])
 
     def test_reject_unsupported_daemon(self):
-        for override in ({"OSType": "windows"}, {"Architecture": "arm64"},
-                         {"ServerVersion": "24.0"}, {"KernelVersion": "5.11"},
-                         {"MemoryLimit": False}, {"SwapLimit": False},
-                         {"CpuCfsQuota": False}, {"PidsLimit": False},
-                         {"CgroupVersion": "1"}, {"SecurityOptions": []},
-                         {"SecurityOptions": ["name=seccomp,profile=unconfined"]}):
+        overrides: tuple[dict[str, object], ...] = (
+            {"OSType": "windows"}, {"Architecture": "arm64"},
+            {"ServerVersion": "24.0"}, {"KernelVersion": "5.11"},
+            {"MemoryLimit": False}, {"SwapLimit": False},
+            {"CpuCfsQuota": False}, {"PidsLimit": False},
+            {"CgroupVersion": "1"}, {"SecurityOptions": []},
+            {"SecurityOptions": ["name=seccomp,profile=unconfined"]},
+        )
+        for override in overrides:
             with self.subTest(override=override), self.assertRaises(DockerTransportError):
                 validate_daemon_info({**INFO, **override})
 
