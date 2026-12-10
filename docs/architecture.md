@@ -261,3 +261,7 @@ are future prerequisites.
 ## Phase 3.4B — bundle integrity
 
 `domain/isolated_bundle.py` validates separate immutable bounded source and suite inventories. `application/bundle_integrity.py` uses only standard-library SHA-256 to hash the versioned domain-separated, length-framed, sorted inventory and compare it to an isolated test request. The architecture allowlist adds hashlib for pure hashing only. No filesystem, Docker or execution imports enter the core; the static snapshot implementation remains unchanged. The suite inventory is declared, not discovered. Authenticated provenance, safe materialization and independent per-case result collection are future stages.
+
+### Phase 3.4B.2 — bundle materialization adapter
+
+`infrastructure/bundle_materialization.py` owns Linux filesystem I/O and private temporary directory lifetimes. It depends inward on the bundle domain records and pure request-binding assessor. `prepare_bundles` validates the request before creating the staging tree, writes exact bytes into separate target and suite directories and verifies the complete inventory before yielding. `verify_prepared` uses descriptor-relative no-follow reads and exact metadata/content checks before recomputing the digests. No change to the existing static snapshot, runner protocol, composition root or CLI. This is preparation only, not a runtime mount or authenticated execution authorization.
