@@ -1,5 +1,12 @@
 # Changelog
 
+## Phase 3.2C (unreleased)
+
+- Add concrete stopped-container create, inspect, exact-ID removal and absence verification adapter with explicit disposable-worker opt-in.
+- Require worker disposal on ambiguous creation, unexpected state or unverified cleanup.
+- Add ten mock regression tests; real Docker integration and target execution remain pending.
+
+
 ## Phase 3.2B (unreleased)
 
 - Add bounded read-only local Docker CLI transport and reported prerequisite checks.
