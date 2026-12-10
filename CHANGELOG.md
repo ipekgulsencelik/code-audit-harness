@@ -10,6 +10,8 @@ marked **Breaking**.
 
 ### Real Docker stopped-probe integration
 
+- Address the initial live image-evidence validation failure using the documented Docker API 1.44 image-inspect compatibility shape and exact Docker Hub official repository name equivalence. Preserve explicit empty-volume validation, no API fallback, and fixed diagnostic categories. Six additional regression tests. New live CI pending.
+
 - Add a dedicated GitHub-hosted disposable-worker workflow with a fixed Docker Hub official Python digest fixture, explicitly provisioned outside the harness. Exclude fork PR jobs; never start or execute a container, and never mount target files.
 - Validate exact stopped lifecycle and cleanup evidence, preserving false runtime/execution/quality-gate flags. Add six evidence contract tests. Live CI verification pending; no runtime approval or vulnerability attestation.
 
