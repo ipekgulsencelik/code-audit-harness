@@ -54,10 +54,19 @@ class IsolatedTestEvidenceTest(unittest.TestCase):
         self.assertFalse(result.quality_gate_passed)
 
     def test_assessment_cannot_initialize_authorization_flags(self):
+        assessment = TestEvidenceAssessment(ReportedTestStatus.REPORTED_PASS, "fixture")
+        # A valid replacement must work; forbidden init=False fields must not.
+        updated = replace(assessment, reason="updated")
+        self.assertEqual(updated.reason, "updated")
         for key in ("runtime_verified", "quality_gate_passed"):
             changes: dict[str, Any] = {key: True}
-            with self.subTest(key=key), self.assertRaises(ValueError):
-                replace(TestEvidenceAssessment(ReportedTestStatus.REPORTED_PASS, "fixture"), **changes)
+            # Python 3.11/3.12 raise ValueError, 3.13 raises TypeError.
+            with self.subTest(key=key), self.assertRaises((ValueError, TypeError)):
+                replace(assessment, **changes)
+        self.assertFalse(assessment.runtime_verified)
+        self.assertFalse(assessment.quality_gate_passed)
+        self.assertFalse(updated.runtime_verified)
+        self.assertFalse(updated.quality_gate_passed)
 
     def test_test_failure_or_error_is_distinct_from_incomplete(self):
         for failed, errors in ((1, 0), (0, 1), (1, 1)):
