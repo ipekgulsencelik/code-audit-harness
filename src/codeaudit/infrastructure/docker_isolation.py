@@ -29,7 +29,7 @@ def validate_resources(host: dict, policy: SandboxPolicy) -> None:
              "isolation-resources")
 
 
-def validate_privileges(host: dict, config: dict) -> None:
+def validate_privileges(host: dict, config: dict, expected_command: list[str]) -> None:
     _require(_exact(host, {"Privileged": False, "ReadonlyRootfs": True,
                           "Init": True, "IpcMode": "private", "CgroupnsMode": "private",
                           "PidMode": "", "NetworkMode": "none", "PublishAllPorts": False}),
@@ -41,7 +41,7 @@ def validate_privileges(host: dict, config: dict) -> None:
                           "PortBindings", "VolumesFrom", "Binds")), "isolation-privileges")
     _require(_exact(config, {"User": "65532:65532", "WorkingDir": "/workspace",
                             "Entrypoint": ["/usr/local/bin/python"],
-                            "Cmd": ["-I", "-B", "-c", "print('codeaudit-probe')"]}),
+                            "Cmd": expected_command}),
              "isolation-command")
     health = config.get("Healthcheck")
     _require(isinstance(health, dict) and health.get("Test") == ["NONE"],
@@ -74,11 +74,13 @@ def validate_mounts(host: dict, row: dict, snapshot: PurePosixPath) -> None:
 
 
 def validate_stopped_configuration(row: dict, policy: SandboxPolicy,
-                                   snapshot: PurePosixPath) -> None:
+                                   snapshot: PurePosixPath, *,
+                                   expected_command: list[str] | None = None) -> None:
     """Require positive configuration evidence; absent fields fail closed."""
     host, config = row.get("HostConfig"), row.get("Config")
     if not isinstance(host, dict) or not isinstance(config, dict):
         raise DockerTransportError("Stopped isolation configuration unverified.", "isolation-shape")
     validate_resources(host, policy)
-    validate_privileges(host, config)
+    command = expected_command if expected_command is not None else ["-I", "-B", "-c", "print('codeaudit-probe')"]
+    validate_privileges(host, config, command)
     validate_mounts(host, row, snapshot)

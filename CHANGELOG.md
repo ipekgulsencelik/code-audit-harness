@@ -8,6 +8,11 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Phase 3.3B — fixed runtime probe
+
+- Add a CI-only digest-pinned synthetic runtime fixture, requiring the verified stopped configuration before attached start. Validate selected kernel-reported privilege, network, cgroup and mount controls; require clean exit and verified cleanup.
+- Add thirteen regression tests and a separate disposable GitHub-hosted integration workflow. Preserve the existing stopped probe and false full-runtime/quality-gate flags. First real runtime CI is pending; no audited-code execution, resource stress or vulnerability assessment.
+
 ### Phase 3.3A — stopped isolation evidence
 
 - Follow-up Docker checks and all 374 executed tests passed, with the two index findings absent. The new malformed-list fixture triggered a MYPY-var-annotated finding (run 48629022910, artifact 16446203518); explicitly type the heterogeneous fixture tuple without removing any cases or suppressing Mypy. Full CI revalidation pending.

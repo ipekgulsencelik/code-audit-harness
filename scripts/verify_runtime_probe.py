@@ -1,0 +1,156 @@
+"""CI-only fixed trusted runtime probe. No caller-supplied program or target."""
+import json
+from pathlib import Path
+import re
+import sys
+import tempfile
+
+from codeaudit.domain.sandbox import SandboxPolicy
+from codeaudit.infrastructure.docker_preflight import inspect_prerequisites
+from codeaudit.infrastructure.docker_stopped_probe import _StoppedProbe
+from codeaudit.infrastructure.docker_transport import DockerTransportError, LocalDockerInspector, _decode, _invoke_local
+from scripts.runtime_probe_fixture import PROBE_CODE
+
+FIXTURE_IMAGE = "docker.io/library/python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64"
+ACKNOWLEDGEMENT = "--trusted-disposable-worker"
+CAPABILITIES = ("CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb")
+
+
+def _integer(value: object, expected: int) -> bool:
+    return type(value) is int and value == expected
+
+
+def _mount(value: object, required: set[str], *, filesystem: str | None = None) -> bool:
+    if not isinstance(value, dict) or set(value) != {"options", "type"}:
+        return False
+    options = value["options"]
+    return (isinstance(options, list) and all(isinstance(item, str) for item in options)
+            and required.issubset(options) and
+            (("rw" not in options) if "ro" in required else ("ro" not in options))
+            and isinstance(value["type"], str) and bool(value["type"])
+            and (filesystem is None or value["type"] == filesystem))
+
+
+def validate_controls(evidence: object, policy: SandboxPolicy) -> dict[str, bool]:
+    """Check exact numeric kernel evidence; no truthiness or default fallback."""
+    if not isinstance(evidence, dict):
+        return {}
+    expected = {"uid", "euid", "gid", "egid", "groups", "no_new_privileges", "seccomp",
+                "capabilities", "interfaces", "cgroup", "cpu_max", "memory_max",
+                "swap_max", "pids_max", "mounts", "tmp_bytes", "shm_bytes"}
+    if set(evidence) != expected:
+        return {}
+    caps = evidence["capabilities"]
+    groups = evidence["groups"]
+    cpu = evidence["cpu_max"]
+    match = re.fullmatch(r"([0-9]{1,12}) ([0-9]{1,12})", cpu) if isinstance(cpu, str) else None
+    mounts = evidence["mounts"]
+    mount_shape = isinstance(mounts, dict) and set(mounts) == {"/", "/workspace", "/tmp", "/dev/shm"}
+    cpu_ok = match is not None and int(match[2]) > 0 and int(match[1]) * 1000 == int(match[2]) * policy.cpu_millis
+    privilege = (all(_integer(evidence[key], 65532) for key in ("uid", "euid", "gid", "egid"))
+                 and isinstance(groups, list) and all(_integer(group, 65532) for group in groups)
+                 and _integer(evidence["no_new_privileges"], 1) and _integer(evidence["seccomp"], 2)
+                 and isinstance(caps, dict) and set(caps) == set(CAPABILITIES)
+                 and all(_integer(caps[key], 0) for key in CAPABILITIES))
+    filesystems = False
+    if mount_shape:
+        filesystems = (_mount(mounts["/"], {"ro"}) and _mount(mounts["/workspace"], {"ro"})
+                       and _mount(mounts["/tmp"], {"rw", "nosuid", "nodev", "noexec"}, filesystem="tmpfs")
+                       and _mount(mounts["/dev/shm"], {"rw"}, filesystem="tmpfs")
+                       and _integer(evidence["tmp_bytes"], 64 * 1024 * 1024)
+                       and _integer(evidence["shm_bytes"], 16 * 1024 * 1024))
+    return {"privileges": privilege, "network_interfaces": evidence["interfaces"] == ["lo"],
+            "cgroup_namespace": evidence["cgroup"] == "0::/",
+            "cpu_limit": cpu_ok, "memory_limit": evidence["memory_max"] == str(policy.memory_mib * 1024 * 1024),
+            "swap_limit": evidence["swap_max"] == "0", "pids_limit": evidence["pids_max"] == str(policy.pids),
+            "filesystem_mounts": filesystems}
+
+
+class _RuntimeProbe(_StoppedProbe):
+    """Internal fixed-program specialization; never accepts command input."""
+    _probe_code = PROBE_CODE
+
+    def execute(self, identity: str) -> bytes:
+        self._require_owned(identity)
+        if not self.is_stopped(identity):
+            raise DockerTransportError("Runtime probe is not verified stopped.")
+        return _invoke_local(("container", "start", "--attach", identity))
+
+    def exited_cleanly(self, identity: str) -> bool:
+        self._require_owned(identity)
+        rows = _decode(_invoke_local(("container", "inspect", identity)))
+        if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict):
+            return False
+        row = rows[0]
+        state = row.get("State")
+        return (row.get("Id") == identity and row.get("Name") == "/" + self._name
+                and row.get("Image") == self._image_id and isinstance(state, dict)
+                and state.get("Status") == "exited" and state.get("Running") is False
+                and _integer(state.get("Pid"), 0) and _integer(state.get("ExitCode"), 0)
+                and state.get("OOMKilled") is False and state.get("Error") == "")
+
+
+def run_probe() -> dict:
+    # No external policy/command/target input. This image is a test fixture only.
+    policy = SandboxPolicy(FIXTURE_IMAGE)
+    result: dict = {"schema_version": 1, "status": "incomplete", "image_reference": FIXTURE_IMAGE,
+                    "creation_attempted": False, "configuration_verified": False,
+                    "execution_attempted": False, "execution_performed": False,
+                    "effective_controls_verified": False, "cleanup_verified": False,
+                    "discard_worker_required": False, "runtime_verified": False,
+                    "quality_gate_passed": False, "controls": {}}
+    with tempfile.TemporaryDirectory(prefix="codeaudit-runtime-", dir="/tmp") as directory:
+        probe = _RuntimeProbe(Path(directory))
+        identity: str | None = None
+        stage = "preflight"
+        try:
+            preflight = inspect_prerequisites(policy, LocalDockerInspector())
+            stage = "create"
+            result["creation_attempted"] = True
+            identity = probe.create(policy, preflight["image_id"])
+            stage = "configuration"
+            if not probe.is_stopped(identity):
+                raise DockerTransportError("Runtime probe configuration unavailable.")
+            result["configuration_verified"] = True
+            stage = "execution"
+            result["execution_attempted"] = True
+            output = probe.execute(identity)
+            stage = "exit-state"
+            if not probe.exited_cleanly(identity):
+                raise DockerTransportError("Runtime probe exit state unverified.")
+            result["execution_performed"] = True
+            stage = "kernel-evidence"
+            controls = validate_controls(_decode(output), policy)
+            result["controls"] = controls
+            result["effective_controls_verified"] = bool(controls) and all(controls.values())
+            if not result["effective_controls_verified"]:
+                result["failure_stage"] = stage
+        except Exception:
+            # No raw container stdout/stderr or arbitrary exception text in evidence.
+            result["failure_stage"] = stage
+        finally:
+            if identity is not None:
+                try:
+                    # No force remove, kill or retry. On uncertainty discard VM.
+                    probe.remove(identity)
+                    result["cleanup_verified"] = probe.absent(identity)
+                except Exception:
+                    result["failure_stage"] = "cleanup"
+    if result["effective_controls_verified"] and result["cleanup_verified"]:
+        result["status"] = "fixed-runtime-probe-cleaned"
+    else:
+        result["discard_worker_required"] = result["creation_attempted"]
+    return result
+
+
+def main() -> int:
+    if sys.argv[1:] != [ACKNOWLEDGEMENT]:
+        print("Explicit disposable worker acknowledgement required.", file=sys.stderr)
+        return 2
+    result = run_probe()
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0 if result["status"] == "fixed-runtime-probe-cleaned" else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

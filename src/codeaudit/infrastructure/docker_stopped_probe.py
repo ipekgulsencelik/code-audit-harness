@@ -18,6 +18,8 @@ IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
 
 
 class _StoppedProbe:
+    _probe_code = "print('codeaudit-probe')"
+
     def __init__(self, directory: Path):
         self._snapshot = directory / "empty"
         self._snapshot.mkdir()
@@ -38,7 +40,7 @@ class _StoppedProbe:
         # Use the immutable local image ID obtained by digest inspection,
         # not a possibly changing tag or a second name resolution.
         index = args.index(policy.image)
-        args = (*args[:index], image_id, *args[index + 1:])
+        args = (*args[:index], image_id, *args[index + 1:-1], self._probe_code)
         payload = _invoke_local(args)
         try:
             identity = payload.decode("ascii").strip()
@@ -68,7 +70,8 @@ class _StoppedProbe:
         if stopped:
             if self._policy is None:
                 raise DockerTransportError("Missing probe policy.")
-            validate_stopped_configuration(row, self._policy, PurePosixPath(self._snapshot))
+            validate_stopped_configuration(row, self._policy, PurePosixPath(self._snapshot),
+                                           expected_command=["-I", "-B", "-c", self._probe_code])
             self.configuration_verified = True
         return stopped
 

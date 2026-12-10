@@ -224,8 +224,9 @@ A dedicated GitHub-hosted integration workflow provisions a fixed digest-pinned
 Python fixture and checks real daemon prerequisites, never-started container
 creation and cleanup. It does not execute target code or any container process,
 and does not certify effective isolation. The stopped lifecycle was verified
-in PR #38. Phase 3.3A adds strict daemon-reported configuration checks before
-any future execution; live verification of those new checks is pending.
+in PR #38. Phase 3.3A verified strict daemon-reported configuration checks before
+execution (PR #39). Phase 3.3B introduces a separate CI-only fixed synthetic
+runtime fixture; its first live verification is pending.
 See [sandbox threat model](docs/sandbox-threat-model.md#phase-32e--real-stopped-container-integration).
 
 ## Roadmap
@@ -245,3 +246,7 @@ The locked release build uses the committed CPython 3.12 Linux x86_64
 build profile, compares both independent package sets, and smoke-tests
 installation of the final wheel and normalized sdist. The publishing job
 receives only the compared final distributions after all checks succeed.
+
+The fixed runtime probe observes selected Linux kernel-reported isolation
+controls for one trusted, digest-pinned fixture on a disposable GitHub-hosted
+Linux VM. It does not run audited source or certify general runtime isolation.
