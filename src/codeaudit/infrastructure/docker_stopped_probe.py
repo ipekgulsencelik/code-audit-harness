@@ -8,6 +8,7 @@ import tempfile
 from uuid import uuid4
 
 from ..domain.sandbox import SandboxPolicy
+from .docker_isolation import validate_stopped_configuration
 from .docker_lifecycle import prepare_stopped_probe
 from .docker_plan import build_create_args
 from .docker_transport import DockerTransportError, LocalDockerInspector, _decode, _invoke_local
@@ -24,12 +25,15 @@ class _StoppedProbe:
         self._identity: str | None = None
         self._image_id: str | None = None
         self._attempted = False
+        self._policy: SandboxPolicy | None = None
+        self.configuration_verified = False
 
     def create(self, policy: SandboxPolicy, image_id: str) -> str:
         if self._attempted or not isinstance(image_id, str) or IMAGE_ID.fullmatch(image_id) is None:
             raise DockerTransportError("Invalid or repeated probe creation.")
         self._attempted = True
         self._image_id = image_id
+        self._policy = policy
         args = build_create_args(policy, PurePosixPath(self._snapshot), self._name)
         # Use the immutable local image ID obtained by digest inspection,
         # not a possibly changing tag or a second name resolution.
@@ -56,10 +60,17 @@ class _StoppedProbe:
             raise DockerTransportError("Invalid container evidence.")
         row = document[0]
         state = row.get("State")
-        return (row.get("Id") == container_id and row.get("Name") == "/" + self._name
+        stopped = (row.get("Id") == container_id and row.get("Name") == "/" + self._name
                 and row.get("Image") == self._image_id and isinstance(state, dict)
                 and state.get("Status") == "created" and state.get("Running") is False
-                and state.get("Pid") == 0)
+                and type(state.get("Pid")) is int and state["Pid"] == 0)
+        self.configuration_verified = False
+        if stopped:
+            if self._policy is None:
+                raise DockerTransportError("Missing probe policy.")
+            validate_stopped_configuration(row, self._policy, PurePosixPath(self._snapshot))
+            self.configuration_verified = True
+        return stopped
 
     def remove(self, container_id: str) -> None:
         self._require_owned(container_id)
@@ -87,6 +98,7 @@ def probe_stopped_container(policy: SandboxPolicy, *, trusted_disposable_worker:
     with tempfile.TemporaryDirectory(prefix="codeaudit-probe-", dir="/tmp") as tmp:
         lifecycle = _StoppedProbe(Path(tmp))
         result = prepare_stopped_probe(policy, LocalDockerInspector(), lifecycle)
+        result["configuration_verified"] = lifecycle.configuration_verified
     result["discard_worker_required"] = (result["creation_attempted"]
                                          and result["status"] != "stopped-probe-cleaned")
     return result
