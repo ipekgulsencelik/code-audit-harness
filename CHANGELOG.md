@@ -1,5 +1,12 @@
 # Changelog
 
+## Phase 3.2A (unreleased)
+
+- Add pure Docker create argv builder with fixed probe and restricted mount syntax.
+- Validate supplied image identity, platform and absence of declared volumes.
+- Add eleven contract tests; no Docker process or target execution.
+
+
 ## Phase 3.1 (unreleased)
 
 - Add immutable sandbox policy with digest-only image references and bounded resource limits.
