@@ -8,6 +8,12 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Process hardening and quality gate
+
+- Bound combined stdout/stderr from registered Python verification and advisory tools to 8 MiB; fail closed on overflow and timeouts. Isolate tool environments and temporary homes. Add eleven trusted-fixture regression tests.
+- Promote complete multi-engine evidence to a blocking high-severity gate in CI and release validation; retain lower-severity findings and the separate architecture gate.
+- Direct child cleanup only; no OS process-tree, CPU/RAM or file-write isolation guarantee. Git output remains separately unbounded. Corporate proxy/CA configuration is no longer inherited by advisory tools.
+
 ### Self-audit remediation
 
 - Separate the typed stacks of the two Kosaraju traversal passes to address the remaining two Mypy diagnostics.

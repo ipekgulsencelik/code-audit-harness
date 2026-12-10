@@ -91,7 +91,11 @@ codeaudit /path/to/project --engine ruff --engine bandit --engine mypy
 The harness copies only the Python files (at most 32 MB and 4,000 files) into
 a temporary snapshot. Both the built-in rules and the engines analyze that
 snapshot. Target configuration files are never copied, and each tool runs
-with `python -I`, fixed arguments and a 60-second timeout.
+with isolated Python (`-I -X utf8`), fixed arguments, a clean environment,
+a fresh temporary home, a 60-second timeout and an 8 MiB combined
+stdout/stderr limit. Oversized output is incomplete, not truncated. The
+advisory tool uses a 120-second timeout and the same output cap. Custom
+proxy/CA and package-index environment settings are not inherited.
 
 Files that cannot be copied (symbolic links, files over 1 MB, unreadable
 files) are left out of the snapshot and reported as errors. Findings from
