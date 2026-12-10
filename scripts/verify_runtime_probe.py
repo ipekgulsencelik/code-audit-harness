@@ -37,7 +37,8 @@ def validate_controls(evidence: object, policy: SandboxPolicy) -> dict[str, bool
         return {}
     expected = {"uid", "euid", "gid", "egid", "groups", "no_new_privileges", "seccomp",
                 "capabilities", "interfaces", "cgroup", "cpu_max", "memory_max",
-                "swap_max", "pids_max", "mounts", "tmp_bytes", "shm_bytes"}
+                "swap_max", "pids_max", "mounts", "tmp_bytes", "shm_bytes",
+                "root_write", "workspace_write", "tmp_round_trip"}
     if set(evidence) != expected:
         return {}
     caps = evidence["capabilities"]
@@ -63,7 +64,10 @@ def validate_controls(evidence: object, policy: SandboxPolicy) -> dict[str, bool
             "cgroup_namespace": evidence["cgroup"] == "0::/",
             "cpu_limit": cpu_ok, "memory_limit": evidence["memory_max"] == str(policy.memory_mib * 1024 * 1024),
             "swap_limit": evidence["swap_max"] == "0", "pids_limit": evidence["pids_max"] == str(policy.pids),
-            "filesystem_mounts": filesystems}
+            "filesystem_mounts": filesystems,
+            "filesystem_behavior": (evidence["root_write"] == "read-only"
+                                    and evidence["workspace_write"] == "read-only"
+                                    and evidence["tmp_round_trip"] is True)}
 
 
 class _RuntimeProbe(_StoppedProbe):
@@ -93,7 +97,7 @@ class _RuntimeProbe(_StoppedProbe):
 def run_probe() -> dict:
     # No external policy/command/target input. This image is a test fixture only.
     policy = SandboxPolicy(FIXTURE_IMAGE)
-    result: dict = {"schema_version": 1, "status": "incomplete", "image_reference": FIXTURE_IMAGE,
+    result: dict = {"schema_version": 2, "status": "incomplete", "image_reference": FIXTURE_IMAGE,
                     "creation_attempted": False, "configuration_verified": False,
                     "execution_attempted": False, "execution_performed": False,
                     "effective_controls_verified": False, "cleanup_verified": False,
