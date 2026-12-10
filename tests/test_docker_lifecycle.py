@@ -95,3 +95,16 @@ class DockerLifecycleTest(unittest.TestCase):
     def test_absence_failure_reports_stage(self):
         self.lifecycle.absent.return_value = False
         self.assertEqual(self.prepare()["failure_stage"], "absence")
+
+    def test_specific_mount_failures_preserve_worker_discard_evidence(self):
+        for category in ("mount-source-missing", "mount-propagation-rejected",
+                         "mount-recursive-readonly-rejected"):
+            with self.subTest(category=category):
+                self.lifecycle.create.side_effect = DockerTransportError("fixture", category)
+                result = self.prepare()
+                self.assertEqual(result["failure_stage"], "create")
+                self.assertEqual(result["failure_category"], category)
+                self.assertTrue(result["creation_attempted"])
+                self.assertFalse(result["cleanup_verified"])
+                self.assertEqual(result["status"], "incomplete")
+                self.lifecycle.remove.assert_not_called()
