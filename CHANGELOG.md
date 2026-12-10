@@ -8,6 +8,12 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Dependency integrity
+
+- Generate platform-specific verification dependency lock candidates from pip report v1, with strict origin, version, digest, direct pin and platform validation.
+- Verify candidate installs in clean Linux x86_64 environments for Python 3.11–3.13 using pip hash checking and dependency/tool smoke tests; upload successful evidence for review.
+- Add twelve synthetic-report regression tests. No automatic lock adoption, build reproducibility guarantee or default installation changes.
+
 ### Process hardening and quality gate
 
 - Bound combined stdout/stderr from registered Python verification and advisory tools to 8 MiB; fail closed on overflow and timeouts. Isolate tool environments and temporary homes. Add eleven trusted-fixture regression tests.
