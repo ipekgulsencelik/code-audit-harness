@@ -203,3 +203,9 @@ fixed program collects bounded kernel data; a separate pure validator checks
 eight control groups. Clean exit, exact identity and cleanup are mandatory.
 No generic runtime execution port or target input is exposed. The report does
 not claim comprehensive runtime verification.
+
+The fixed runtime evidence schema v2 adds a ninth, independent filesystem
+behavior group: EROFS for exclusive creation in the root and snapshot mount,
+and a successful create/read/delete round trip in /tmp. Mount observations
+cannot substitute for behavior. This uses the same fixed-program lifecycle,
+not a generic target execution interface.
