@@ -10,6 +10,8 @@ marked **Breaking**.
 
 ### Phase 3.3A — stopped isolation evidence
 
+- Initial push and PR live Docker checks passed reported configuration and cleanup validation; two Mypy index findings blocked the separate quality gate. Use explicit mount-list type narrowing without weakening validation and add a malformed-list regression test. Updated CI verification pending.
+
 - Verify the daemon-reported isolation configuration of the never-started probe, including selected resource, privilege, namespace, mount and fixed-command controls. Reject missing or mismatched required evidence.
 - Add a strict configuration_verified flag to the CI evidence schema v2 and nine regression tests. No container execution or runtime isolation claims; actual configuration validation awaits CI.
 
