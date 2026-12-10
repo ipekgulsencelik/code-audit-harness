@@ -107,7 +107,7 @@ def scoped_children(node: ast.AST, scope: AliasScope):
         inner = AliasScope(lexical_parent(scope), class_scope=isinstance(node, ast.ClassDef))
         if isinstance(node, (*FUNCTIONS, ast.Lambda)):
             bind_parameters(inner, node.args)
-        body = node.body if isinstance(node.body, list) else [node.body]
+        body: list[ast.AST] = [node.body] if isinstance(node, ast.Lambda) else list(node.body)
         body_ids = {id(child) for child in body}
         for child in ast.iter_child_nodes(node):
             yield child, inner if id(child) in body_ids else scope
