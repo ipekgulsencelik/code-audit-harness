@@ -4,12 +4,15 @@ on:
     branches:
       - main
       - security/real-docker-stopped-probe
+      - security/stopped-isolation-evidence
   pull_request:
     paths:
       - 'src/codeaudit/infrastructure/docker_*.py'
       - 'src/codeaudit/domain/sandbox.py'
       - 'config/stopped-probe-image.txt'
       - 'scripts/verify_stopped_probe.py'
+      - 'tests/test_docker_stopped_probe.py'
+      - 'tests/test_stopped_probe_evidence.py'
       - '.github/workflows/docker-stopped-probe.yml'
   workflow_dispatch:
 permissions:
@@ -38,7 +41,7 @@ jobs:
           cfg="$(mktemp -d "$RUNNER_TEMP/codeaudit-docker-fixture.XXXXXXXX")"
           # Explicit provisioning outside the harness, no start/run/exec.
           env -i PATH=/usr/bin:/bin HOME="$cfg" LANG=C /usr/bin/docker --config "$cfg" --host unix:///var/run/docker.sock pull --platform linux/amd64 "$image"
-      - name: Verify stopped container lifecycle
+      - name: Verify stopped container lifecycle and reported isolation
         run: |
           set -euo pipefail
           umask 077
