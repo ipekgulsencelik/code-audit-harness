@@ -81,7 +81,10 @@ class DockerPlanTest(unittest.TestCase):
     def test_reject_unverified_image_evidence(self):
         valid = {"Id": "sha256:" + "c" * 64, "RepoDigests": [IMAGE], "Os": "linux",
                  "Architecture": "amd64", "Config": {"Volumes": None}}
-        for override in ({"RepoDigests": []}, {"Os": "windows"}, {"Architecture": "arm64"},
-                         {"Config": {"Volumes": {"/data": {}}}}, {"Config": {}}, {"Id": "bad"}):
+        overrides: tuple[dict[str, object], ...] = (
+            {"RepoDigests": []}, {"Os": "windows"}, {"Architecture": "arm64"},
+            {"Config": {"Volumes": {"/data": {}}}}, {"Config": {}}, {"Id": "bad"},
+        )
+        for override in overrides:
             with self.subTest(override=override), self.assertRaises(ValueError):
                 validate_image_evidence(SandboxPolicy(IMAGE), [{**valid, **override}])
