@@ -7,6 +7,7 @@ on:
       - security/runtime-timeout-behavior
       - security/isolated-test-contract
       - security/isolated-bundle-integrity
+      - security/isolated-bundle-materialization
   pull_request:
     paths:
       - 'scripts/oom_probe_fixture.py'
@@ -19,6 +20,8 @@ on:
       - 'src/codeaudit/domain/isolated_bundle.py'
       - 'src/codeaudit/application/bundle_integrity.py'
       - 'tests/test_bundle_integrity.py'
+      - 'src/codeaudit/infrastructure/bundle_materialization.py'
+      - 'tests/test_bundle_materialization.py'
       - 'src/codeaudit/application/isolated_test_evidence.py'
       - 'tests/test_isolated_test_evidence.py'
       - 'config/stopped-probe-image.txt'
