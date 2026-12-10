@@ -126,7 +126,8 @@ exit-code priority remains unchanged.
 
 **Current state:** no target code is ever executed, and nothing below is
 wired into `bootstrap.py` or the `codeaudit` command. The static audit verdict
-does not depend on any of it.
+does not depend on any of it. CI-only fixed synthetic fixtures exercise selected
+runtime controls, OOM and cooperative termination; they never execute audited source.
 
 | Module | Phase | What it does |
 | --- | --- | --- |
@@ -243,3 +244,16 @@ SIGTERM stop and requires the fixture-specific exited state. Removal checks
 owned inactive state before non-force cleanup and absence verification.
 The evidence schema v1 complements runtime and OOM evidence; it is not a
 generic timeout or process-tree cancellation interface.
+
+## Phase 3.4A — isolated test contracts
+
+`domain/isolated_tests.py` defines immutable request/evidence types,
+execution outcomes, report consistency statuses and the reserved
+`IsolatedTestRunner` protocol. `application/isolated_test_evidence.py`
+checks exact request binding, outcome, safety flag types, bounded case
+accounting and normalized exit code. The domain and application remain
+I/O-free and inward-dependent. There is no concrete implementation of the
+runner protocol, no composition-root wiring and no target execution.
+A consistent reported verdict is not runtime authorization or the static
+quality gate. Independent host evidence and authenticated test inventory
+are future prerequisites.
