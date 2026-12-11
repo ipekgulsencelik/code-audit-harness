@@ -3,6 +3,7 @@ from dataclasses import asdict, replace
 import hashlib
 import json
 import os
+from typing import Any
 import unittest
 from unittest.mock import patch
 
@@ -44,8 +45,9 @@ class SignedApprovalTest(unittest.TestCase):
             self.signature = private.sign(signature_message("reviewer", self.raw))
         self.registry = TrustedSignerRegistry((self.signer,))
 
-    def assess(self, **changes):
-        kwargs = dict(signer_id="reviewer", signature=self.signature, signers=self.registry,
+    def assess(self, **changes: Any):
+        # Deliberately pass invalid runtime values in negative boundary tests.
+        kwargs: dict[str, Any] = dict(signer_id="reviewer", signature=self.signature, signers=self.registry,
                       store=self.store, now=150, candidate=self.request,
                       target=self.target, suite=self.suite)
         raw = changes.pop("raw", self.raw)
