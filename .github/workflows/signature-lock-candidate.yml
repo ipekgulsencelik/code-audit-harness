@@ -1,0 +1,43 @@
+name: Signature lock candidate
+on:
+  push:
+    branches:
+      - security/signed-run-approval
+    paths:
+      - 'requirements/signature-roots.txt'
+      - '.github/workflows/signature-lock-candidate.yml'
+      - 'scripts/generate_dependency_lock.py'
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python-version: ['3.11', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Resolve and render candidate
+        run: |
+          set -euo pipefail
+          python -m pip --isolated install --dry-run --ignore-installed --only-binary=:all: --index-url https://pypi.org/simple --report "$RUNNER_TEMP/signature-report.json" -r requirements/signature-roots.txt
+          python -m scripts.generate_dependency_lock --roots-file requirements/signature-roots.txt --report "$RUNNER_TEMP/signature-report.json" --python-version "${{ matrix.python-version }}" | tee "$RUNNER_TEMP/signature-lock.txt"
+      - name: Verify clean hash-checked installation
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/signature-venv"
+          "$RUNNER_TEMP/signature-venv/bin/python" -m pip --isolated install --ignore-installed --only-binary=:all: --require-hashes --index-url https://pypi.org/simple -r "$RUNNER_TEMP/signature-lock.txt"
+          "$RUNNER_TEMP/signature-venv/bin/python" -m pip check
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: signature-lock-py${{ matrix.python-version }}
+          path: |
+            ${{ runner.temp }}/signature-lock.txt
+            ${{ runner.temp }}/signature-report.json
+          if-no-files-found: error
