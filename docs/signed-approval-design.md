@@ -1,6 +1,7 @@
 # Phase 3.4B.4B — signed approval design
 
-Status: proposed; no signature verification or runtime authorization implemented.
+Status: implemented on the development branch; final CI and review pending.
+No runtime authorization is implemented.
 
 Use Ed25519 through a maintained cryptographic library, not a custom
 implementation. Preserve the dependency-free static gate; assess an optional
@@ -28,3 +29,16 @@ revocation, validity boundaries, missing verifier and bundle mismatch.
 Test both optional dependency installed and absent paths, the supported
 Python matrix, locked release builds and all four Docker workflows.
 No merge until implementation, tests and review are complete.
+
+## Verification evidence
+
+Candidate workflow 48655778518 produced and installed hash-locked cryptography
+51.0.1, cffi 2.1.1 and pycparser 3.12 on CPython 3.11, 3.12 and 3.13 Linux
+x86_64. The committed signature profile is separate from base package
+requirements. Harness CI tests the absence of the optional backend, then
+installs the exact locked wheels, runs pip check and pip-audit, and requires
+Ed25519 in the full test suite. Run 48656269110 recorded 498 passing tests
+without skips and no known signature dependency vulnerabilities on Python 3.12,
+but the multi-engine quality gate failed. Other matrix jobs did not complete.
+The test input typing correction and enhanced diagnostics require fresh CI.
+A passing signature is content approval evidence, not permission to execute.
