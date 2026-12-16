@@ -60,6 +60,7 @@ cat > "$fixture/data/pg_hba.conf" <<'HBA'
 local all fixture_admin trust
 local replication fixture_admin trust
 hostssl codeaudit_replay_test codeaudit_replay_worker 127.0.0.1/32 scram-sha-256
+hostssl codeaudit_replay_test codeaudit_wal_monitor 127.0.0.1/32 scram-sha-256
 hostssl codeaudit_trust_test codeaudit_trust_reader 127.0.0.1/32 scram-sha-256
 hostssl codeaudit_trust_test codeaudit_trust_publisher 127.0.0.1/32 scram-sha-256
 hostssl codeaudit_bound_test codeaudit_trust_reader 127.0.0.1/32 scram-sha-256
@@ -228,6 +229,22 @@ python tests/integration/test_postgres_recovery.py PostgresRecoveryTests.test_du
     -o "-h 127.0.0.1 -p 55432 -k $fixture/socket -c ssl=on -c ssl_cert_file=$fixture/server.pem -c ssl_key_file=$fixture/server.key -c password_encryption=scram-sha-256 -c fsync=on -c synchronous_commit=on" start
 python tests/integration/test_postgres_recovery.py PostgresRecoveryTests.test_after_recovery -v
 
+# Provision a distinct observation-only login before the physical backup.
+export CODEAUDIT_WAL_MONITOR_PASSWORD="$(openssl rand -hex 32)"
+"${admin[@]}" -d postgres <<'SQL'
+\getenv monitor_password CODEAUDIT_WAL_MONITOR_PASSWORD
+CREATE ROLE codeaudit_wal_monitor LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'monitor_password';
+GRANT pg_read_all_stats TO codeaudit_wal_monitor;
+GRANT CONNECT ON DATABASE codeaudit_replay_test TO codeaudit_wal_monitor;
+SQL
+"${admin[@]}" -d codeaudit_replay_test \
+    -c 'GRANT EXECUTE ON FUNCTION pg_catalog.pg_control_system() TO codeaudit_wal_monitor' \
+    -c 'GRANT EXECUTE ON FUNCTION pg_catalog.pg_control_checkpoint() TO codeaudit_wal_monitor'
+export CODEAUDIT_WAL_SYSTEM_IDENTIFIER="$("${admin[@]}" -d postgres -Atc 'SELECT system_identifier FROM pg_control_system()')"
+export CODEAUDIT_WAL_PARENT_TIMELINE="$("${admin[@]}" -d postgres -Atc 'SELECT timeline_id FROM pg_control_checkpoint()')"
+[[ "$CODEAUDIT_WAL_SYSTEM_IDENTIFIER" =~ ^[0-9]+$ ]]
+[[ "$CODEAUDIT_WAL_PARENT_TIMELINE" =~ ^[0-9]+$ ]]
+
 # Two independent data directories on the same disposable runner.
 # Do not configure synchronous commits until the standby backup is complete.
 "$bindir/pg_basebackup" -D "$fixture/standby" -R -X stream -w \
@@ -258,8 +275,24 @@ for attempt in $(seq 1 30); do
     sleep 1
 done
 [[ "$flushed" == 1 ]]
+# Wait for replay through the same fixed checkpoint, not a moving target.
+export CODEAUDIT_WAL_TEST_LSN="$lsn"
+replayed=0
+for attempt in $(seq 1 30); do
+    state=$("${standby_admin[@]}" -d postgres -Atc "SELECT coalesce(pg_last_wal_replay_lsn() >= '$lsn'::pg_lsn, false)")
+    if [[ "$state" == t ]]; then replayed=1; break; fi
+    sleep 1
+done
+[[ "$replayed" == 1 ]]
+python tests/integration/test_postgres_wal_live.py WalLiveTest.test_streaming_samples -v
+python tests/integration/test_postgres_wal_live.py WalLiveTest.test_monitor_cannot_write_claims -v
 # Explicitly fence the old fixture primary before promoting its standby.
 "$bindir/pg_ctl" -D "$fixture/data" -m immediate -w -t 30 stop
 python tests/integration/test_postgres_failover.py PostgresFailoverTests.test_stopped_primary_denied -v
+python tests/integration/test_postgres_wal_live.py WalLiveTest.test_old_primary_unavailable -v
 "$bindir/pg_ctl" -D "$fixture/standby" -w -t 30 promote
+# Force a checkpoint to expose the new timeline in the control file.
+"${standby_admin[@]}" -d postgres -c 'CHECKPOINT'
+python tests/integration/test_postgres_wal_live.py WalLiveTest.test_promoted_node_changes_role -v
 python tests/integration/test_postgres_failover.py PostgresFailoverTests.test_promoted_standby_preserves_claim -v
+unset CODEAUDIT_WAL_MONITOR_PASSWORD CODEAUDIT_WAL_SYSTEM_IDENTIFIER CODEAUDIT_WAL_PARENT_TIMELINE CODEAUDIT_WAL_TEST_LSN

@@ -286,3 +286,27 @@ No reader is wired into admission, promotion or reservation.
 PostgreSQL reference:
 - https://www.postgresql.org/docs/18/functions-info.html
 - https://www.postgresql.org/docs/18/monitoring-stats.html
+
+
+## Phase 3.4B.6F.4C — live WAL monitoring across fixture promotion
+
+Head fa13bae passed all seven push and seven PR workflows and Codex
+reported no major issues. The mandatory physical replication fixture
+provisions a separate monitoring login with CONNECT, explicit control
+function execution and pg_read_all_stats (a broad statistics privilege,
+not a production least-privilege certification). The role and grants
+are replicated before promotion. Four named live tests exercise the
+primary and streaming standby samples against a fixed independently
+captured system identifier, parent timeline and flush floor; role and
+cluster mismatch; denied direct claim mutations; old-primary outage;
+and changed role/timeline after controlled promotion and CHECKPOINT.
+The runner waits for replay through the fixed flush floor before
+sampling. Existing replay survival and duplicate denial tests remain
+mandatory. Fresh CI pending.
+
+This tests actual queries on two local data directories, not the full
+WalRecoveryObservation assessor, authenticated timeline history, a
+complete reconciled inventory, lost-claim restoration, restored
+redundancy or physical independent fencing. The stop/promotion is
+performed by the isolated fixture only. No production grants or
+runtime authorization are added.
