@@ -62,6 +62,9 @@ local replication fixture_admin trust
 hostssl codeaudit_replay_test codeaudit_replay_worker 127.0.0.1/32 scram-sha-256
 hostssl codeaudit_trust_test codeaudit_trust_reader 127.0.0.1/32 scram-sha-256
 hostssl codeaudit_trust_test codeaudit_trust_publisher 127.0.0.1/32 scram-sha-256
+hostssl codeaudit_bound_test codeaudit_trust_reader 127.0.0.1/32 scram-sha-256
+hostssl codeaudit_bound_test codeaudit_trust_publisher 127.0.0.1/32 scram-sha-256
+hostssl codeaudit_bound_test codeaudit_admission_worker 127.0.0.1/32 scram-sha-256
 host all all 127.0.0.1/32 reject
 HBA
 "$bindir/pg_ctl" -D "$fixture/data" -l "$fixture/server.log" -w -t 30 \
@@ -148,6 +151,26 @@ python tests/integration/test_postgres_witness_live.py PostgresWitnessLiveTests.
 "$bindir/pg_ctl" -D "$fixture/witness" -m fast -w -t 20 stop
 unset CODEAUDIT_WITNESS_READER_PASSWORD CODEAUDIT_WITNESS_PUBLISHER_PASSWORD
 python tests/integration/test_postgres_trust_live.py -v
+# Experimental unified trust/replay database; never a production fallback.
+export CODEAUDIT_ADMISSION_PASSWORD="$(openssl rand -hex 32)"
+"${admin[@]}" -d postgres <<'SQL'
+\getenv admission_password CODEAUDIT_ADMISSION_PASSWORD
+CREATE ROLE codeaudit_bound_owner NOLOGIN;
+CREATE ROLE codeaudit_admission_worker LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'admission_password';
+CREATE DATABASE codeaudit_bound_test OWNER codeaudit_bound_owner;
+REVOKE ALL ON DATABASE codeaudit_bound_test FROM PUBLIC;
+GRANT CONNECT ON DATABASE codeaudit_bound_test TO codeaudit_trust_reader, codeaudit_trust_publisher, codeaudit_admission_worker;
+SQL
+"${admin[@]}" -d codeaudit_bound_test \
+    -c 'SET ROLE codeaudit_bound_owner' \
+    -f deploy/replay-authority/001_reservations.sql \
+    -f deploy/trust-authority/001_generations.sql \
+    -f deploy/trust-authority/002_controlled_rotation.sql \
+    -c "INSERT INTO codeaudit_replay.manifest_claims (digest) VALUES ('sha256:' || repeat('d', 64))" \
+    -c "INSERT INTO codeaudit_trust.generations (generation, digest, not_before, expires_at) VALUES (1, 'sha256:' || repeat('a', 64), 100, 300)" \
+    -f deploy/trust-authority/003_atomic_reservation.sql
+python tests/integration/test_postgres_bound_live.py -v
+unset CODEAUDIT_ADMISSION_PASSWORD
 unset CODEAUDIT_TRUST_READER_PASSWORD CODEAUDIT_TRUST_PUBLISHER_PASSWORD
 
 # Exercise actual crash recovery, not a clean restart or a mocked outage.
