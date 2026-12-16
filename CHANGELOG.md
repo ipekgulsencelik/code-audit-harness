@@ -8,6 +8,10 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Phase 3.4B.4 — registered and signed approvals
+
+PR #50 verified the immutable approval pin registry with 487 tests on Python 3.11–3.13 and 18 successful CI jobs. The signed-approval adapter now binds a bounded manifest to a registered, active Ed25519 public key using a versioned domain-separated message, and separately requires an active approval pin and exact bundle matching. The static package remains dependency-free; a separate hash-locked CI profile installs the optional cryptography backend and checks advisories. CI run 48845842661 passed 498 tests without skips on all three supported Python versions and passed the multi-engine quality gate. The backend-absent test profile intentionally skips six cryptographic tests. No runtime authorization, durable replay prevention, protected registry provisioning or trusted clock implementation is provided. Registry identity is only as reliable as its independent provisioning. Fresh CI and review are required for subsequent changes.
+
 ### Phase 3.4B.3 — pinned run approval
 
 - Record PR #48's 466 passing tests across Python 3.11–3.13 and all 18 push/PR CI jobs. Add bounded strict JSON manifest verification against an independent protected SHA-256 pin, exact policy/request binding and actual bundle digest comparison. No implicit approval or execution authorization.
