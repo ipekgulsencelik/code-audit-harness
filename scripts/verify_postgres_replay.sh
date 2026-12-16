@@ -117,6 +117,8 @@ SQL
     --auth-local=trust --auth-host=scram-sha-256 > "$fixture/witness-initdb.log"
 cat > "$fixture/witness/pg_hba.conf" <<'HBA'
 local all fixture_witness_admin trust
+hostssl codeaudit_writer_test codeaudit_writer_reader 127.0.0.1/32 scram-sha-256
+hostssl codeaudit_writer_test codeaudit_writer_publisher 127.0.0.1/32 scram-sha-256
 hostssl codeaudit_trust_test codeaudit_trust_reader 127.0.0.1/32 scram-sha-256
 hostssl codeaudit_trust_test codeaudit_trust_publisher 127.0.0.1/32 scram-sha-256
 hostssl codeaudit_bound_test codeaudit_trust_reader 127.0.0.1/32 scram-sha-256
@@ -183,6 +185,33 @@ SQL
     -c "INSERT INTO codeaudit_trust.generations (generation, digest, not_before, expires_at) VALUES (1, 'sha256:' || repeat('a', 64), 100, 300)"
 python tests/integration/test_postgres_bound_pre_admission_live.py -v
 python tests/integration/test_postgres_bound_live.py -v
+
+# Writer metadata has a dedicated database and roles on the witness cluster.
+# These synthetic node identities do not describe or fence physical primaries.
+export CODEAUDIT_WRITER_READER_PASSWORD="$(openssl rand -hex 32)"
+export CODEAUDIT_WRITER_PUBLISHER_PASSWORD="$(openssl rand -hex 32)"
+"${witness_admin[@]}" -d postgres <<'SQL'
+\getenv reader_password CODEAUDIT_WRITER_READER_PASSWORD
+\getenv publisher_password CODEAUDIT_WRITER_PUBLISHER_PASSWORD
+CREATE ROLE codeaudit_writer_owner NOLOGIN;
+CREATE ROLE codeaudit_writer_reader LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'reader_password';
+CREATE ROLE codeaudit_writer_publisher LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'publisher_password';
+CREATE DATABASE codeaudit_writer_test OWNER codeaudit_writer_owner;
+REVOKE ALL ON DATABASE codeaudit_writer_test FROM PUBLIC;
+GRANT CONNECT ON DATABASE codeaudit_writer_test TO codeaudit_writer_reader, codeaudit_writer_publisher;
+SQL
+"${witness_admin[@]}" -d codeaudit_writer_test \
+    -c 'SET ROLE codeaudit_writer_owner' \
+    -f deploy/writer-authority/001_epochs.sql \
+    -c "INSERT INTO codeaudit_writer.epochs VALUES ('sha256:' || repeat('a', 64), 1, 1, 'node-a', 'node-b', 'sha256:' || repeat('b', 64))"
+python tests/integration/test_postgres_writer_epoch_live.py WriterEpochLiveTest.test_privileges -v
+python tests/integration/test_postgres_writer_epoch_live.py WriterEpochLiveTest.test_predecessor_and_concurrent_successors -v
+"$bindir/pg_ctl" -D "$fixture/witness" -m immediate -w -t 30 stop
+python tests/integration/test_postgres_writer_epoch_live.py WriterEpochLiveTest.test_during_outage -v
+"$bindir/pg_ctl" -D "$fixture/witness" -l "$fixture/witness.log" -w -t 30 \
+    -o "$witness_options" start
+python tests/integration/test_postgres_writer_epoch_live.py WriterEpochLiveTest.test_after_recovery -v
+unset CODEAUDIT_WRITER_READER_PASSWORD CODEAUDIT_WRITER_PUBLISHER_PASSWORD
 "$bindir/pg_ctl" -D "$fixture/witness" -m fast -w -t 20 stop
 unset CODEAUDIT_WITNESS_READER_PASSWORD CODEAUDIT_WITNESS_PUBLISHER_PASSWORD
 unset CODEAUDIT_ADMISSION_PASSWORD

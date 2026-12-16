@@ -135,3 +135,23 @@ The owner and publisher remain trusted. No fencing, authenticated recovery
 report, WAL continuity proof, independent rollback protection or runtime
 admission is implemented. No existing reservation path is connected to
 this metadata.
+
+
+## Phase 3.4B.6F.2B — live writer metadata fixture
+
+Head 382dfff passed all seven push and seven PR workflows and Codex
+reported no major issues. The mandatory disposable PostgreSQL runner now
+provisions the writer schema in a dedicated database on the separately
+initialized witness cluster, with distinct credentials and explicit
+bootstrap. Four named live cases check role restrictions, exact
+predecessor matching, concurrent competing successors (one winner),
+stale predecessor denial, unavailability and recovery of committed
+epoch/checkpoint metadata after an immediate database stop. The fixture
+runs each crash stage in a separate Python process. Fresh CI pending.
+
+The node names and timelines in these records are synthetic. This is a
+metadata persistence test, not a real primary promotion or independent
+failure-domain certification. The witness cluster shares the disposable
+runner and test CA. Physical fencing, authenticated recovery evidence,
+WAL ancestry and durability receipts, protection against restored stale
+backups, and binding reservations to writer epochs remain outstanding.
