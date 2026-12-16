@@ -9,7 +9,10 @@ import unittest
 from unittest.mock import Mock
 
 from codeaudit.domain.trust_anchor import TrustAnchor
-from codeaudit.infrastructure.witnessed_trust import load_witnessed_trust_snapshot
+from codeaudit.domain.trusted_time import TrustedTimeWindow
+from codeaudit.infrastructure.witnessed_trust import (
+    load_temporally_witnessed_trust_snapshot, load_witnessed_trust_snapshot,
+)
 
 
 @unittest.skipUnless(os.name == "posix", "private snapshot requires POSIX")
@@ -112,3 +115,56 @@ class WitnessedTrustTest(unittest.TestCase):
         self.path.write_bytes(b"{}")
         with self.assertRaises(ValueError):
             self.load()
+
+    def test_temporal_validity(self) -> None:
+        clock = Mock()
+        clock.read.side_effect = [TrustedTimeWindow(150, 151), TrustedTimeWindow(152, 153)]
+        result = load_temporally_witnessed_trust_snapshot(
+            self.path, authority=self.authority, witness=self.witness, clock=clock,
+        )
+        self.assertEqual(result.generation, 7)
+        self.assertEqual(clock.read.call_count, 2)
+
+    def test_temporal_uncertainty_crosses_expiry(self) -> None:
+        clock = Mock()
+        clock.read.return_value = TrustedTimeWindow(198, 200)
+        with self.assertRaises(ValueError):
+            load_temporally_witnessed_trust_snapshot(
+                self.path, authority=self.authority, witness=self.witness, clock=clock,
+            )
+
+    def test_temporal_expiry_during_read(self) -> None:
+        clock = Mock()
+        clock.read.side_effect = [TrustedTimeWindow(198, 199), TrustedTimeWindow(199, 200)]
+        with self.assertRaises(ValueError):
+            load_temporally_witnessed_trust_snapshot(
+                self.path, authority=self.authority, witness=self.witness, clock=clock,
+            )
+
+    def test_temporal_clock_regression(self) -> None:
+        clock = Mock()
+        clock.read.side_effect = [TrustedTimeWindow(150, 151), TrustedTimeWindow(149, 150)]
+        with self.assertRaises(ValueError):
+            load_temporally_witnessed_trust_snapshot(
+                self.path, authority=self.authority, witness=self.witness, clock=clock,
+            )
+
+    def test_temporal_missing_clock_denied(self) -> None:
+        clock = Mock()
+        clock.read.return_value = None
+        with self.assertRaises(ValueError):
+            load_temporally_witnessed_trust_snapshot(
+                self.path, authority=self.authority, witness=self.witness, clock=clock,
+            )
+        self.authority.current.assert_not_called()
+
+    def test_temporal_witness_change_denied(self) -> None:
+        clock = Mock()
+        clock.read.return_value = TrustedTimeWindow(150, 151)
+        self.witness.current.side_effect = [
+            self.anchor, replace(self.anchor, generation=8),
+        ]
+        with self.assertRaises(ValueError):
+            load_temporally_witnessed_trust_snapshot(
+                self.path, authority=self.authority, witness=self.witness, clock=clock,
+            )
