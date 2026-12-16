@@ -1,10 +1,18 @@
 """Real Ed25519 signatures; synthetic independent observations and time."""
+from __future__ import annotations
+
 from dataclasses import replace
+import os
 import unittest
 from unittest.mock import Mock
 
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+try:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+except ImportError:
+    if os.environ.get("CODEAUDIT_REQUIRE_ED25519") == "1":
+        raise
+    Ed25519PrivateKey = None
 
 from codeaudit.domain.trusted_time import TrustedTimeWindow
 from codeaudit.domain.writer_epoch import RecoveryObservation, WriterEpoch, WriterEpochRecord
@@ -13,6 +21,7 @@ from codeaudit.infrastructure.signed_recovery_evidence import (
 )
 
 
+@unittest.skipIf(Ed25519PrivateKey is None, "optional Ed25519 backend unavailable")
 class SignedRecoveryEvidenceTest(unittest.TestCase):
     def setUp(self) -> None:
         namespace = "sha256:" + "a" * 64

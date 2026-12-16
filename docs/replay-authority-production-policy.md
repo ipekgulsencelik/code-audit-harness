@@ -365,3 +365,18 @@ service or network transport. Actual independent observations, signer
 key lifecycle, guarded time and bounded exchanges remain deployment
 requirements. No proof of physical fencing, actual WAL durability or
 authorization is added. No reservation, promotion or runtime wiring.
+
+
+## Stabilization — optional Ed25519 test discovery
+
+Synchronized head b30c00d passed all fifteen workflows after an initial
+OOM probe returned INCOMPLETE (exit 137 without positive OOMKilled evidence).
+The failed workflow succeeded on rerun; root cause remains unconfirmed.
+No OOM criteria were relaxed. Codex found a P2 regression in optional
+cryptography test discovery. Recovery and WAL signature tests now skip
+when the optional backend is absent, with postponed annotations, and
+raise on missing imports when CODEAUDIT_REQUIRE_ED25519=1. CI exercises
+signature test discovery before backend installation and checks mandatory
+missing-backend denial in both affected modules. The existing installed
+backend full suite and live fixture remain mandatory. Fresh CI pending.
+No authorization or merge change.
