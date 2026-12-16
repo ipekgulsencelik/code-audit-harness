@@ -430,3 +430,26 @@ A valid report is not proof of fencing, durability or atomic current
 writer enforcement. No reservation, promotion, admission or execution
 authorization is introduced. Physical fencing and genuine network
 partition acceptance remain outstanding.
+
+
+## Phase 3.4B.6F.5C — bounded TLS writer-view transport
+
+Head 3a3e160 passed all fifteen workflows; the Python 3.12 PR job ran
+841 tests and passed the multi-engine gate. Codex reported no major
+issues. This increment adds a 2048-byte writer-view frame with a
+four-byte length, canonical ASCII JSON, a detached 64-byte signature
+and zero padding. Decoding reconstructs the strict domain contracts and
+requires exact canonical re-encoding. The existing TLS challenge
+transport supplies TLS 1.3 server identity verification with a protected
+CA, numeric IPv4 endpoint, one 32-byte challenge and a shared 1.5-second
+exchange deadline. Ten codec and mocked transport tests exercise valid
+and maximum-size views, malformed and substituted fields, padding,
+fragmentation, truncation and deadline denial. Fresh CI pending.
+
+This adapter reads exactly one frame, not EOF or the absence of trailing
+wire bytes. It does not independently verify signatures; use it with the
+existing SignedWriterViewVerifier. Actual TLS signer integration,
+client authentication policy, independent endpoint and key provisioning,
+live independent observations, genuine partitions, physical fencing and
+atomic writer enforcement remain outstanding. No admission, promotion,
+reservation or execution authorization is introduced.
