@@ -90,6 +90,7 @@ export PSYCOPG_IMPL=binary
 export CODEAUDIT_TIME_TEST_CERT="$fixture/server.pem"
 export CODEAUDIT_TIME_TEST_KEY="$fixture/server.key"
 python tests/integration/test_tls_time_live.py -v
+python tests/integration/test_tls_recovery_live.py -v
 unset CODEAUDIT_TIME_TEST_CERT CODEAUDIT_TIME_TEST_KEY
 python -m unittest discover -s tests/integration -p test_postgres_live.py -v
 

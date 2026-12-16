@@ -210,3 +210,22 @@ key lifecycle, external fencing, physical independence or runtime
 authorization is established. The existing live time TLS fixture remains
 mandatory. The next increment should exercise both recovery endpoints
 with real TLS and signatures before advancing to WAL durability.
+
+
+## Phase 3.4B.6F.3C — live recovery TLS fixture
+
+Head 814e580 passed all seven push and seven PR workflows and Codex
+reported no major issues. The mandatory disposable runner now exercises
+seven live recovery TLS cases alongside the existing time protocol.
+Two loopback listeners use real TLS 1.3, separate Ed25519 signing keys,
+fresh verifier challenges and bounded frame decoding. Tests cover
+matching signed reports with all authorization flags false, stale
+challenge rejection, wrong signing key despite valid TLS, expired
+reports, wrong CA, wrong hostname and truncated frame. Fresh CI pending.
+
+The listeners intentionally share the disposable certificate/CA, process
+and runner; time and physical topology are synthetic. This demonstrates
+protocol composition, not independent production signers or enforcement
+of external fencing. Production signer deployment, independent keys and
+certificate lifecycle, actual fence evidence, WAL ancestry and durability,
+and binding reservations to the active writer epoch remain outstanding.
