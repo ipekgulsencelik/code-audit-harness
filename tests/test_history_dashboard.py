@@ -1,4 +1,6 @@
 """History, comparison boundaries and actual offline CLI output."""
+from base64 import b64encode
+import hashlib
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
 from io import StringIO
@@ -11,6 +13,7 @@ from codeaudit.application.audit import AuditRequest
 from codeaudit.cli import main
 from codeaudit.domain.models import Finding, Report, Severity
 from codeaudit.infrastructure.history import record
+from codeaudit.presentation.dashboard_controls import SCRIPT
 from codeaudit.presentation.html_report import render_html
 
 
@@ -32,8 +35,24 @@ class HistoryTest(unittest.TestCase):
         history = record(self.directory, self.request, changed)
         self.assertEqual((len(history.added), history.retained, len(history.absent)), (1, 1, 2))
         html = render_html(changed, history=history)
-        self.assertNotIn("<script>", html)
+        self.assertEqual(html.count("<script"), 1)
+        self.assertIn("<script>" + SCRIPT + "</script>", html)
+        digest = b64encode(hashlib.sha256(SCRIPT.encode()).digest()).decode()
+        self.assertIn(f"script-src 'sha256-{digest}';", html)
+        self.assertNotIn("<script>.py", html)
         self.assertIn("&lt;script&gt;", html)
+
+    def test_controls_are_dashboard_only(self) -> None:
+        plain = render_html(self.report)
+        self.assertNotIn("<script", plain)
+        self.assertNotIn("script-src", plain)
+        history = record(self.directory, self.request, self.report)
+        page = render_html(self.report, history=history)
+        for key in ("query", "order", "severity", "from", "through", "clear-dates", "clear-findings"):
+            self.assertEqual(page.count(f'id="{key}"'), 1)
+        self.assertIn(f'data-day="{history.recent[0].utc[:10]}"', page)
+        self.assertIn('id="filters" hidden', page)
+        self.assertNotIn('innerHTML', SCRIPT)
 
     def test_fail_with_errors_blocks_both_comparisons(self) -> None:
         record(self.directory, self.request, self.report)
