@@ -51,6 +51,8 @@ on:
       - 'src/codeaudit/domain/trust_witness.py'
       - 'src/codeaudit/domain/trusted_time.py'
       - 'src/codeaudit/infrastructure/guarded_clock.py'
+      - 'src/codeaudit/infrastructure/signed_time_source.py'
+      - 'tests/test_signed_time_source.py'
       - 'tests/test_guarded_clock.py'
       - 'src/codeaudit/infrastructure/witnessed_trust.py'
       - 'tests/test_witnessed_trust.py'
