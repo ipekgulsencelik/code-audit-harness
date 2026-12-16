@@ -8,7 +8,9 @@ import argparse
 from collections import Counter
 import hashlib
 from importlib.metadata import distribution
+from io import BytesIO
 import json
+import tokenize
 import platform
 from statistics import median
 from time import perf_counter
@@ -30,7 +32,8 @@ def benchmark(name: str, repeats: int) -> dict[str, object]:
             raise ValueError("Expected package-relative source paths")
         raw = path.read_binary()
         digest.update(path.as_posix().encode() + b"\0" + hashlib.sha256(raw).digest())
-        sources.append((path.as_posix(), raw.decode("utf-8-sig")))
+        encoding, _ = tokenize.detect_encoding(BytesIO(raw).readline)
+        sources.append((path.as_posix(), raw.decode(encoding)))
 
     strategies = default_strategies()
 
