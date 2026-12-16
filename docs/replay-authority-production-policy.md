@@ -571,3 +571,25 @@ integration, persistent hold enforcement, release protocol, or
 physical fencing proof exists yet. No authorization flags are enabled.
 Actual out-of-band enforcement and independent production acceptance
 remain blockers.
+
+
+## Phase 3.4B.6F.5E.2 — authenticated fence observations
+
+Head 0bd9a68 passed all fifteen workflows, 863 regression tests,
+and the multi-engine gate. Codex reported no major issues.
+The new verifier binds complete fence observations to a dedicated
+versioned message domain, observer role and fresh 32-byte challenge.
+Distinct pinned Ed25519 public keys verify controller and witness
+before reading guarded time and applying the existing fence evidence
+policy. Fourteen synthetic tests (twelve real-signature tests and two
+backend-independent boundary tests) cover replay, substitutions,
+tampering, wrong signer/role, incomplete controls, expiry, missing
+backend, and unavailable observers without retry. Mandatory-backend
+discovery is included in CI. Fresh CI pending.
+
+Signers must actually collect fresh out-of-band observations after
+receiving the challenge; distinct keys do not prove independent
+failure domains. Trusted plan/hold provisioning, protected key
+lifecycle, bounded authenticated transport and actual persistent
+fence enforcement remain outstanding. No provider operation, release,
+promotion, admission, reservation or execution authorization is added.

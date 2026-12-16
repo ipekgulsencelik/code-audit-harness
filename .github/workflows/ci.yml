@@ -30,7 +30,7 @@ jobs:
 
           env = dict(os.environ, CODEAUDIT_REQUIRE_ED25519="1")
           for module in ("test_signed_recovery_evidence.py", "test_signed_wal_evidence.py",
-                         "test_signed_writer_view.py"):
+                         "test_signed_writer_view.py", "test_signed_fence_evidence.py"):
               result = subprocess.run(
                   [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", module, "-v"],
                   env=env, capture_output=True, text=True, timeout=30,
