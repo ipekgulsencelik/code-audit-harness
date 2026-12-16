@@ -13,13 +13,8 @@ _CURRENT = (
     "FROM codeaudit_trust.generations ORDER BY generation DESC LIMIT 1"
 )
 _APPEND = (
-    "INSERT INTO codeaudit_trust.generations "
-    "(digest, generation, not_before, expires_at) "
-    "SELECT %s, %s::bigint, %s::bigint, %s::bigint "
-    "FROM codeaudit_trust.generations "
-    "WHERE generation = %s::bigint AND digest = %s "
-    "AND generation = (SELECT max(generation) FROM codeaudit_trust.generations) "
-    "ON CONFLICT DO NOTHING RETURNING digest, generation::text"
+    "SELECT digest, generation FROM codeaudit_trust.rotate("
+    "%s::text, %s::bigint, %s::bigint, %s::bigint, %s::bigint, %s::text)"
 )
 
 
