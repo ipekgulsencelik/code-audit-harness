@@ -143,3 +143,33 @@ publication, trusted time, network deadlines or atomic admission across
 rotation. Repeated reads reduce but do not eliminate time-of-check/time-of-use
 races; simultaneous rollback of both sources remains outside this guarantee.
 No execution authority is introduced. New CI and security review are pending.
+
+## Durable witness candidate and witnessed publication
+
+Run 49824194083 passed 589 regression tests and 22 live tests per Python
+version (611 total); all nine push jobs passed. The new application use case
+requires exact predecessor agreement, commits the witness first, verifies
+its successor, then commits the authority and reads back both full anchors.
+Only exact True acknowledgements are accepted. Partial or ambiguous writes
+are denied without compensation, rollback of the committed generation,
+or automatic retry. A mismatch blocks the witnessed loader; an operator
+must reconcile reviewed metadata and staged snapshot bytes. A successful
+publication is not runtime authorization or an atomic distributed commit.
+
+The new live fixture separately initializes a PostgreSQL witness cluster
+on port 55434, with distinct storage directory, admin identity and randomly
+generated reader/publisher credentials. It reuses the existing controlled
+rotation migrations and adapters, rather than implementing a second database
+protocol. Two named live tests check successful dual publication and snapshot
+loading, partial publication denial, and retained witness state after an
+immediate shutdown/restart. Eight additional unit tests exercise ordering,
+predecessor agreement, ambiguous acknowledgement and readback failures.
+The new 621-test package awaits CI verification.
+
+The witness and authority still share one CI runner, OS account and test TLS
+certificate/CA. This does not establish independent production failure domains
+or resistance to coordinated rollback. Production needs independently managed
+storage and identities, trusted bootstrap, authenticated snapshot staging and
+publication, bounded service calls, trusted time, fencing, recovery procedure
+and atomic admission policy. This fixture deliberately simulates an incomplete
+publication, not an actual backup restore. It does not authorize execution.
