@@ -2,6 +2,7 @@
 from collections import Counter
 from html import escape
 
+from ..domain.history import History
 from ..domain.models import Finding, Report, Severity
 
 _STYLE = """
@@ -35,7 +36,37 @@ def _finding(item: Finding) -> str:
     )
 
 
-def render_html(report: Report) -> str:
+def _timeline(history: History) -> str:
+    parts = ['<section><h2>Audit dashboard</h2>']
+    if history.reason:
+        parts.append(f'<p>{_text(history.reason)}</p>')
+    else:
+        parts.append(f'<p><strong>{len(history.added)} new</strong> · '
+                     f'{history.retained} unchanged · {len(history.absent)} no longer observed</p>')
+        parts.append('<p>Matching uses rule, severity, file and line. Moving code can '
+                     'change the result. Disappearance does not confirm a fix.</p>')
+        for title, items in (("New locations", history.added),
+                             ("No longer observed", history.absent)):
+            if items:
+                parts.append(f'<details><summary>{title} ({len(items)})</summary><ul>')
+                parts.extend(f'<li>{_text(rule)} · {_text(level)} · '
+                             f'<code>{_text(path)}:{line}</code></li>'
+                             for rule, level, path, line in items)
+                parts.append('</ul></details>')
+    parts.append('<h3>Recent runs · UTC · newest first</h3>')
+    maximum = max([1] + [run.total for run in history.recent if run.complete])
+    for run in history.recent:
+        parts.append(f'<p>#{run.number} · {_text(run.utc)} · <b>{_text(run.verdict)}</b> · '
+                     f'{run.files} files · {run.total} findings</p>')
+        if run.complete:
+            parts.append(f'<meter aria-label="Findings in run {run.number}" '
+                         f'max="{maximum}" value="{run.total}"></meter>')
+        else:
+            parts.append('<strong>Partial evidence</strong>')
+    return "".join(parts) + "</section>"
+
+
+def render_html(report: Report, *, history: History | None = None) -> str:
     """Use the domain verdict even when blocking findings coexist with errors."""
     status = ("PASS", "FAIL", "INCOMPLETE")[report.exit_code]
     total = len(report.findings)
@@ -51,6 +82,8 @@ def render_html(report: Report) -> str:
         f'{len(report.errors)} errors</p><p>Fail threshold {report.fail_on.name} · '
         f'Triage score {report.risk_score}/100</p></header>',
     ]
+    if history is not None:
+        parts.append(_timeline(history))
     if report.errors:
         parts.append('<aside><h2>Incomplete evidence</h2>')
         parts.extend(f'<p>{_text(error)}</p>' for error in report.errors)
