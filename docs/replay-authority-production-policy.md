@@ -453,3 +453,25 @@ client authentication policy, independent endpoint and key provisioning,
 live independent observations, genuine partitions, physical fencing and
 atomic writer enforcement remain outstanding. No admission, promotion,
 reservation or execution authorization is introduced.
+
+
+## Phase 3.4B.6F.5D.1 — live TLS writer-view fault integration
+
+Head c1b570f passed all fifteen workflows; the Python 3.12 PR job ran
+851 regression tests and passed the multi-engine gate. Codex reported
+no major issues. The next increment composes the signed writer verifier
+and fixed-frame TLS transport using real ephemeral loopback TCP/TLS
+listeners and distinct Ed25519 signer keys. Twelve mandatory fixture
+tests exercise positive matching without authorization, refused
+controller/witness connections, disconnect, truncation, stalled
+response deadline, signed conflicting primary and stale epoch, replay
+across separate connections, wrong signer, expiration, and wrong
+CA/hostname (two subcases). The existing disposable CI fixture runs
+these tests before releasing its certificate files. Fresh CI pending.
+
+This fixture uses one runner, one certificate/CA and process, and
+synthetic time, authority and WAL values. It is evidence of transport
+fault rejection, not actual independent failure domains, database
+network partition, physical fencing, replica durability, real signer
+deployment or atomic writer enforcement. No production authorization
+or grants are added. Actual partition/fencing acceptance is outstanding.
