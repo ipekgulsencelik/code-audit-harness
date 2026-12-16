@@ -69,3 +69,13 @@ export CODEAUDIT_POSTGRES_TEST_CA="$fixture/ca.pem"
 export CODEAUDIT_POSTGRES_TEST_OTHER_CA="$fixture/other.pem"
 export PSYCOPG_IMPL=binary
 python -m unittest discover -s tests/integration -p test_postgres_live.py -v
+
+# Exercise actual crash recovery, not a clean restart or a mocked outage.
+# The only cluster stopped here is the freshly created private fixture.
+export CODEAUDIT_POSTGRES_RECOVERY_DIGEST="sha256:$(openssl rand -hex 32)"
+python -m unittest discover -s tests/integration -p test_postgres_recovery.py -k test_before_crash -v
+"$bindir/pg_ctl" -D "$fixture/data" -m immediate -w -t 30 stop
+python -m unittest discover -s tests/integration -p test_postgres_recovery.py -k test_during_outage -v
+"$bindir/pg_ctl" -D "$fixture/data" -l "$fixture/server.log" -w -t 30 \
+    -o "-h 127.0.0.1 -p 55432 -k $fixture/socket -c ssl=on -c ssl_cert_file=$fixture/server.pem -c ssl_key_file=$fixture/server.key -c password_encryption=scram-sha-256 -c fsync=on -c synchronous_commit=on" start
+python -m unittest discover -s tests/integration -p test_postgres_recovery.py -k test_after_recovery -v
