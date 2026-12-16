@@ -51,6 +51,8 @@ on:
       - 'src/codeaudit/domain/trust_witness.py'
       - 'src/codeaudit/infrastructure/witnessed_trust.py'
       - 'tests/test_witnessed_trust.py'
+      - 'src/codeaudit/application/witnessed_rotation.py'
+      - 'tests/test_witnessed_rotation.py'
       - 'src/codeaudit/infrastructure/postgres_trust_authority.py'
       - 'tests/test_postgres_trust_authority.py'
       - 'deploy/trust-authority/**'
