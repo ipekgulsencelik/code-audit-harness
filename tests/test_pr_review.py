@@ -81,6 +81,19 @@ class SnapshotTest(unittest.TestCase):
         result = review(self.root, self.base, self.commit())
         self.assertEqual([(f.path, f.line) for f in result.findings], [("new.py", 2)])
 
+    def test_repeated_finding_emitted_once(self):
+        self.file.write_text("assert ready\nassert valid\n", encoding="utf-8")
+        head = self.commit()
+        item = Finding("REL002", Severity.MEDIUM, "app.py", 2, "Example", "Fix")
+        with patch("scripts.review_pull_request.audit_git") as audit:
+            audit.return_value.base_commit = self.base
+            audit.return_value.head_commit = head
+            audit.return_value.findings = (item, item)
+            audit.return_value.files_scanned = 1
+            audit.return_value.errors = ()
+            result = review(self.root, self.base, head)
+        self.assertEqual(result.findings, (item,))
+
     def test_delete_only(self):
         self.file.unlink()
         self.assertEqual(review(self.root, self.base, self.commit()), Review((), 0, False))
