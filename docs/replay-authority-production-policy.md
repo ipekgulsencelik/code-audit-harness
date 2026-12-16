@@ -77,3 +77,34 @@ implemented and verified.
 References:
 - https://www.postgresql.org/docs/current/runtime-config-replication.html
 - https://www.postgresql.org/docs/current/warm-standby.html
+
+
+## Phase 3.4B.6F.1 — recovery evidence contract
+
+The preceding composed fixture and credential-name correction (d375da4)
+passed all seven push and seven PR workflows. The first HA increment
+introduces immutable writer topology and recovery report records plus a pure
+consistency assessor. It requires the same independently provisioned replay
+namespace, exact next writer epoch, increasing PostgreSQL timeline, promotion
+of the designated standby, and a replacement standby distinct from the old
+primary. Reintroducing the old primary is intentionally outside this initial
+conservative policy.
+
+Controller and witness reports must agree with one another and the separately
+trusted previous/proposed epochs and continuity checkpoint digest. Every
+reported control must be explicitly true: admission disabled, old primary
+fenced, all claims reconciled, ambiguous claims consumed, redundancy restored,
+and independent failure domains. Nine regression tests cover matching evidence,
+missing or disagreeing reports, invalid transitions, checkpoint mismatch,
+malformed data and missing controls. Fresh CI is pending.
+
+This checks consistency of supplied records only. A digest is not proof of
+claim continuity; booleans are not fencing mechanisms; a higher timeline
+does not prove WAL ancestry. The assessor cannot authenticate reports,
+establish independence, prove current topology or authorize any action.
+The result has promotion_authorized, admission_authorized and
+execution_authorized permanently false. No adapter or runtime path consumes
+this assessment. External fencing, protected epoch and checkpoint persistence,
+authenticated observations, WAL ancestry and durability verification,
+partition/restore tests, and binding the reservation to the active writer
+epoch remain release blockers.
