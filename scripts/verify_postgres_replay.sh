@@ -95,6 +95,7 @@ SQL
 "${admin[@]}" -d codeaudit_trust_test \
     -c 'SET ROLE codeaudit_trust_owner' \
     -f deploy/trust-authority/001_generations.sql \
+    -f deploy/trust-authority/002_controlled_rotation.sql \
     -c "INSERT INTO codeaudit_trust.generations (generation, digest, not_before, expires_at) VALUES (1, 'sha256:' || repeat('a', 64), 100, 300)"
 python tests/integration/test_postgres_trust_live.py -v
 unset CODEAUDIT_TRUST_READER_PASSWORD CODEAUDIT_TRUST_PUBLISHER_PASSWORD
