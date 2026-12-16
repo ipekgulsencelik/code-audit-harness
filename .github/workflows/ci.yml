@@ -30,6 +30,18 @@ jobs:
           python -m pip check
       - name: Audit locked signature dependencies
         run: pip-audit --require-hashes -r "$(python -m scripts.check_dependency_lock --profile signature)"
+      - name: Install locked PostgreSQL replay driver
+        run: |
+          set -euo pipefail
+          lock="$(python -m scripts.check_dependency_lock --profile replay-postgres)"
+          python -m pip --isolated install --disable-pip-version-check --no-input --no-cache-dir --ignore-installed --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r "$lock"
+          python -m pip check
+      - name: Audit PostgreSQL driver packages
+        run: pip-audit --require-hashes -r "$(python -m scripts.check_dependency_lock --profile replay-postgres)"
+      - name: Verify required binary driver
+        env:
+          PSYCOPG_IMPL: binary
+        run: python -c 'import psycopg; from psycopg import pq; assert psycopg.__version__ == "3.3.10" and pq.__impl__ == "binary"'
       - name: Run full test suite with mandatory signature backend
         env:
           CODEAUDIT_REQUIRE_ED25519: '1'
