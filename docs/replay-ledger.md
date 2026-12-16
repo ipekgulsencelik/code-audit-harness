@@ -176,3 +176,26 @@ can still be lost if the independent authority storage is restored or an
 asynchronous replica is promoted. Safe production operation needs an explicit
 replication, fencing, and recovery policy. The new three tests await CI and
 security review. No runtime authorization has been introduced.
+
+## Controlled synchronous standby promotion
+
+CI run 49808044882 passed 542 regression tests, seven live tests and three
+named crash-recovery tests on each supported Python version (552 total),
+with all nine push jobs successful. The next fixture increment creates a
+second PostgreSQL instance from a streaming base backup, explicitly waits
+for a named synchronous standby and verifies WAL flush through the acknowledged
+reservation. The old fixture primary is stopped before standby promotion.
+Four new live tests check read-only standby rejection, primary reservation,
+stopped-primary denial, and persisted reservation plus fresh-reservation
+positive control on the promoted instance. Fresh CI is pending.
+
+Both data directories and instances share one disposable runner and use a
+private Unix socket for test replication. This is controlled promotion, not
+production HA, independent failure-domain replication, network partition
+handling, automatic fencing or zero-data-loss failover. The promoted instance
+is deliberately tested without another synchronous replica; production
+admission must instead remain disabled until required redundancy is restored.
+A canceled synchronous commit wait can leave a locally committed transaction
+without the intended remote durability; a production adapter must explicitly
+handle ambiguous acknowledgements and prove its configured replication policy.
+No production deployment or runtime authorization is introduced.
