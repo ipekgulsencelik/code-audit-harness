@@ -406,3 +406,27 @@ reservation atomic with the active writer epoch. Matching views still
 leave all authorization flags false. Next increments must bind reports
 to fresh challenges and actual authorities, implement external fencing
 and atomic enforcement, and test genuine partition/failover scenarios.
+
+
+## Phase 3.4B.6F.5B — authenticated writer views
+
+Head 52cb9c5 passed all fifteen workflows; the Python 3.12 PR job ran
+827 tests and the quality gate passed. Codex reported no major issues.
+The next increment uses distinct pinned Ed25519 keys and callbacks,
+a fresh 32-byte challenge per assessment, canonical role-separated
+messages binding the entire writer view, and final guarded-time
+evaluation through the existing evidence-only screen. The controller
+signature is verified before contacting the witness. Invalid inputs,
+unavailable backend, exchange failures, stale and conflicting signed
+views deny matching; no fallback or retry. Fourteen synthetic tests
+(two backend-independent, twelve real-signature cases) and the
+pre-install mandatory-backend denial check cover the new contract.
+Fresh CI pending.
+
+The caller must independently establish current authority, endpoint
+identity, key lifecycle, fresh observations and bounded transport.
+Distinct pinned keys do not prove failure-domain independence.
+A valid report is not proof of fencing, durability or atomic current
+writer enforcement. No reservation, promotion, admission or execution
+authorization is introduced. Physical fencing and genuine network
+partition acceptance remain outstanding.

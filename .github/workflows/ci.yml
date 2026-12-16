@@ -22,14 +22,15 @@ jobs:
         run: |
           python -c 'import importlib.util; assert importlib.util.find_spec("cryptography") is None'
           python -m unittest discover -s tests -p 'test_signed*.py' -v
-          # The same two modules must refuse discovery when signatures are mandatory.
+          # These modules must refuse discovery when signatures are mandatory.
           python - <<'PY'
           import os
           import subprocess
           import sys
 
           env = dict(os.environ, CODEAUDIT_REQUIRE_ED25519="1")
-          for module in ("test_signed_recovery_evidence.py", "test_signed_wal_evidence.py"):
+          for module in ("test_signed_recovery_evidence.py", "test_signed_wal_evidence.py",
+                         "test_signed_writer_view.py"):
               result = subprocess.run(
                   [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", module, "-v"],
                   env=env, capture_output=True, text=True, timeout=30,
