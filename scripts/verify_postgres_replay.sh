@@ -308,21 +308,30 @@ done
 [[ "$("${admin[@]}" -d postgres -Atc 'SHOW synchronous_commit')" == on ]]
 [[ "$("${admin[@]}" -d postgres -Atc 'SHOW synchronous_standby_names')" == 'FIRST 1 (codeaudit_fixture_standby)' ]]
 python tests/integration/test_postgres_wal_live.py WalLiveTest.test_writer_views_replication_disconnected -v
+# Exercise an actual synchronous commit wait while replication is unavailable.
+# Terminate only the fixture worker backend, never a production connection.
+export CODEAUDIT_COMMIT_FIXTURE_SOCKET="$fixture/socket"
+export CODEAUDIT_COMMIT_FAULT_DIGEST="sha256:$(openssl rand -hex 32)"
+python tests/integration/test_postgres_commit_fault_live.py CommitFaultLiveTest.test_unacknowledged_commit_during_replica_disconnect -v
+# Pin the new WAL floor, including the locally committed ambiguous claim.
+interrupted_lsn=$("${admin[@]}" -d postgres -Atc 'SELECT pg_current_wal_flush_lsn()')
+[[ "$interrupted_lsn" =~ ^[0-9A-F]+/[0-9A-F]+$ ]]
 
 # Restore the original startup options and require streaming, synchronous
-# flush and replay through the exact same pinned WAL floor before matching.
+# flush and replay through the newer ambiguous-commit WAL floor before matching.
 "$bindir/pg_ctl" -D "$fixture/standby" -m fast -w -t 30 stop
 "$bindir/pg_ctl" -D "$fixture/standby" -l "$fixture/standby.log" -w -t 30 \
     -o "$standby_options" start
 restored=0
 for attempt in $(seq 1 30); do
-    state=$("${admin[@]}" -d postgres -Atc "SELECT count(*) FROM pg_stat_replication WHERE application_name = 'codeaudit_fixture_standby' AND state = 'streaming' AND sync_state = 'sync' AND flush_lsn >= '$lsn'::pg_lsn")
-    replay=$("${standby_admin[@]}" -d postgres -Atc "SELECT coalesce(pg_last_wal_replay_lsn() >= '$lsn'::pg_lsn, false)")
+    state=$("${admin[@]}" -d postgres -Atc "SELECT count(*) FROM pg_stat_replication WHERE application_name = 'codeaudit_fixture_standby' AND state = 'streaming' AND sync_state = 'sync' AND flush_lsn >= '$interrupted_lsn'::pg_lsn")
+    replay=$("${standby_admin[@]}" -d postgres -Atc "SELECT coalesce(pg_last_wal_replay_lsn() >= '$interrupted_lsn'::pg_lsn, false)")
     if [[ "$state" == 1 && "$replay" == t ]]; then restored=1; break; fi
     sleep 1
 done
 [[ "$restored" == 1 ]]
 python tests/integration/test_postgres_wal_live.py WalLiveTest.test_writer_views_streaming -v
+python tests/integration/test_postgres_commit_fault_live.py CommitFaultLiveTest.test_recovered_replica_contains_ambiguous_claim -v
 
 # Explicitly fence the old fixture primary before promoting its standby.
 "$bindir/pg_ctl" -D "$fixture/data" -m immediate -w -t 30 stop
@@ -345,4 +354,6 @@ export CODEAUDIT_HISTORY_PIN="sha256:$( { printf 'codeaudit:wal-history:v1:%s:' 
 python tests/integration/test_postgres_wal_history_live.py -v
 unset CODEAUDIT_HISTORY_DIRECTORY CODEAUDIT_HISTORY_CHILD CODEAUDIT_HISTORY_FORK CODEAUDIT_HISTORY_PIN
 python tests/integration/test_postgres_failover.py PostgresFailoverTests.test_promoted_standby_preserves_claim -v
+python tests/integration/test_postgres_commit_fault_live.py CommitFaultLiveTest.test_promoted_replica_keeps_ambiguous_claim_consumed -v
+unset CODEAUDIT_COMMIT_FIXTURE_SOCKET CODEAUDIT_COMMIT_FAULT_DIGEST
 unset CODEAUDIT_WAL_MONITOR_PASSWORD CODEAUDIT_WAL_SYSTEM_IDENTIFIER CODEAUDIT_WAL_PARENT_TIMELINE CODEAUDIT_WAL_TEST_LSN

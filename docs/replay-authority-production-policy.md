@@ -520,3 +520,27 @@ commit-in-flight interruption test, physical fence, or atomic
 reservation enforcement is established. All authorization flags
 remain false even after recovery. Independent production acceptance
 remains outstanding.
+
+
+## Phase 3.4B.6F.5D.3 — ambiguous commit during replica disconnect
+
+Head 2fe5bfe passed all fifteen workflows and Codex reported no major
+issues. The next fixture increment submits a new reservation while the
+replica is already disconnected, observes the exact worker backend
+waiting on SyncRep, and terminates that backend before replica
+acknowledgement. The adapter must return false while the primary
+retains the locally committed claim. Before promotion the fixture
+requires synchronous streaming, flush and replay through the newer
+WAL floor; it checks the ambiguous claim on both nodes and rejects
+a duplicate on the primary. After stopping the original primary and
+promoting the replica, the claim must still exist and deny duplicate
+reservation. Three mandatory live tests; fresh CI pending.
+
+This tests backend termination during a real synchronous commit wait,
+not a packet drop mid-commit or arbitrary PostgreSQL cancel/timeout
+semantics. It uses private fixture admin access, a single runner and
+the existing legacy reservation adapter, not the production bound
+writer enforcement path. False means no confirmed acknowledgement,
+not rollback; no retry, new production authorization, physical fencing
+or durability guarantee is introduced. Actual independent partition
+and cancellation/warning acceptance remain outstanding.
