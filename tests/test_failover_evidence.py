@@ -1,5 +1,6 @@
 """Fail-closed recovery evidence contract tests."""
 from dataclasses import replace
+from typing import Any, cast
 import unittest
 
 from codeaudit.application.failover_evidence import assess_failover_evidence
@@ -28,13 +29,15 @@ class FailoverEvidenceTest(unittest.TestCase):
         self.assertFalse(result.admission_authorized)
 
     def test_every_recovery_control_is_required(self) -> None:
-        for name in (
-            "admission_disabled", "old_primary_fenced", "claims_reconciled",
-            "ambiguous_claims_consumed", "redundancy_restored",
-            "independent_failure_domains",
+        for report in (
+            replace(self.report, admission_disabled=False),
+            replace(self.report, old_primary_fenced=False),
+            replace(self.report, claims_reconciled=False),
+            replace(self.report, ambiguous_claims_consumed=False),
+            replace(self.report, redundancy_restored=False),
+            replace(self.report, independent_failure_domains=False),
         ):
-            with self.subTest(control=name):
-                report = replace(self.report, **{name: False})
+            with self.subTest(report=report):
                 result = assess_failover_evidence(
                     self.previous, self.proposed, checkpoint=self.checkpoint,
                     controller=report, witness=replace(report),
@@ -91,14 +94,16 @@ class FailoverEvidenceTest(unittest.TestCase):
         self.assertFalse(result.evidence_matched)
 
     def test_malformed_topology_rejected(self) -> None:
-        for changes in (
+        # Deliberately malformed inputs exercise runtime domain validation.
+        invalid_inputs: tuple[dict[str, Any], ...] = (
             {"epoch": True}, {"epoch": 0}, {"timeline": 0},
             {"timeline": 2**32}, {"primary": "node-b"}, {"standby": ""},
             {"namespace": "wrong"},
-        ):
+        )
+        for changes in invalid_inputs:
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 replace(self.previous, **changes)
 
     def test_nonboolean_recovery_flag_rejected(self) -> None:
         with self.assertRaises(ValueError):
-            replace(self.report, old_primary_fenced=1)
+            replace(self.report, old_primary_fenced=cast(bool, 1))
