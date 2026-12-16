@@ -87,3 +87,32 @@ policy, protected provisioning or independent backup/restore policy exists
 yet. Rolling back both stores can still permit replay. The older local-only
 adapter remains available for tests and is not suitable for runtime
 admission. No runtime or quality gate authority is granted by either path.
+
+## PostgreSQL reservation adapter
+
+CI run 49803156492 passed 524 tests without skips on Python 3.11–3.13.
+The initial OOM fixture returned exit 137 without verified OOM termination;
+run 49803156270 succeeded on rerun without weakening the security gate.
+
+PostgresReplayAuthority takes a trusted connection factory and uses a fixed,
+schema-qualified parameterized INSERT with ON CONFLICT DO NOTHING RETURNING.
+It requires autocommit off, sets transaction-local synchronous_commit on,
+statement_timeout 3000ms and lock_timeout 1000ms, and acknowledges only a
+matching returned digest after commit and successful close. Duplicate or
+unexpected responses are denied. Failures and ambiguous commits deny without
+retry or release. A migration creates a digest primary key and grants the
+pre-existing worker role only schema usage, INSERT and SELECT on the digest.
+
+The dedicated trusted owner must not be the worker. Deployment must verify
+that role memberships, inherited grants and default privileges cannot give
+workers modification, deletion, truncation or DDL capabilities. The database
+must use durable storage, fsync, independently protected backups and a
+failover policy that cannot discard acknowledged reservations. Local sync
+commit alone does not prove safe failover. A trusted driver factory must
+configure authenticated TLS (verify-full), certificate trust, connection and
+network bounds and a fresh transaction on the intended primary. SQL statement
+and lock timeouts are not end-to-end deadlines. Never accept a target-supplied
+DSN. No concrete driver, credentials, live service or production deployment
+is introduced. Ten driver-contract tests use mocks; actual PostgreSQL
+concurrency, permissions, recovery and connectivity require integration tests.
+Fresh CI and security review remain pending; no execution authorization.
