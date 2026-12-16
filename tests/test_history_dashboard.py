@@ -11,6 +11,7 @@ import unittest
 
 from codeaudit.application.audit import AuditRequest
 from codeaudit.cli import main
+from codeaudit.domain.history import History, Run
 from codeaudit.domain.models import Finding, Report, Severity
 from codeaudit.infrastructure.history import record
 from codeaudit.presentation.dashboard_controls import SCRIPT
@@ -53,6 +54,30 @@ class HistoryTest(unittest.TestCase):
         self.assertIn(f'data-day="{history.recent[0].utc[:10]}"', page)
         self.assertIn('id="filters" hidden', page)
         self.assertNotIn('innerHTML', SCRIPT)
+
+    def test_trends_exclude_incomplete_runs_and_keep_true_zero(self) -> None:
+        recent = (
+            Run(4, "2026-12-04 00:00", "PASS", 0, 0, True),
+            Run(3, "2026-12-03 00:00", "FAIL", 1, 999, False),
+            Run(2, "2026-12-02 00:00", "FAIL", 4, 2, True),
+            Run(1, "2026-12-01 00:00", "FAIL", 2, 4, True),
+        )
+        page = render_html(self.report, history=History(recent, "Test history"))
+        table = page.split('<table id="trends">')[1].split('</table>')[0]
+        self.assertLess(table.index("#1 ·"), table.index("#4 ·"))
+        self.assertEqual(table.count("N/A"), 3)
+        self.assertNotIn("999", table)
+        self.assertIn("width:50.0000%", table)
+        self.assertIn("width:25.0000%", table)
+        self.assertIn("width:0.0000%", table)
+        self.assertIn(">0.50</b>", table)
+        self.assertIn('id="print-view"', page)
+        self.assertIn("window.print()", page)
+
+    def test_no_complete_trend_data(self) -> None:
+        partial = Run(1, "2026-12-01 00:00", "INCOMPLETE", 0, 0, False)
+        page = render_html(self.report, history=History((partial,), "Incomplete"))
+        self.assertEqual(page.count('class="missing"'), 2)
 
     def test_fail_with_errors_blocks_both_comparisons(self) -> None:
         record(self.directory, self.request, self.report)
