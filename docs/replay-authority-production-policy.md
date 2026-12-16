@@ -544,3 +544,30 @@ writer enforcement path. False means no confirmed acknowledgement,
 not rollback; no retry, new production authorization, physical fencing
 or durability guarantee is introduced. Actual independent partition
 and cancellation/warning acceptance remain outstanding.
+
+
+## Phase 3.4B.6F.5E.1 — physical fence evidence contract
+
+Head cff9c6d passed all fifteen workflows, 851 regression tests,
+three ambiguous-commit integration tests and the multi-engine gate.
+Codex reported no major issues. The next increment defines a pinned
+fence plan with exact previous/proposed writer records, immutable
+resource identity digest and externally unique hold identity digest.
+The conservative policy requires both observers to report power off,
+restart inhibited and write access revoked for the same exact hold
+and transition, with validity no longer than ten seconds and the
+entire guarded time window inside both reports. Twelve synthetic
+regression tests cover missing evidence, conflicting identity/hold,
+checkpoint substitution, incomplete controls, invalid transitions
+and time. Fresh CI pending.
+
+All three controls are deliberately required; this is a conservative
+candidate policy, not a claim that every deployment must implement
+the same mechanisms. The plan alone cannot prove identity, uniqueness
+or freshness; these must be independently established by the caller.
+Reports are not authenticated by this increment. No actual power,
+storage, network or infrastructure command is issued. No provider
+integration, persistent hold enforcement, release protocol, or
+physical fencing proof exists yet. No authorization flags are enabled.
+Actual out-of-band enforcement and independent production acceptance
+remain blockers.
