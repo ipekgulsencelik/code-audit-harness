@@ -8,7 +8,7 @@ import sys
 
 from codeaudit.application.git_audit import audit_git
 from codeaudit.application.source_audit import safe_python_path
-from codeaudit.domain.models import Finding, Severity
+from codeaudit.domain.models import Finding, Report, Severity
 from codeaudit.domain.ports import GitAuditError
 from codeaudit.infrastructure.git_reader import GitReader
 
@@ -46,6 +46,11 @@ def review(root: Path, base: str, head: str) -> Review:
     report = audit_git(root, base, Severity.HIGH, True, lambda _: reader, True)
     if report.head_commit != head or report.base_commit != base:
         raise GitAuditError("Audit snapshot mismatch")
+    return _select(reader, report, before, after)
+
+
+def _select(reader: GitReader, report: Report, before: dict, after: dict) -> Review:
+    """Keep the first finding for each right-side location and rule."""
     spans: dict[str, list[range]] = {}
     seen: set[tuple[str, int, str]] = set()
     selected: list[Finding] = []
