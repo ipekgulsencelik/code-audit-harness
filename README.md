@@ -129,6 +129,32 @@ codeaudit audit-demo        # 4 high findings, risk 100, exit code 1
 | 1 | FAIL | At least one finding at or above the threshold, even if other input was incomplete. |
 | 2 | INCOMPLETE | No blocking finding, but some input, tool or evidence could not be verified. Also used for invalid options. |
 
+### Audit history dashboard
+
+Run this command after each change, using the same private directory outside the project:
+
+```sh
+codeaudit . --history-dir ../audit-history
+```
+
+Each invocation appends a SQLite record and prints the path of a new offline
+HTML dashboard to stderr. Open that file to see the latest 20 observations
+and expand the changes since the preceding run. Standard output retains its
+selected format. No history is written unless requested.
+
+The series uses the resolved project path, scope and CLI audit options.
+Changing policy contents at the same path or upgrading tools can change
+results within a series. Start a new directory for those changes. Only
+consecutive complete directory scans are compared. Git and incomplete runs
+remain visible. Matching counts occurrences by rule, severity, file and
+line. A moved line may appear as both new and no longer observed.
+
+Use a trusted local folder. SQLite stores timestamps, counts, verdicts and
+finding locations. HTML files include full audit diagnostics. Keep both
+private. There is no automatic pruning. Archive or delete the directory
+when you no longer need it. A history write error returns 2 unless blocking
+findings already require 1. A committed observation remains if HTML creation fails.
+
 ### Offline HTML reports
 
 The Harness self-test workflow automatically attaches the reports it produces
