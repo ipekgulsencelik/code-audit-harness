@@ -380,3 +380,29 @@ signature test discovery before backend installation and checks mandatory
 missing-backend denial in both affected modules. The existing installed
 backend full suite and live fixture remain mandatory. Fresh CI pending.
 No authorization or merge change.
+
+
+## Phase 3.4B.6F.5A — split-brain writer-view evidence screen
+
+Head 91c0836 passed all fifteen workflows and Codex reported no major
+issues; the optional backend P2 thread is resolved. The initial
+split-brain increment defines bounded writer views from controller and
+witness, with exact current authority record and endpoint identities,
+one reported primary and one reported standby, consistent cluster and
+checkpoint/receiver timeline, and flush/replay at or above the pinned
+checkpoint. Both views must be valid throughout the final trusted time
+window; validity is capped at ten seconds. Missing or conflicting views
+deny evidence matching; differing WAL positions above the floor need not
+be equal. Fourteen synthetic tests cover role conflicts, stale epochs,
+unavailable reports, endpoint substitution, cluster/timeline mismatches,
+durability gaps and time uncertainty. Fresh CI pending.
+
+The screen assumes independently protected expected current records,
+authenticated endpoint mapping, fresh independent observations and guarded
+time. It does not authenticate the views, guarantee freshness or
+linearizability of the authority itself, exclude unobserved writers,
+perform physical fencing, enforce synchronous replication, or make a
+reservation atomic with the active writer epoch. Matching views still
+leave all authorization flags false. Next increments must bind reports
+to fresh challenges and actual authorities, implement external fencing
+and atomic enforcement, and test genuine partition/failover scenarios.
