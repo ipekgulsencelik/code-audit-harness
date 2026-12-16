@@ -18,7 +18,7 @@ from codeaudit.domain.trusted_time import TrustedTimeWindow
 from codeaudit.infrastructure.guarded_clock import GuardedClock
 from codeaudit.infrastructure.replay_ledger import claim_manifest, provision_ledger
 from codeaudit.infrastructure.runtime_pre_admission import (
-    PreAdmissionEvidence, assess_runtime_pre_admission,
+    PreAdmissionEvidence, assess_bound_runtime_pre_admission, assess_runtime_pre_admission,
 )
 from codeaudit.infrastructure.signed_approval import signature_message
 
@@ -181,3 +181,63 @@ class RuntimePreAdmissionTest(unittest.TestCase):
         result = self.assess()
         self.assertTrue(result.local_claim_confirmed)
         self.assertFalse(result.final_recheck_passed)
+
+
+    def assess_bound(self) -> PreAdmissionEvidence:
+        return assess_bound_runtime_pre_admission(
+            self.raw, signer_id="reviewer", signature=self.signature,
+            candidate=self.request, target=self.target, suite=self.suite,
+            snapshot_path=self.path, authority=self.authority, witness=self.witness,
+            clock=self.clock, replay=self.replay, database=self.database,
+        )
+
+    def test_bound_reservation_receives_exact_anchor_and_time(self) -> None:
+        self.replay.reserve.return_value = True
+        result = self.assess_bound()
+        self.replay.reserve.assert_called_once_with(
+            self.digest, anchor=self.anchor, window=TrustedTimeWindow(150, 151),
+        )
+        self.replay.reserve_once.assert_not_called()
+        self.assertTrue(result.final_recheck_passed)
+        self.assertFalse(result.execution_authorized)
+        self.assertFalse(result.runtime_verified)
+        self.assertFalse(result.quality_gate_passed)
+
+    def test_bound_denial_has_no_legacy_fallback(self) -> None:
+        self.replay.reserve.return_value = False
+        result = self.assess_bound()
+        self.assertEqual(result.reason, "reservation-denied")
+        self.replay.reserve.assert_called_once()
+        self.replay.reserve_once.assert_not_called()
+        self.assertTrue(claim_manifest(self.database, self.digest))
+
+    def test_bound_ambiguous_claim_has_no_retry_or_fallback(self) -> None:
+        self.replay.reserve.side_effect = OSError("lost acknowledgement")
+        result = self.assess_bound()
+        self.assertFalse(result.reservation_confirmed)
+        self.assertFalse(result.local_claim_confirmed)
+        self.replay.reserve.assert_called_once()
+        self.replay.reserve_once.assert_not_called()
+
+    def test_bound_expiry_before_reservation_denies_without_claim(self) -> None:
+        self.source.read.side_effect = (
+            [TrustedTimeWindow(150, 151)] * 8 + [TrustedTimeWindow(199, 200)]
+        )
+        result = self.assess_bound()
+        self.assertTrue(result.approval_matched)
+        self.assertFalse(result.reservation_confirmed)
+        self.replay.reserve.assert_not_called()
+        self.replay.reserve_once.assert_not_called()
+
+    def test_bound_witness_change_after_claim_denies_final_evidence(self) -> None:
+        def rotate(digest: str, *, anchor: TrustAnchor, window: TrustedTimeWindow) -> bool:
+            self.witness.current.return_value = replace(anchor, generation=8)
+            return claim_manifest(self.remote, digest)
+
+        self.replay.reserve.side_effect = rotate
+        result = self.assess_bound()
+        self.assertTrue(result.reservation_confirmed)
+        self.assertTrue(result.local_claim_confirmed)
+        self.assertFalse(result.final_recheck_passed)
+        self.assertFalse(claim_manifest(self.remote, self.digest))
+        self.replay.reserve_once.assert_not_called()

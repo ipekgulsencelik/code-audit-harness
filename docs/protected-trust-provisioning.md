@@ -337,3 +337,23 @@ transaction; time can expire before execution; local commit does not prove
 HA durability or fencing. The adapter is not wired to pre-admission or an
 executor. No execution authorization, runtime verification or quality gate
 pass is granted by the reservation itself.
+
+
+## Unified reservation composition (phase 3.4B.6D)
+
+An explicit evidence-only entry point composes the unified generation-bound
+reservation port with the existing witnessed approval flow. Immediately
+before the external claim it checks a fresh guarded time window against the
+anchor, signer and approval pin. It forwards the exact verified anchor and
+window to the bound reservation authority, then retains the existing local
+claim and final trust/expiry rechecks. There is no fallback to legacy
+reservation, retry or compensation after ambiguous results. The two entry
+points are deployment alternatives, not parallel replay namespaces.
+
+Five regression tests cover exact anchor/time forwarding, denial without
+fallback, ambiguous acknowledgement, expiry before reservation and witness
+rotation after a claim. These use a mocked bound authority; the composed
+unified PostgreSQL integration and deployment cutover remain unverified.
+CI is pending. No runtime permission, runtime verification or quality gate
+pass is introduced; external witness agreement and execution are still not
+atomic with the database reservation.
