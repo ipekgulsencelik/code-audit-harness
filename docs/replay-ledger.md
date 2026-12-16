@@ -158,3 +158,21 @@ Its CI results are pending. Runner PostgreSQL and OpenSSL binaries are not
 independently version-pinned by this fixture. Native driver dependency
 inventory, durability across independent failover, protected provisioning
 and production deployment remain unverified. No execution authority is granted.
+
+## Single-node crash recovery evidence
+
+CI run 49806736724 passed 542 unit/regression tests and seven live PostgreSQL
+tests on each of Python 3.11–3.13, with all seven push workflows successful.
+The fixture now additionally executes three named tests in distinct phases:
+reserve a digest while fsync and synchronous_commit are on; stop only the
+disposable cluster with pg_ctl immediate shutdown and verify outage denial;
+restart the same data directory and verify the committed row, duplicate denial,
+and a successful fresh reservation. The last control prevents an unavailable
+server from masquerading as successful replay protection. Each phase must pass.
+
+This is a single-node crash recovery test, not high-availability failover,
+power-loss testing, or a backup rollback defense. An acknowledged reservation
+can still be lost if the independent authority storage is restored or an
+asynchronous replica is promoted. Safe production operation needs an explicit
+replication, fencing, and recovery policy. The new three tests await CI and
+security review. No runtime authorization has been introduced.
