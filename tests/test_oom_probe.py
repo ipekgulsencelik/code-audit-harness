@@ -1,5 +1,6 @@
 """Synthetic OOM evidence and mocked lifecycle; no memory stress in unit tests."""
 import ast
+import json
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -78,6 +79,40 @@ class OOMProbeTest(unittest.TestCase):
                         probe.execute(CID)
                 invoke.assert_not_called()
 
+    def test_only_a_late_oom_flag_can_be_rechecked(self):
+        pending = self.evidence()
+        pending[0]["State"]["OOMKilled"] = False
+        invalid = self.evidence()
+        invalid[0]["Id"] = "different"
+        malformed = self.evidence()
+        malformed[0]["State"]["OOMKilled"] = 0
+        for documents, expected in (
+            ([self.evidence()], True), ([pending, self.evidence()], True),
+            ([pending] * 3, False), ([invalid], False), ([pending, invalid], False),
+            ([malformed], False),
+        ):
+            with self.subTest(documents=documents), tempfile.TemporaryDirectory() as directory:
+                probe = _OOMProbe(Path(directory))
+                probe._identity, probe._image_id, probe._name = CID, IMAGE_ID, NAME
+                responses = [json.dumps(doc).encode() for doc in documents]
+                with patch(TRANSPORT, side_effect=responses) as invoke, patch(
+                        "scripts.verify_oom_probe.time.sleep") as sleep:
+                    self.assertEqual(probe.oom_exited(CID), expected)
+                    self.assertEqual(probe.inspections, len(documents))
+                    self.assertEqual(sleep.call_count, len(documents) - 1)
+                    for call in invoke.call_args_list:
+                        self.assertEqual(call.args, (("container", "inspect", CID),))
+
+    def test_failed_inspection_is_not_retried(self):
+        with tempfile.TemporaryDirectory() as directory:
+            probe = _OOMProbe(Path(directory))
+            probe._identity, probe._image_id, probe._name = CID, IMAGE_ID, NAME
+            with patch(TRANSPORT, side_effect=DockerTransportError("timeout")) as invoke:
+                with self.assertRaises(DockerTransportError):
+                    probe.oom_exited(CID)
+                self.assertEqual(invoke.call_count, 1)
+                self.assertEqual(probe.observation, "inspection-error")
+
     def test_fixed_start_and_wait(self):
         with tempfile.TemporaryDirectory() as directory:
             probe = _OOMProbe(Path(directory))
@@ -112,6 +147,8 @@ class OOMProbeTest(unittest.TestCase):
                 probe.oom_exited.return_value = oom_ok
                 probe.absent.return_value = cleanup_ok
                 result = run_oom_probe()
+                if not wait_ok:
+                    probe.oom_exited.assert_not_called()
                 passed = wait_ok and oom_ok and cleanup_ok
                 self.assertEqual(result["status"], "fixed-oom-probe-cleaned" if passed else "incomplete")
                 self.assertEqual(result["discard_worker_required"], not passed)
