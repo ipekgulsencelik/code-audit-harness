@@ -39,6 +39,8 @@ on:
       - 'tests/test_signed_approval.py'
       - 'src/codeaudit/infrastructure/replay_ledger.py'
       - 'tests/test_replay_ledger.py'
+      - 'src/codeaudit/infrastructure/claimed_approval.py'
+      - 'tests/test_claimed_approval.py'
       - 'src/codeaudit/application/isolated_test_evidence.py'
       - 'tests/test_isolated_test_evidence.py'
       - 'config/stopped-probe-image.txt'
