@@ -93,6 +93,26 @@ The step fails when the verdict is FAIL or INCOMPLETE, after the SARIF upload,
 so findings still reach code scanning. All inputs, outputs and a pull-request
 (Git mode) example are in [docs/usage.md](docs/usage.md#github-action).
 
+## Automatic PR review
+
+On PR open, update, reopen or ready-for-review, **CodeAudit PR review**
+annotates added Python lines in GitHub Checks. Look in the check summary
+for counts and in Files changed for annotations on matching lines. The bot
+uses read-only repository access and creates no persistent review comments.
+A newer run cancels a superseded run for the same PR.
+
+The reviewer uses the base revision's code (with a pinned initial script
+for the introducing PR) and reads the merge snapshot as Git objects. It
+runs built-in and design rules. Findings on unchanged lines are omitted.
+A new path, including a rename, is treated as a new file. A change inside
+a function may not surface a finding anchored to its unchanged definition.
+Deleted files have no lines to annotate.
+
+Each annotation includes the rule, severity and suggested fix. The check
+emits up to ten distinct file/line/rule matches in report order. An incomplete
+review fails the check. Findings are advisory and the existing full audit
+still decides the quality gate.
+
 ## Quick start
 
 ```sh
