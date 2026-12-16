@@ -54,6 +54,8 @@ cat > "$fixture/data/pg_hba.conf" <<'HBA'
 local all fixture_admin trust
 local replication fixture_admin trust
 hostssl codeaudit_replay_test codeaudit_replay_worker 127.0.0.1/32 scram-sha-256
+hostssl codeaudit_trust_test codeaudit_trust_reader 127.0.0.1/32 scram-sha-256
+hostssl codeaudit_trust_test codeaudit_trust_publisher 127.0.0.1/32 scram-sha-256
 host all all 127.0.0.1/32 reject
 HBA
 "$bindir/pg_ctl" -D "$fixture/data" -l "$fixture/server.log" -w -t 30 \
@@ -76,6 +78,26 @@ export CODEAUDIT_POSTGRES_TEST_CA="$fixture/ca.pem"
 export CODEAUDIT_POSTGRES_TEST_OTHER_CA="$fixture/other.pem"
 export PSYCOPG_IMPL=binary
 python -m unittest discover -s tests/integration -p test_postgres_live.py -v
+
+# Separate database and role credentials, inside the same disposable cluster.
+export CODEAUDIT_TRUST_READER_PASSWORD="$(openssl rand -hex 32)"
+export CODEAUDIT_TRUST_PUBLISHER_PASSWORD="$(openssl rand -hex 32)"
+"${admin[@]}" -d postgres <<'SQL'
+\getenv reader_password CODEAUDIT_TRUST_READER_PASSWORD
+\getenv publisher_password CODEAUDIT_TRUST_PUBLISHER_PASSWORD
+CREATE ROLE codeaudit_trust_owner NOLOGIN;
+CREATE ROLE codeaudit_trust_reader LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'reader_password';
+CREATE ROLE codeaudit_trust_publisher LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'publisher_password';
+CREATE DATABASE codeaudit_trust_test OWNER codeaudit_trust_owner;
+REVOKE ALL ON DATABASE codeaudit_trust_test FROM PUBLIC;
+GRANT CONNECT ON DATABASE codeaudit_trust_test TO codeaudit_trust_reader, codeaudit_trust_publisher;
+SQL
+"${admin[@]}" -d codeaudit_trust_test \
+    -c 'SET ROLE codeaudit_trust_owner' \
+    -f deploy/trust-authority/001_generations.sql \
+    -c "INSERT INTO codeaudit_trust.generations (generation, digest, not_before, expires_at) VALUES (1, 'sha256:' || repeat('a', 64), 100, 300)"
+python tests/integration/test_postgres_trust_live.py -v
+unset CODEAUDIT_TRUST_READER_PASSWORD CODEAUDIT_TRUST_PUBLISHER_PASSWORD
 
 # Exercise actual crash recovery, not a clean restart or a mocked outage.
 # The only cluster stopped here is the freshly created private fixture.
