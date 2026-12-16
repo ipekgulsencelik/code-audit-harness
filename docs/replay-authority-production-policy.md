@@ -155,3 +155,30 @@ failure-domain certification. The witness cluster shares the disposable
 runner and test CA. Physical fencing, authenticated recovery evidence,
 WAL ancestry and durability receipts, protection against restored stale
 backups, and binding reservations to writer epochs remain outstanding.
+
+
+## Phase 3.4B.6F.3A — authenticated recovery report candidate
+
+The F.2B live fixture head 46e9275 passed all seven push and seven PR
+workflows. This increment introduces a versioned, domain-separated Ed25519
+protocol for two independently pinned recovery signers. Each assessment
+generates a new random 32-byte challenge. The canonical signed payload binds
+the signer role, old checkpoint, full previous/proposed topology, proposed
+checkpoint, all recovery controls and a validity interval of at most 60
+seconds. Both signatures and the entire final trusted-time uncertainty
+window must verify before the existing evidence-only assessor is called.
+No cached report, fallback or automatic retry is used. Twelve real-signature
+regression tests cover the positive path, replay, role/key substitution,
+tampering, checkpoint binding, expiry, missing time and unavailable exchange.
+Fresh CI pending.
+
+This protocol does not establish that a reported fence was physically
+enforced. The signer keys and exchange adapters must be independently
+provisioned; distinct bytes are not proof of independent ownership.
+The exchanges are typed in-process ports, not a network protocol or a
+bounded transport implementation. The trusted deployment must enforce
+deadlines, authenticate and guard time, protect key lifecycle, and require
+signers to collect actual observations after challenge receipt. No
+production key provisioning, transport, persistent freshness, WAL ancestry
+or writer-epoch binding of reservations is implemented. No authorization
+flag is enabled.
