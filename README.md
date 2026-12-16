@@ -93,6 +93,26 @@ The step fails when the verdict is FAIL or INCOMPLETE, after the SARIF upload,
 so findings still reach code scanning. All inputs, outputs and a pull-request
 (Git mode) example are in [docs/usage.md](docs/usage.md#github-action).
 
+## Automatic PR review
+
+On PR open, update, reopen or ready-for-review, **CodeAudit PR review**
+annotates added Python lines in GitHub Checks. Look in the check summary
+for counts and in Files changed for annotations on matching lines. The bot
+uses read-only repository access and creates no persistent review comments.
+A newer run cancels a superseded run for the same PR.
+
+The reviewer uses the base revision's code (with a pinned initial script
+for the introducing PR) and reads the merge snapshot as Git objects. It
+runs built-in and design rules. Findings on unchanged lines are omitted.
+A new path, including a rename, is treated as a new file. A change inside
+a function may not surface a finding anchored to its unchanged definition.
+Deleted files have no lines to annotate.
+
+Each annotation includes the rule, severity and suggested fix. The check
+emits up to ten distinct file/line/rule matches in report order. An incomplete
+review fails the check. Findings are advisory and the existing full audit
+still decides the quality gate.
+
 ## Quick start
 
 ```sh
@@ -129,6 +149,80 @@ codeaudit audit-demo        # 4 high findings, risk 100, exit code 1
 | 1 | FAIL | At least one finding at or above the threshold, even if other input was incomplete. |
 | 2 | INCOMPLETE | No blocking finding, but some input, tool or evidence could not be verified. Also used for invalid options. |
 
+### Audit history dashboard
+
+Run this command after each change, using the same private directory outside the project:
+
+```sh
+codeaudit . --history-dir ../audit-history
+```
+
+Each invocation appends a SQLite record and prints the path of a new offline
+HTML dashboard to stderr. Open that file to see the latest 20 observations
+and expand the changes since the preceding run. Standard output retains its
+selected format. No history is written unless requested.
+
+Open the saved dashboard in a browser to search findings by rule, path or
+message. Combine search with a severity filter and sort by severity in either
+direction. Reset restores the original report order. The UTC date inputs
+include both endpoints and filter only the 20 displayed runs. The verdict,
+severity totals and comparison always refer to the original audit.
+
+The trend table plots findings and findings per scanned file in run order.
+Dates filter both the table and timeline. Each scale stays fixed to the
+peak of the latest 20 runs. Incomplete observations show N/A, as do rates
+with no scanned files. A change in file mix can affect both measurements.
+
+Use **Print / Save PDF** and select your browser's **Save as PDF** destination.
+The printed view includes the UTC range, search, severity, order and visible
+rows. Open any collapsed comparison details you want to include. Review
+paths, search terms and diagnostics before sharing. No upload is needed.
+
+Dashboard controls run offline using a fixed script pinned by its SHA-256
+digest in the page policy. Without JavaScript all findings and runs stay
+visible. Standalone HTML reports without history remain script-free.
+
+The series uses the resolved project path, scope and CLI audit options.
+Changing policy contents at the same path or upgrading tools can change
+results within a series. Start a new directory for those changes. Only
+consecutive complete directory scans are compared. Git and incomplete runs
+remain visible. Matching counts occurrences by rule, severity, file and
+line. A moved line may appear as both new and no longer observed.
+
+Use a trusted local folder. SQLite stores timestamps, counts, verdicts and
+finding locations. HTML files include full audit diagnostics. Keep both
+private. There is no automatic pruning. Archive or delete the directory
+when you no longer need it. A history write error returns 2 unless blocking
+findings already require 1. A committed observation remains if HTML creation fails.
+
+### Offline HTML reports
+
+The Harness self-test workflow automatically attaches the reports it produces
+as `audit-html-<python-version>`. Download the artifact and open the HTML files
+offline. The architecture and multi-engine audits use separate files. A skipped
+step has no report.
+
+For local runs, set `CODEAUDIT_HTML_DIR` to an existing private directory
+outside the checkout. Each completed audit writes a unique UTF-8 report
+and prints its location to stderr. Leave the variable unset to avoid file writes.
+
+```sh
+mkdir -p "$HOME/codeaudit-reports"
+export CODEAUDIT_HTML_DIR="$HOME/codeaudit-reports"
+codeaudit . --format json > audit.json
+```
+
+In PowerShell, create the directory first and set
+`$env:CODEAUDIT_HTML_DIR = "$HOME/codeaudit-reports"`.
+For a single named file, use `codeaudit . --html-report audit.html`.
+This option takes precedence over the environment variable and requires a
+new path in a trusted directory. Existing files are never overwritten.
+
+The report uses the same findings and verdict as stdout. It includes paths
+and diagnostics, so review it before sharing. A requested write failure
+is reported on stderr and returns 2 on an otherwise passing audit.
+Blocking findings still return 1. Invalid arguments do not produce a report.
+
 Keep the CLI exit code as your CI gate. A JSON or SARIF file on its own does
 not enforce anything.
 
@@ -155,10 +249,23 @@ score.
 | PY001 | high | Syntax errors |
 | QA001 | high | No test file found (only with `--require-tests`) |
 
-Design (`ARC001`, `DES001`, `DES002`, `TST001`, `TST002`), module-graph
+Design (`ARC001`, `DES001`–`DES003`, `DEBT001`, `SOL001`, `SOL002`, `TST001`, `TST002`), module-graph
 (`ARC002`, `ARC003`, `MOD001`), engine (`RUFF-*`, `BANDIT-*`, `MYPY-*`) and
 dependency (`DEP-*`) rules are opt-in. See the full
 [rule catalog](docs/rules.md).
+
+Use `codeaudit . --design-checks` to review deep nesting, long signatures,
+potentially separate class responsibilities and wide Python protocols.
+These syntax-based signals guide review. They cannot certify SOLID compliance
+or estimate remediation hours. At the default high threshold, these four
+additional signals affect the report and triage score without blocking a run.
+
+For DES001–DES003, DEBT001 and SOL001–SOL002, suggestions include the
+measurement at the reported location and a concrete review step. For example,
+an eight-parameter signature prompts a comparison of arguments across call
+sites. Only numeric measurements enter the recommendation templates. Review
+suggestions in text, HTML, JSON (`remediation`) or SARIF
+(`results[].properties.remediation`). The harness never edits audited files.
 
 ## Documentation
 

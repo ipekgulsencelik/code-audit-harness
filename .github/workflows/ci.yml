@@ -35,14 +35,14 @@ jobs:
           CODEAUDIT_REQUIRE_ED25519: '1'
         run: python -m unittest discover -s tests -v
       - name: Architecture and design self-audit
-        run: codeaudit . --require-tests --design-checks --graph-policy config/self-architecture.json --fail-on high --format sarif > audit.sarif
+        run: codeaudit . --require-tests --design-checks --graph-policy config/self-architecture.json --fail-on high --html-report "$RUNNER_TEMP/codeaudit-architecture.html" --format sarif > audit.sarif
       - name: Verify self-audit evidence
         run: python scripts/check_self_audit.py audit.sarif
       - name: Enforce multi-engine self-audit
         run: |
           set -o pipefail
           set +e
-          codeaudit . --require-tests --design-checks --graph-policy config/self-architecture.json --engine ruff --engine bandit --engine mypy --fail-on high --format sarif > multi-engine-audit.sarif
+          codeaudit . --require-tests --design-checks --graph-policy config/self-architecture.json --engine ruff --engine bandit --engine mypy --fail-on high --html-report "$RUNNER_TEMP/codeaudit-engines.html" --format sarif > multi-engine-audit.sarif
           code=$?
           set -e
           python scripts/check_engine_evidence.py multi-engine-audit.sarif "$code" | tee multi-engine-summary.txt
@@ -56,4 +56,14 @@ jobs:
             audit.sarif
             multi-engine-audit.sarif
             multi-engine-summary.txt
+          if-no-files-found: warn
+
+      - name: Upload offline HTML audit reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: audit-html-${{ matrix.python-version }}
+          path: |
+            ${{ runner.temp }}/codeaudit-architecture.html
+            ${{ runner.temp }}/codeaudit-engines.html
           if-no-files-found: warn
