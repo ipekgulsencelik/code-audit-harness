@@ -310,3 +310,20 @@ complete reconciled inventory, lost-claim restoration, restored
 redundancy or physical independent fencing. The stop/promotion is
 performed by the isolated fixture only. No production grants or
 runtime authorization are added.
+
+## Phase 3.4B.6F.4D — independently pinned timeline history candidate
+
+Head 8a63460 passed seven push and seven PR workflows; Codex reported no
+major issues. This increment adds a bounded, dependency-free parser for
+ASCII PostgreSQL timeline history, a versioned digest binding exact
+history bytes to the child timeline, and a direct-parent/fork comparison
+against an independently supplied pin. It rejects oversized, malformed,
+nonmonotonic or substituted history and indirect ancestor claims.
+Ten synthetic unit tests cover matching, tampering, lineage and bounds.
+Fresh CI pending.
+
+This deliberately conservative parser accepts a subset of history file
+format (ASCII, LF, bounded records and positions). It does not fetch live
+history, establish the origin of the pin or verify actual WAL contents,
+durability, inventory completeness or physical fencing. It is not wired
+into admission, promotion or execution; no authorization is introduced.
