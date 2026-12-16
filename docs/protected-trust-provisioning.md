@@ -274,3 +274,31 @@ witnessed snapshot. The adapter does not re-read anchor state after verifying
 content, nor does it atomically bind the verification to reservation or
 execution. Concurrent trust rotation and later expiry remain admission
 concerns. No existing point-in-time assessment is promoted to runtime authority.
+
+## Runtime pre-admission evidence (phase 3.4B.6A)
+
+Run 49832333013 at fcdfcf231ba6e930ce3d05263e35e3b72586bdda passed 659
+regression and 28 live tests per Python version (687 total); all nine push
+jobs passed. The separate dependency-free fallback test intentionally skips
+six crypto-only cases before the mandatory locked backend is installed.
+The full suite includes the twelve pre-admission tests using real protected
+files and separate SQLite test ledgers, mocked trust sources and real Ed25519.
+The composed pre-admission adapter loads the exact witnessed anchor and
+snapshot, verifies the signed request and time windows, rechecks trust,
+reserves the manifest externally and locally, and repeats trust and temporal
+verification. Confirmed observations are recorded separately from denial;
+uncertain reservations are never retried or released. The evidence result
+always has execution_authorized, runtime_verified and quality_gate_passed
+set to False, including its positive path. It is not an admission token.
+
+The extended mandatory live witness fixture now uses a deterministic
+TEST-ONLY signing key and synthetic clock, real signed manifest and protected
+snapshot, separate PostgreSQL authority/witness clusters, PostgreSQL replay
+reservation and local SQLite claims. It checks positive evidence and denial
+after local ledger recreation. A separate named partial-rotation case preserves
+the existing mismatch and crash-recovery checks. Expected total: 688 tests;
+new CI remains pending. The fixture does not use the remote TLS time adapter
+in this composed flow, does not execute candidate code, and shares the same
+runner and authority/replay cluster. Actual independent recovery domains,
+atomic trust/expiry/replay admission, fencing and production deployment are
+not established. Repeated observations do not eliminate TOCTOU races.
