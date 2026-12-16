@@ -173,3 +173,28 @@ storage and identities, trusted bootstrap, authenticated snapshot staging and
 publication, bounded service calls, trusted time, fencing, recovery procedure
 and atomic admission policy. This fixture deliberately simulates an incomplete
 publication, not an actual backup restore. It does not authorize execution.
+
+## Trusted time contract and temporal snapshot checks
+
+A TrustedClock port exposes a fresh authenticated UTC observation with
+inclusive earliest/latest Unix-second bounds. TrustedTimeWindow rejects
+uncertainty wider than two seconds and requires its entire interval to fit
+inside an anchor's half-open validity window. These conservative thresholds
+are initial policy choices, not deployment-specific measured guarantees.
+GuardedClock serializes observations and latches denial on missing, malformed,
+regressing or excessively slow observations, monotonic regression or a
+stall detectable from elapsed monotonic time (two-second drift allowance).
+There is no fallback to the system wall clock. The elapsed-time check is
+local and cannot detect every gradual clock drift, process restart, suspend,
+forged monotonic source or blocked call. The upstream source must enforce
+transport deadlines and independently authenticated freshness; the guard
+only rejects slow responses after they return.
+
+The temporal witnessed loader reads the clock before and after validating
+both anchors and the protected snapshot, checks both uncertainty intervals
+against the same anchor and denies a backwards observation or changed
+anchor. It does not yet evaluate signer and approval validity over the full
+interval at runtime admission. Sixteen additional tests cover temporal
+boundaries, clock failures and snapshot expiry during loading. No authenticated
+production clock adapter, persistent clock high-water mark, atomic runtime
+admission or execution authority is implemented. New CI is pending.
