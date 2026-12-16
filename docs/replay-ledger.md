@@ -9,8 +9,8 @@ within the same protected database. Future legitimate repeated executions
 require independently approved distinct run identities, not deletion of
 old claims.
 
-A trusted deployment must pre-create an absolute, protected local database
-with this schema:
+A trusted deployment must prepare an absolute, private local directory and
+call provision_ledger once to create a fresh database with this schema:
 
     CREATE TABLE manifest_claims (digest TEXT NOT NULL PRIMARY KEY);
 
@@ -21,9 +21,9 @@ locked or invalid databases deny the claim. A failed or ambiguous commit
 must not authorize execution; claims may be consumed even on failure.
 No automatic retry or claim release is allowed.
 
-This is not a complete anti-replay system. Trusted database provisioning,
-schema verification, filesystem permissions, rollback/restore protection,
-cross-host coordination and authenticated run IDs remain future prerequisites.
+This is not a complete anti-replay system. Trusted ancestry and deployment
+provisioning, rollback/restore protection, cross-host coordination and
+authenticated run IDs remain future prerequisites.
 A malicious host or replacement database is outside this adapter's trust
 model. The SQLite lock timeout is not a wall-clock execution bound.
 No claim grants runtime or quality gate authorization.
@@ -44,3 +44,24 @@ Five new integration tests use real signatures and SQLite files. Their CI
 and review are pending. A committed claim is consumed even if a future
 runtime step fails. The protected database and clock are still external
 prerequisites, and a replaced or rolled-back ledger can permit replay.
+
+## Protected local database provisioning
+
+CI run 49800369857 verified 511 tests without skips on the supported Linux
+Python matrix, plus all nine push jobs. The next change adds an explicit
+POSIX-only provision_ledger operation. It requires an existing owner-owned
+0700 parent, an absolute path without parent traversal, exclusive file
+creation with no-follow and mode 0600, and never replaces an existing file.
+The claim path now checks the immediate parent and regular single-link file
+ownership and exact modes, disables trusted schema, requires DELETE journal
+mode and FULL synchronization, and verifies the exact schema within an
+immediate transaction before insert. Seven new tests cover permissions,
+nonreplacement, symlinks, hardlinks, trigger injection and WAL mode.
+
+This is a local trusted-worker guard, not race-free path resolution or a
+hostile-host defense. Ancestors, SQLite sidecars and the entire directory
+must remain protected from concurrent untrusted or same-UID writers. The
+checks cannot detect a correctly formatted replacement or rolled-back ledger.
+Provisioning is explicit and must never be invoked automatically on loss or
+corruption of an established database. No execution authority is introduced.
+Fresh CI and security review are required for these changes.
