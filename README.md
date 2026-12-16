@@ -129,6 +129,34 @@ codeaudit audit-demo        # 4 high findings, risk 100, exit code 1
 | 1 | FAIL | At least one finding at or above the threshold, even if other input was incomplete. |
 | 2 | INCOMPLETE | No blocking finding, but some input, tool or evidence could not be verified. Also used for invalid options. |
 
+### Offline HTML reports
+
+The Harness self-test workflow automatically attaches the reports it produces
+as `audit-html-<python-version>`. Download the artifact and open the HTML files
+offline. The architecture and multi-engine audits use separate files. A skipped
+step has no report.
+
+For local runs, set `CODEAUDIT_HTML_DIR` to an existing private directory
+outside the checkout. Each completed audit writes a unique UTF-8 report
+and prints its location to stderr. Leave the variable unset to avoid file writes.
+
+```sh
+mkdir -p "$HOME/codeaudit-reports"
+export CODEAUDIT_HTML_DIR="$HOME/codeaudit-reports"
+codeaudit . --format json > audit.json
+```
+
+In PowerShell, create the directory first and set
+`$env:CODEAUDIT_HTML_DIR = "$HOME/codeaudit-reports"`.
+For a single named file, use `codeaudit . --html-report audit.html`.
+This option takes precedence over the environment variable and requires a
+new path in a trusted directory. Existing files are never overwritten.
+
+The report uses the same findings and verdict as stdout. It includes paths
+and diagnostics, so review it before sharing. A requested write failure
+is reported on stderr and returns 2 on an otherwise passing audit.
+Blocking findings still return 1. Invalid arguments do not produce a report.
+
 Keep the CLI exit code as your CI gate. A JSON or SARIF file on its own does
 not enforce anything.
 
