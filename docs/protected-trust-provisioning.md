@@ -83,3 +83,17 @@ rollback of the authority itself. Current reads are not atomic with later
 runtime admission or revocation. Clock, authenticated anchor distribution,
 real database concurrency/permissions tests and production HA are outstanding.
 Ten new mocked driver-contract tests await CI. No runtime authorization.
+
+## Live generation authority tests
+
+The mandatory disposable PostgreSQL fixture now provisions a distinct trust
+database with separate owner, reader and publisher roles, independent random
+test credentials, TLS and SCRAM. The trusted owner applies the migration and
+explicitly seeds generation 1. Five live tests cover rotation and stale
+predecessor rejection, eight concurrent publishers with a single winner,
+historical digest reuse rejection, reader write denial, and publisher history
+mutation/DDL denial. Positive controls confirm that valid publication works.
+The fixture shares the replay database's test cluster and does not prove
+independent production failure domains. Direct publisher INSERT is still a
+trusted operator capability; database-side sequencing enforcement, continuity
+witness and atomic admission are not implemented. Fresh CI is pending.
