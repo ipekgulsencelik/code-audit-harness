@@ -1,9 +1,10 @@
-"""Render one audit as a static, self-contained document."""
+"""Render a self-contained audit with optional local history controls."""
 from collections import Counter
 from html import escape
 
 from ..domain.history import History
 from ..domain.models import Finding, Report, Severity
+from . import dashboard_controls as controls
 
 _STYLE = """
 *{box-sizing:border-box}
@@ -54,8 +55,10 @@ def _timeline(history: History) -> str:
                              for rule, level, path, line in items)
                 parts.append('</ul></details>')
     parts.append('<h3>Recent runs · UTC · newest first</h3>')
+    parts.append(controls.DATES)
     maximum = max([1] + [run.total for run in history.recent if run.complete])
     for run in history.recent:
+        parts.append(f'<div class="run" data-day="{_text(run.utc[:10])}">')
         parts.append(f'<p>#{run.number} · {_text(run.utc)} · <b>{_text(run.verdict)}</b> · '
                      f'{run.files} files · {run.total} findings</p>')
         if run.complete:
@@ -63,6 +66,7 @@ def _timeline(history: History) -> str:
                          f'max="{maximum}" value="{run.total}"></meter>')
         else:
             parts.append('<strong>Partial evidence</strong>')
+        parts.append('</div>')
     return "".join(parts) + "</section>"
 
 
@@ -71,12 +75,14 @@ def render_html(report: Report, *, history: History | None = None) -> str:
     status = ("PASS", "FAIL", "INCOMPLETE")[report.exit_code]
     total = len(report.findings)
     counts = Counter(f.severity for f in report.findings)
+    policy = f"script-src 'sha256-{controls.SCRIPT_HASH}'; " if history is not None else ""
+    style = _STYLE + (controls.STYLE if history is not None else "")
     parts = [
         '<!doctype html><html lang="en"><meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
         """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; """
-        """style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">""",
-        f'<title>CodeAudit · {status}</title><style>{_STYLE}</style><body>',
+        f"""{policy}style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">""",
+        f'<title>CodeAudit · {status}</title><style>{style}</style><body>',
         f'<header class="{status.lower()}"><small>CODEAUDIT / {_text(report.scope)}</small>',
         f'<h1>{status}</h1><p>{report.files_scanned} files scanned · {total} findings · '
         f'{len(report.errors)} errors</p><p>Fail threshold {report.fail_on.name} · '
@@ -103,6 +109,10 @@ def render_html(report: Report, *, history: History | None = None) -> str:
                 parts.append(f'<p>{label} <code>{_text(value)}</code></p>')
         parts.extend(f'<p>{_text(k)} · {_text(v)}</p>' for k, v in report.engine_status)
         parts.append('</section>')
+    if history is not None:
+        parts.extend((controls.FILTERS, '<div id="finding-list">'))
     parts.extend(_finding(item) for item in report.findings)
+    if history is not None:
+        parts.append(f'</div><script>{controls.SCRIPT}</script>')
     parts.append('</body></html>')
     return "".join(parts)
