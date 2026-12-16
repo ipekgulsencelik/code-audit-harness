@@ -122,5 +122,58 @@ class PostgresTrustLiveTests(unittest.TestCase):
         self.assertEqual(self.current(), proposed)
 
 
+    def test_publisher_direct_insert_denied(self) -> None:
+        previous = self.current()
+        self.assert_denied(self.publisher_connection(), (
+            "INSERT INTO codeaudit_trust.generations "
+            "(generation, digest, not_before, expires_at) "
+            "SELECT max(generation) + 1, 'sha256:' || repeat('f', 64), 100, 300 "
+            "FROM codeaudit_trust.generations",
+        ))
+        self.assertEqual(self.current(), previous)
+
+    def test_reader_cannot_execute_rotation_function(self) -> None:
+        previous = self.current()
+        self.assert_denied(self.reader_connection(), (
+            "SELECT * FROM codeaudit_trust.rotate(NULL::text, NULL::bigint, "
+            "NULL::bigint, NULL::bigint, NULL::bigint, NULL::text)",
+        ))
+        self.assertEqual(self.current(), previous)
+
+    def test_rotation_function_enforces_sequence_and_predecessor(self) -> None:
+        previous = self.current()
+        proposed = self.successor(previous)
+        query = (
+            "SELECT digest, generation FROM codeaudit_trust.rotate("
+            "%s::text, %s::bigint, %s::bigint, %s::bigint, %s::bigint, %s::text)"
+        )
+        candidates = (
+            (proposed.digest, str(proposed.generation + 1), "100", "300",
+             str(previous.generation), previous.digest),
+            (proposed.digest, str(proposed.generation), "100", "300",
+             str(previous.generation), "sha256:" + secrets.token_hex(32)),
+            (proposed.digest, str(proposed.generation), "300", "100",
+             str(previous.generation), previous.digest),
+            (proposed.digest, str(proposed.generation), "100", "300",
+             "9223372036854775807", previous.digest),
+        )
+        connection = self.publisher_connection()
+        try:
+            for params in candidates:
+                with self.subTest(params=params):
+                    cursor = connection.cursor()
+                    try:
+                        cursor.execute(query, params)
+                        self.assertIsNone(cursor.fetchone())
+                    finally:
+                        cursor.close()
+                    connection.commit()
+        finally:
+            connection.close()
+        self.assertEqual(self.current(), previous)
+        self.assertTrue(self.publisher.append(previous, proposed))
+        self.assertEqual(self.current(), proposed)
+
+
 if __name__ == "__main__":
     unittest.main()
