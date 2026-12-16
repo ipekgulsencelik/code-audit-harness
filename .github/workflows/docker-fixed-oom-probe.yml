@@ -46,6 +46,8 @@ on:
       - 'tests/test_postgres_replay_authority.py'
       - 'src/codeaudit/infrastructure/postgres_connection.py'
       - 'tests/test_postgres_connection.py'
+      - 'scripts/verify_postgres_replay.sh'
+      - 'tests/integration/test_postgres_*.py'
       - 'requirements/replay-postgres-*.txt'
       - 'deploy/replay-authority/**'
       - 'src/codeaudit/application/isolated_test_evidence.py'
