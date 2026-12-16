@@ -28,7 +28,7 @@ def benchmark(name: str, repeats: int) -> dict[str, object]:
     for path in paths:
         if path.is_absolute() or ".." in path.parts:
             raise ValueError("Expected package-relative source paths")
-        raw = path.locate().read_bytes()
+        raw = path.read_binary()
         digest.update(path.as_posix().encode() + b"\0" + hashlib.sha256(raw).digest())
         sources.append((path.as_posix(), raw.decode("utf-8-sig")))
 
