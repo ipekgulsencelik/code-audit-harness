@@ -122,3 +122,24 @@ The owner, role inheritance, transaction configuration, external continuity
 witness, trusted clock and HA/fencing remain deployment prerequisites.
 Apply both migrations as the dedicated owner; do not run them as the worker.
 New CI is pending. No runtime authorization is introduced.
+
+## Independent continuity witness boundary
+
+TrustAnchorSource is a domain read port for the complete current anchor.
+The witnessed loader requires two distinct source objects, matching exact
+TrustAnchor values (digest, generation, and validity), and a trusted time.
+It verifies the protected snapshot bytes and generation, then re-reads both
+sources and rejects if either observation fails or the anchor has changed.
+There is no cached or single-source fallback. Twelve tests use protected
+real files and mocked sources, covering mismatched generations, same-generation
+digest and validity mismatch, outage, expiry, rotation and changed bytes.
+
+The PostgreSQL reader structurally satisfies the source port. Two instances
+of that reader alone are not proof of independent storage or administration.
+A real witness must have separate credentials, independently protected
+continuity state and restore policy, and a trusted publication protocol.
+This increment does not implement a durable witness service, coordinated
+publication, trusted time, network deadlines or atomic admission across
+rotation. Repeated reads reduce but do not eliminate time-of-check/time-of-use
+races; simultaneous rollback of both sources remains outside this guarantee.
+No execution authority is introduced. New CI and security review are pending.
