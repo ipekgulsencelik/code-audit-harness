@@ -193,8 +193,8 @@ def interface_base(base):
 
 def member_groups(methods):
     """Connected components of undecorated methods sharing self members."""
-    owners = {}
-    links = {}
+    owners: dict[str, ast.AST] = {}
+    links: dict[ast.AST, set[ast.AST]] = {}
     for method in methods:
         positional = method.args.posonlyargs + method.args.args
         if method.decorator_list or not positional or positional[0].arg != "self":
