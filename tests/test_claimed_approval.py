@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import sqlite3
 import tempfile
 from typing import Any
 import unittest
@@ -18,6 +17,7 @@ from codeaudit.domain.sandbox import SandboxPolicy
 from codeaudit.domain.trusted_signer import TrustedSigner, TrustedSignerRegistry
 from codeaudit.infrastructure.claimed_approval import assess_and_claim
 from codeaudit.infrastructure.signed_approval import signature_message
+from codeaudit.infrastructure.replay_ledger import provision_ledger
 
 try:
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -28,19 +28,14 @@ except ImportError:
     Ed25519PrivateKey = None
 
 
+@unittest.skipUnless(os.name == "posix", "private ledger requires POSIX permissions")
 @unittest.skipIf(Ed25519PrivateKey is None, "optional Ed25519 backend unavailable")
 class ClaimedApprovalTest(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.database = Path(self.directory.name) / "claims.sqlite3"
-        connection = sqlite3.connect(self.database)
-        try:
-            connection.execute(
-                "CREATE TABLE manifest_claims (digest TEXT NOT NULL PRIMARY KEY)")
-            connection.commit()
-        finally:
-            connection.close()
+        self.assertTrue(provision_ledger(self.database))
         self.target = TargetBundle((SourceFile("app.py", b"x = 1"),))
         self.suite = TestSuiteBundle((SourceFile("test_app.py", b"# fixture"),), ("case.one",))
         self.request = IsolatedTestRequest(
