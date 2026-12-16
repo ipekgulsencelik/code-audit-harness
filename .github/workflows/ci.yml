@@ -46,6 +46,9 @@ jobs:
         env:
           CODEAUDIT_REQUIRE_ED25519: '1'
         run: python -m unittest discover -s tests -v
+      - name: Verify real PostgreSQL replay authority
+        timeout-minutes: 5
+        run: bash scripts/verify_postgres_replay.sh
       - name: Architecture and design self-audit
         run: codeaudit . --require-tests --design-checks --graph-policy config/self-architecture.json --fail-on high --format sarif > audit.sarif
       - name: Verify self-audit evidence
