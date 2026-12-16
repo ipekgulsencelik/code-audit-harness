@@ -14,17 +14,42 @@ color:#16334b;background:white;min-width:0;width:100%}
 output{display:block;color:#225673;font-weight:bold}
 summary{cursor:pointer;padding:.45rem 0}
 .run{padding:.45rem 0;border-bottom:1px solid #d9e3ec}
-@media print{.controls{display:none}}
+#trends{width:100%;table-layout:fixed;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#trends th,#trends td{text-align:left;padding:.6rem;border-bottom:1px solid #dbe4ec}
+#trends th:first-child{width:26%}
+.metric{display:flex;align-items:center;gap:.6rem}
+.track{flex:1;background:#e6eef5;border-radius:4px;overflow:hidden}
+.track i{display:block;border-top:.75rem solid #00786c}
+td:last-child .track i{border-color:#4955a4}
+.missing{color:#665339}
+#dates{margin:1.5rem 0}
+#print-view{background:#087363}
+.print-summary{display:none}
+@media screen and (max-width:620px){
+#trends th,#trends td{padding:.35rem;font-size:.85rem}
+.metric{display:block}.track{display:block;margin-bottom:.25rem}}
+@media print{
+@page{margin:14mm}
+.controls{display:none}
+.print-summary{display:block}
+body{font-size:10pt;max-width:none}
+header,section,article{padding:6pt;margin:6pt 0}
+h2,h3,summary{break-after:avoid}
+tr,.run,header{break-inside:avoid}
+thead{display:table-header-group}
+.track{border-bottom:1px solid #aaa}
+}
 """
 
 DATES = """
 <div id="dates" hidden>
-<p>Filter the timeline only. The comparison above stays on the latest two runs.</p>
+<p>Dates filter the charts and timeline. The comparison above stays on the latest two runs.</p>
 <div class="controls">
 <label>From (UTC)<input type="date" id="from"></label>
 <label>Through (UTC)<input type="date" id="through"></label>
 <button type="button" id="clear-dates">All dates</button>
-</div><output id="run-count" aria-live="polite"></output></div>
+<button type="button" id="print-view">Print / Save PDF</button>
+</div><p class="print-summary" id="print-dates"></p><output id="run-count" aria-live="polite"></output></div>
 """
 
 FILTERS = """
@@ -38,6 +63,7 @@ FILTERS = """
 <option value="high">Highest first</option><option value="low">Lowest first</option>
 </select></label><button type="button" id="clear-findings">Reset</button>
 </div><output id="finding-count" aria-live="polite"></output>
+<p class="print-summary" id="print-filters"></p>
 <p>Filters leave the verdict and overall counts unchanged.</p></section>
 """
 
@@ -45,6 +71,7 @@ SCRIPT = """
 (() => {
   const byId = id => document.getElementById(id);
   const runs = Array.from(document.querySelectorAll('.run'));
+  const trends = Array.from(document.querySelectorAll('#trends tbody tr'));
   const findings = Array.from(document.querySelectorAll('article'));
   const levels = ['low','medium','high','critical'];
   const query = byId('query'), severity = byId('severity'), order = byId('order');
@@ -57,6 +84,14 @@ SCRIPT = """
       row.hidden = !!((start.value && day < start.value) || (end.value && day > end.value));
       if (!row.hidden) shown++;
     }
+    for (const row of trends) {
+      const day = row.dataset.day;
+      row.hidden = !!((start.value && day < start.value) || (end.value && day > end.value));
+    }
+    byId('trends').hidden = !shown;
+    byId('print-view').disabled = !!invalid;
+    byId('print-dates').textContent = 'UTC range · ' + (start.value || 'earliest') +
+      ' to ' + (end.value || 'latest');
     byId('run-count').textContent = invalid ? 'Choose a start date on or before the end date.'
       : shown ? shown + ' of ' + runs.length + ' runs' : 'No runs in this date range.';
   }
@@ -80,6 +115,16 @@ SCRIPT = """
     const list = byId('finding-list');
     for (const row of rows) list.appendChild(row);
   }
+  function printSummary() {
+    byId('print-filters').textContent = 'Search · ' + (query.value.trim() || 'all') +
+      ' / Severity · ' + (severity.value || 'all') + ' / Order · ' +
+      order.options[order.selectedIndex].text;
+  }
+  window.addEventListener('beforeprint', printSummary);
+  byId('print-view').addEventListener('click', () => {
+    printSummary();
+    window.print();
+  });
   start.addEventListener('input', dates);
   end.addEventListener('input', dates);
   query.addEventListener('input', filter);
