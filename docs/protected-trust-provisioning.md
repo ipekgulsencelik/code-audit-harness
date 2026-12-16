@@ -97,3 +97,28 @@ The fixture shares the replay database's test cluster and does not prove
 independent production failure domains. Direct publisher INSERT is still a
 trusted operator capability; database-side sequencing enforcement, continuity
 witness and atomic admission are not implemented. Fresh CI is pending.
+
+## Database-enforced rotation (migration 002)
+
+Run 49823007660 passed 577 regression and 19 live tests per Python version
+(596 total), with all nine push jobs successful. The earlier OOM probe
+also passed on rerun. Migration 002 removes direct publisher INSERT and
+exposes only a schema-qualified SECURITY DEFINER rotation function owned by
+the dedicated non-login owner. Its search_path is pg_catalog, pg_temp;
+all application objects are schema-qualified. PUBLIC and reader execution
+are revoked in the creation transaction, and only the publisher receives
+EXECUTE. The function independently validates bounded generation arithmetic,
+digest and interval shape, the current predecessor and the exact successor.
+Unique constraints prevent competing commits and reuse of historical digests.
+The Python publisher calls the function with bound parameters and checks its
+receipt before commit. Three additional live tests exercise raw INSERT denial,
+reader function denial and direct invalid rotation calls with a valid control.
+The previous concurrency and role tests remain mandatory.
+
+The publisher is still trusted to choose legitimate snapshots and metadata.
+Neither the database function nor the adapter authenticates approval contents,
+proves revocation freshness or guarantees durability after authority rollback.
+The owner, role inheritance, transaction configuration, external continuity
+witness, trusted clock and HA/fencing remain deployment prerequisites.
+Apply both migrations as the dedicated owner; do not run them as the worker.
+New CI is pending. No runtime authorization is introduced.
