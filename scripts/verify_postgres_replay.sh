@@ -83,6 +83,11 @@ export CODEAUDIT_POSTGRES_FIXTURE=1
 export CODEAUDIT_POSTGRES_TEST_CA="$fixture/ca.pem"
 export CODEAUDIT_POSTGRES_TEST_OTHER_CA="$fixture/other.pem"
 export PSYCOPG_IMPL=binary
+# Exercise real TLS and Ed25519 time exchange using disposable loopback sockets.
+export CODEAUDIT_TIME_TEST_CERT="$fixture/server.pem"
+export CODEAUDIT_TIME_TEST_KEY="$fixture/server.key"
+python tests/integration/test_tls_time_live.py -v
+unset CODEAUDIT_TIME_TEST_CERT CODEAUDIT_TIME_TEST_KEY
 python -m unittest discover -s tests/integration -p test_postgres_live.py -v
 
 # Separate database and role credentials, inside the same disposable cluster.
