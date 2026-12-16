@@ -1,0 +1,34 @@
+"""Exercise offline benchmarking without installing any fixture."""
+from importlib.metadata import PackagePath
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from scripts.benchmark_projects import benchmark
+
+
+class ProjectBenchmarkTest(unittest.TestCase):
+    def test_warmup_excluded_and_source_never_imported(self) -> None:
+        with TemporaryDirectory() as tmp, patch("scripts.benchmark_projects.distribution") as dist:
+            path = Path(tmp) / "module.py"
+            path.write_text("raise RuntimeError()\nassert x\n", encoding="utf-8")
+            dist.return_value.files = [PackagePath("module.py"), PackagePath("data.txt")]
+            dist.return_value.version = "1"
+            with patch.object(PackagePath, "locate", return_value=path), patch(
+                "scripts.benchmark_projects.perf_counter", side_effect=[0, 1, 2, 5, 6, 8]
+            ):
+                result = benchmark("fixture", 3)
+            self.assertEqual(result["files"], 1)
+            self.assertEqual(result["rule_counts"], {"REL002": 1})
+            self.assertEqual(result["median_ms"], 2000)
+            self.assertEqual(result["lines_per_second"], 1)
+
+    def test_bad_inputs(self) -> None:
+        with patch("scripts.benchmark_projects.distribution") as dist:
+            for files in ([], [PackagePath("../outside.py")]):
+                dist.return_value.files = files
+                with self.assertRaises(ValueError):
+                    benchmark("fixture", 1)
+            with self.assertRaises(ValueError):
+                benchmark("fixture", 0)
