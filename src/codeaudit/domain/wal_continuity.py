@@ -76,3 +76,31 @@ class WalRecoveryObservation:
             raise ValueError("Invalid observed WAL position.")
         if not valid_digest(self.claims_digest):
             raise ValueError("Invalid observed claims digest.")
+
+
+@dataclass(frozen=True)
+class WalNodeSample:
+    """Advisory local observation; checkpoint and receiver timelines may differ.
+
+    Receiver timeline describes received WAL, not the replay timeline.
+    The sample is not an atomic commit receipt or a recovery proof.
+    """
+
+    system_identifier: int
+    checkpoint_timeline: int
+    in_recovery: bool
+    flush_lsn: int
+    receiver_timeline: int | None = None
+    replay_lsn: int | None = None
+
+    def __post_init__(self) -> None:
+        if (not _position(self.system_identifier)
+                or not _timeline(self.checkpoint_timeline)
+                or type(self.in_recovery) is not bool
+                or not _position(self.flush_lsn)):
+            raise ValueError("Invalid WAL node sample.")
+        if self.in_recovery:
+            if not _timeline(self.receiver_timeline) or not _position(self.replay_lsn):
+                raise ValueError("Invalid standby coordinates.")
+        elif self.receiver_timeline is not None or self.replay_lsn is not None:
+            raise ValueError("Unexpected standby coordinates.")

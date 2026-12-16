@@ -255,3 +255,34 @@ The assessor is not wired to the signed recovery flow, SQL reservation,
 promotion or execution. All authorization flags remain false. Live
 PostgreSQL collection and validation, independently protected inventory,
 actual fencing and epoch-bound atomic reservation remain release blockers.
+
+
+## Phase 3.4B.6F.4B — local PostgreSQL WAL observation candidate
+
+Head e0a9f7b passed all seven push and seven PR workflows and Codex
+reported no major issues. This increment adds a dedicated read-only WAL
+reader and separate TLS monitor connection factory, without relaxing the
+existing read-write reservation connection policy. A primary sample reads
+its system identifier, control checkpoint timeline and local flush LSN.
+A streaming standby sample reads its own system identifier, control
+checkpoint timeline, WAL receiver timeline and flushed LSN, and replay
+LSN. The receiver timeline is not the replay timeline. The reader requires
+the configured system identifier and expected recovery role, rejects
+missing coordinates and closes/rolls back without committing. Ten mocked
+tests cover parsing, role/cluster mismatch, missing data, errors, and
+monitor connection security policy. Fresh CI pending.
+
+These queries are advisory, not atomic or authenticated WAL lineage
+proofs. The checkpoint timeline can lag the current timeline. Receiver
+statistics do not establish sender identity, replay ancestry or remote
+durability of an individual commit. Monitoring credentials must be
+separately provisioned with the minimum necessary access to the control
+functions and receiver statistics; no production grants are applied.
+Network deadlines and protected endpoint configuration remain external.
+The next increment must exercise actual primary and standby queries,
+role privileges and recovery with the disposable PostgreSQL fixture.
+No reader is wired into admission, promotion or reservation.
+
+PostgreSQL reference:
+- https://www.postgresql.org/docs/18/functions-info.html
+- https://www.postgresql.org/docs/18/monitoring-stats.html
