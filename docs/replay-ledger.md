@@ -65,3 +65,25 @@ checks cannot detect a correctly formatted replacement or rolled-back ledger.
 Provisioning is explicit and must never be invoked automatically on loss or
 corruption of an established database. No execution authority is introduced.
 Fresh CI and security review are required for these changes.
+
+## Independent replay authority boundary
+
+CI run 49801687306 passed 518 tests without skips on Python 3.11–3.13 and
+all nine push jobs. The next increment defines the domain ReplayAuthority
+protocol and an explicit assess_authoritative_claim adapter. It requires
+successful signed approval and bundle matching before asking the authority
+to reserve the exact manifest digest. Only an exact True response permits
+a local claim. Unavailable, ambiguous and denied responses fail closed;
+local claim failure does not release the external reservation.
+
+Six orchestration tests isolate the verifier and use two separate SQLite
+files as a test-only model, including local ledger replacement, lost
+responses and unavailable authority. The real signed-verification path is
+covered separately by the existing integration tests. Fresh CI is pending.
+The production authority must atomically commit once per digest in a
+shared deployment namespace and remain durable independently of any local
+restore. No production service, authentication, network transport, timeout
+policy, protected provisioning or independent backup/restore policy exists
+yet. Rolling back both stores can still permit replay. The older local-only
+adapter remains available for tests and is not suitable for runtime
+admission. No runtime or quality gate authority is granted by either path.
