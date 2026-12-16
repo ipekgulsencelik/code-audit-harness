@@ -15,6 +15,7 @@ on:
       - security/pinned-run-approval
       - security/approval-trust-store
       - security/signed-run-approval
+      - security/persistent-replay-ledger
   pull_request:
     paths:
       - 'scripts/runtime_probe_fixture.py'
@@ -36,6 +37,8 @@ on:
       - 'src/codeaudit/domain/trusted_signer.py'
       - 'src/codeaudit/infrastructure/signed_approval.py'
       - 'tests/test_signed_approval.py'
+      - 'src/codeaudit/infrastructure/replay_ledger.py'
+      - 'tests/test_replay_ledger.py'
       - 'src/codeaudit/application/isolated_test_evidence.py'
       - 'tests/test_isolated_test_evidence.py'
       - 'config/stopped-probe-image.txt'
