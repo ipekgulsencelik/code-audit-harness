@@ -113,10 +113,12 @@ def size_violations(tree, path, is_test_file):
     for node in ast.walk(tree):
         if not isinstance(node, FUNCTIONS):
             continue
-        if complexity(node) > MAX_COMPLEXITY:
-            yield "complexity", node.lineno
-        if node.end_lineno is not None and node.end_lineno - node.lineno + 1 > MAX_FUNCTION_LINES:
-            yield "length", node.lineno
+        score = complexity(node)
+        if score > MAX_COMPLEXITY:
+            yield "complexity", node.lineno, score
+        lines = (node.end_lineno or node.lineno) - node.lineno + 1
+        if lines > MAX_FUNCTION_LINES:
+            yield "length", node.lineno, lines
 
 
 def placeholder_body(function):
@@ -224,10 +226,13 @@ def class_violations(cls):
     methods = [node for node in cls.body if isinstance(node, FUNCTIONS)
                and not node.name.startswith("_")]
     if any(interface_base(base) for base in cls.bases):
-        if len({m.name for m in methods}) > 7:
-            yield "wide_protocol", cls.lineno
-    elif len(methods) >= 4 and sum(size >= 2 for size in member_groups(methods)) >= 2:
-        yield "cohesion", cls.lineno
+        width = len({m.name for m in methods})
+        if width > 7:
+            yield "wide_protocol", cls.lineno, width
+    elif len(methods) >= 4:
+        groups = sum(size >= 2 for size in member_groups(methods))
+        if groups >= 2:
+            yield "cohesion", cls.lineno, groups
 
 
 def maintainability_violations(tree, path, is_test_file):
@@ -240,17 +245,20 @@ def maintainability_violations(tree, path, is_test_file):
         if isinstance(node, ast.ClassDef):
             yield from class_violations(node)
         elif isinstance(node, FUNCTIONS):
-            if nesting_depth(node) > 4:
-                yield "nesting", node.lineno
-            if parameter_count(node, node in methods) > 7:
-                yield "parameters", node.lineno
+            depth = nesting_depth(node)
+            if depth > 4:
+                yield "nesting", node.lineno, depth
+            count = parameter_count(node, node in methods)
+            if count > 7:
+                yield "parameters", node.lineno, count
 
 
-# Independent checks; each yields (rule key, line). Add new checks here.
+# Independent checks; each yields (rule key, line) with an optional measurement. Add new checks here.
 DESIGN_CHECKS = (layer_violations, size_violations, maintainability_violations, test_quality_violations)
 
 
 def design_findings(tree, path, is_test_file):
     """All design-check (rule key, line) pairs for one file."""
     for check in DESIGN_CHECKS:
-        yield from check(tree, path, is_test_file)
+        for result in check(tree, path, is_test_file):
+            yield result[0], result[1]

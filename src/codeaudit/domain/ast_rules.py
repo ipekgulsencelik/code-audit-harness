@@ -1,7 +1,7 @@
 """Independent AST rule strategies. No filesystem or process access."""
 import ast
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Callable, Iterable, Mapping, Protocol
 
@@ -427,7 +427,31 @@ def runtime_assert(node, context):
     return isinstance(node, ast.Assert) and not context.is_test_file
 
 
-DesignCheck = Callable[[ast.AST, str, bool], Iterable[tuple[str, int]]]
+DesignSignal = tuple[str, int] | tuple[str, int, int]
+DesignCheck = Callable[[ast.AST, str, bool], Iterable[DesignSignal]]
+
+# Only numeric measurements are interpolated. Never quote source or identifiers.
+_GUIDANCE = {
+    "complexity": "Estimated complexity {n}. Test both outcomes of the most branched decision, "
+                  "then extract that decision into a small predicate and rerun the tests.",
+    "length": "This function spans {n} lines. Find a contiguous step with one output, "
+              "extract it and check that side effects still occur in the same order.",
+    "nesting": "Depth {n}. Try a guard clause for the outermost rejection path. "
+               "Check early returns still run required cleanup.",
+    "parameters": "{n} named parameters. Compare two call sites for arguments passed together. "
+                  "Consider a parameter object for those inputs and preserve existing defaults.",
+    "cohesion": "{n} separate groups of at least two methods. Review change history for each group. "
+                "If they change independently, delegate one group behind the existing API.",
+    "wide_protocol": "{n} public methods. List methods used by each caller. "
+                     "Try a smaller protocol for the narrowest caller and rerun type checks.",
+}
+
+
+def _design_finding(signal: DesignSignal, path: str) -> Finding:
+    item = finding(signal[0], path, signal[1])
+    if len(signal) == 3 and signal[0] in _GUIDANCE:
+        return replace(item, remediation=_GUIDANCE[signal[0]].format(n=signal[2]))
+    return item
 
 
 @dataclass(frozen=True)
@@ -436,9 +460,9 @@ class DesignCheckRule:
     check: DesignCheck
 
     def evaluate(self, context: RuleContext) -> tuple[Finding, ...]:
-        """Run the wrapped design check and convert its (key, line) pairs to findings."""
-        return tuple(finding(key, context.path, line)
-                     for key, line in self.check(context.tree, context.path, context.is_test_file))
+        """Run the wrapped design check and convert its signals to findings."""
+        return tuple(_design_finding(signal, context.path)
+                     for signal in self.check(context.tree, context.path, context.is_test_file))
 
 
 DESIGN_STRATEGIES: tuple[RuleStrategy, ...] = tuple(DesignCheckRule(check) for check in DESIGN_CHECKS)
