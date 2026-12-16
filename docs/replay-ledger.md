@@ -138,3 +138,23 @@ Eight mocked tests cover the connection contract and malformed inputs.
 Fresh CI, real PostgreSQL TLS and concurrency tests, driver lock adoption,
 permission verification, durable failover and security review are pending.
 No execution authorization is granted.
+
+## Live PostgreSQL verification fixture
+
+CI run 49805991730 passed 542 tests without skips on Python 3.11–3.13;
+all nine push jobs succeeded. Driver locks from candidate run 49805667771
+are committed and Python advisory checks found no known vulnerabilities.
+The new mandatory live test step uses the runner's installed PostgreSQL
+binaries to initialize a disposable unprivileged cluster. It listens on
+loopback only, uses ephemeral test credentials, a freshly generated CA and
+server certificate, SCRAM authentication, and distinct owner and worker
+roles. The test worker has only the migration's reservation permissions.
+Seven live tests check negotiated TLS, rejected hostname, rejected CA,
+rejected password, duplicate reservation, concurrent single winner, and
+rejection of worker mutations/DDL. The fixture is stopped and removed at
+exit; failure to clean up denies CI. No production credentials or target
+code are used. The live suite runs separately from normal unit discovery.
+Its CI results are pending. Runner PostgreSQL and OpenSSL binaries are not
+independently version-pinned by this fixture. Native driver dependency
+inventory, durability across independent failover, protected provisioning
+and production deployment remain unverified. No execution authority is granted.
