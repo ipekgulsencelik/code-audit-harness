@@ -59,3 +59,27 @@ admission check. A stale snapshot plus stale external metadata and clock
 can still pass: no actual external monotonic store, protected clock,
 authenticated distribution or atomic rotation protocol is implemented.
 New CI and independent security review remain pending. No execution authority.
+
+## Independent PostgreSQL generation authority candidate
+
+A separate migration creates an append-only generation history with unique
+positive bigint generations, unique snapshot digests and bounded validity
+intervals. Reader and publisher roles are distinct; neither receives UPDATE,
+DELETE, TRUNCATE or schema CREATE permissions from the migration. The trusted
+owner must bootstrap generation 1 explicitly. The reader returns the highest
+generation or no anchor on empty, invalid or unavailable data. The publisher
+uses a single parameterized compare-and-append statement, requiring the
+previous generation and digest to match the current row and the proposed
+generation to increment exactly once. Unique constraints arbitrate competing
+publishers. A matching returned receipt and confirmed commit are required;
+ambiguous commit or cleanup failure denies success without automatic retry.
+
+The publisher is trusted: direct INSERT privileges do not enforce the adapter's
+sequential policy against a malicious publisher. Deployment must separately
+restrict role inheritance, owner access and database restoration. The adapter
+is not yet connected to the snapshot loader or admission path. A separate
+protected continuity witness and writer fencing are still needed to detect
+rollback of the authority itself. Current reads are not atomic with later
+runtime admission or revocation. Clock, authenticated anchor distribution,
+real database concurrency/permissions tests and production HA are outstanding.
+Ten new mocked driver-contract tests await CI. No runtime authorization.
