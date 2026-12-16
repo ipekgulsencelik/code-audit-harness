@@ -302,3 +302,38 @@ in this composed flow, does not execute candidate code, and shares the same
 runner and authority/replay cluster. Actual independent recovery domains,
 atomic trust/expiry/replay admission, fencing and production deployment are
 not established. Repeated observations do not eliminate TOCTOU races.
+
+## Atomic generation-bound reservation candidate (phase 3.4B.6C)
+
+Run 49834228451 at 740f8064610751a7b93afc85493771d3db69da00 passed 659
+regression and 29 live tests per Python version (688 total). All nine push
+jobs passed. PR #53 is stacked on PR #52 and remains unmerged.
+
+Migration 003 is an experimental unified PostgreSQL authority schema, applied
+only after both trust migrations and replay migration 001 under the same
+trusted owner. It revokes the legacy replay worker's column INSERT privilege
+and provides a restricted SECURITY DEFINER reservation function to a separate
+admission worker. The function requires READ COMMITTED, takes a SHARE table
+lock on generations (conflicting with the ROW EXCLUSIVE lock of rotation),
+reads the exact current generation and full anchor metadata, checks the
+supplied bounded time interval, inserts into the existing global manifest
+claim table, and binds the claim to the trust generation and observed time
+interval in the same transaction. The lock is held until transaction end.
+Existing claim digests remain consumed across generations. Direct table
+writes are not granted to the new worker. The adapter acknowledges only an
+exact manifest/anchor/generation receipt followed by confirmed commit; it
+never retries ambiguous results. Ten unit tests and seven live PostgreSQL
+cases are added (705 expected tests). New CI is pending.
+
+This is single-database reservation atomicity, not atomic distributed
+admission. The new fixture uses an isolated experimental database and seeds
+one historical claim. Production must never activate a second replay
+namespace: fence all legacy writers, migrate and independently reconcile
+all historical claims, verify role grants and recovery continuity before any
+cutover. No production migration or cutover is performed. The supplied time
+window is not authenticated by SQL; the caller must verify approval, time
+and witness independently. The witness can still change outside this
+transaction; time can expire before execution; local commit does not prove
+HA durability or fencing. The adapter is not wired to pre-admission or an
+executor. No execution authorization, runtime verification or quality gate
+pass is granted by the reservation itself.
