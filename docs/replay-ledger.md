@@ -1,7 +1,7 @@
 # Phase 3.4B.4C — persistent replay ledger prototype
 
-This branch is stacked on PR #51 pending its security review. The ledger is
-not connected to the approval verifier, CLI, or runtime.
+This branch is stacked on PR #51 pending its security review. The ledger is connected to the signed approval verifier through an explicit
+trusted-call orchestration adapter, but not to the CLI or runtime.
 
 The claim key is the SHA-256 digest of the exact approved manifest bytes,
 independent of signer identity. One manifest can be claimed at most once
@@ -23,8 +23,7 @@ No automatic retry or claim release is allowed.
 
 This is not a complete anti-replay system. Trusted database provisioning,
 schema verification, filesystem permissions, rollback/restore protection,
-cross-host coordination, authenticated run IDs and integration after
-signature and approval verification remain future prerequisites.
+cross-host coordination and authenticated run IDs remain future prerequisites.
 A malicious host or replacement database is outside this adapter's trust
 model. The SQLite lock timeout is not a wall-clock execution bound.
 No claim grants runtime or quality gate authorization.
@@ -32,3 +31,16 @@ No claim grants runtime or quality gate authorization.
 Eight regression tests exercise real database persistence, simultaneous
 claims, invalid inputs, corruption, missing constraints and write locks.
 Fresh CI and security review are required.
+
+## Signed approval claim integration
+
+CI run 49799725534 verified the initial eight ledger tests, with 506 tests
+passing without skips on Python 3.11–3.13 and nine successful push jobs.
+The new assess_and_claim adapter validates the signed approval and bundle
+binding first. Only matching content proceeds to the ledger. Its immutable
+result separates approval_matched from claim_committed. Neither outcome
+changes runtime_verified, execution_authorized or quality_gate_passed.
+Five new integration tests use real signatures and SQLite files. Their CI
+and review are pending. A committed claim is consumed even if a future
+runtime step fails. The protected database and clock are still external
+prerequisites, and a replaced or rolled-back ledger can permit replay.
