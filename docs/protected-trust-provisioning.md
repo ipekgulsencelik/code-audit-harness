@@ -198,3 +198,31 @@ interval at runtime admission. Sixteen additional tests cover temporal
 boundaries, clock failures and snapshot expiry during loading. No authenticated
 production clock adapter, persistent clock high-water mark, atomic runtime
 admission or execution authority is implemented. New CI is pending.
+
+## Nonce-bound signed time observations
+
+SignedTimeSource implements the TrustedClock read port using an injected
+challenge-response transport and an independently pinned 32-byte Ed25519
+public key. Each request generates a fresh 32-byte cryptographic nonce.
+The exact 112-byte response comprises the echoed nonce, two unsigned
+big-endian eight-byte UTC-second bounds, and a 64-byte signature over the
+48-byte body prefixed by the domain codeaudit:trusted-time:v1 and a NUL byte.
+The trusted time service must sample its accurate uncertainty interval after
+receiving the challenge and sign that challenge and interval together.
+The client verifies the nonce and signature, rejects malformed bounds,
+and conservatively adds the entire elapsed local monotonic time rounded up
+to the latest bound. Observations outside the two-second uncertainty budget
+or taking longer than two seconds are denied, without cached fallback.
+Fourteen new tests exercise real signatures, replay, tampering, wrong key
+and domain, malformed intervals and response shape, delay and unavailable
+crypto/transport. The existing locked Ed25519 CI requirement applies.
+
+This is an application-level verification protocol, not standardized NTS or
+Roughtime, and has not received independent cryptographic review. No remote
+time server, network transport, source key provisioning/rotation, hard network
+deadline or authenticated time service deployment is implemented here.
+The injected transport must impose hard response limits and deadlines before
+returning bytes. The signer must independently ensure accurate UTC and use a
+dedicated key distinct from approval keys. The client cannot prove clock
+accuracy, trusted monotonic behavior or prevent a compromised signer from
+signing false time. No runtime authorization is introduced. New CI is pending.
