@@ -142,6 +142,16 @@ HTML dashboard to stderr. Open that file to see the latest 20 observations
 and expand the changes since the preceding run. Standard output retains its
 selected format. No history is written unless requested.
 
+Open the saved dashboard in a browser to search findings by rule, path or
+message. Combine search with a severity filter and sort by severity in either
+direction. Reset restores the original report order. The UTC date inputs
+include both endpoints and filter only the 20 displayed runs. The verdict,
+severity totals and comparison always refer to the original audit.
+
+Dashboard controls run offline using a fixed script pinned by its SHA-256
+digest in the page policy. Without JavaScript all findings and runs stay
+visible. Standalone HTML reports without history remain script-free.
+
 The series uses the resolved project path, scope and CLI audit options.
 Changing policy contents at the same path or upgrading tools can change
 results within a series. Start a new directory for those changes. Only
