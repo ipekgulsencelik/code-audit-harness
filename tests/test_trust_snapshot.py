@@ -58,8 +58,11 @@ class TrustSnapshotTest(unittest.TestCase):
             parse_trust_snapshot(raw, expected_digest=digest(raw))
 
     def test_wrong_shape_rejected(self) -> None:
-        for changes in ({"schema_version": True}, {"schema_version": 2},
-                        {"extra": 1}, {"signers": []}, {"approvals": {}}):
+        cases: tuple[dict[str, Any], ...] = (
+            {"schema_version": True}, {"schema_version": 2},
+            {"extra": 1}, {"signers": []}, {"approvals": {}},
+        )
+        for changes in cases:
             record = fixture()
             record.update(changes)
             raw = encode(record)
