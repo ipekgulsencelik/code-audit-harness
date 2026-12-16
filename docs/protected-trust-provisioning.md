@@ -357,3 +357,22 @@ unified PostgreSQL integration and deployment cutover remain unverified.
 CI is pending. No runtime permission, runtime verification or quality gate
 pass is introduced; external witness agreement and execution are still not
 atomic with the database reservation.
+
+
+## Composed unified PostgreSQL fixture (phase 3.4B.6E)
+
+The preceding composition passed all seven push and seven PR workflows at
+e74f368e42a7d06bd198e99e93142fe00d0afc36. The mandatory disposable fixture
+now creates a separate unified-trust witness database on the separately
+initialized witness cluster. The two new live cases publish fresh matching
+anchors, use actual Ed25519 approval signatures and protected snapshots,
+reserve against the unified PostgreSQL authority and exercise a private
+SQLite ledger. They check successful evidence without runtime authority,
+replay denial after local ledger recreation, and that invalid signatures do
+not consume the valid reservation. The existing standalone reservation,
+crash and promotion cases remain mandatory. Fresh CI is pending.
+
+The fixture uses synthetic time, separate test databases and credentials
+on one disposable runner with a shared test CA. It does not demonstrate
+production independence, real clock accuracy, fencing, production migration
+or atomic admission through execution. No audited source is executed.

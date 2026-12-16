@@ -119,6 +119,8 @@ cat > "$fixture/witness/pg_hba.conf" <<'HBA'
 local all fixture_witness_admin trust
 hostssl codeaudit_trust_test codeaudit_trust_reader 127.0.0.1/32 scram-sha-256
 hostssl codeaudit_trust_test codeaudit_trust_publisher 127.0.0.1/32 scram-sha-256
+hostssl codeaudit_bound_test codeaudit_trust_reader 127.0.0.1/32 scram-sha-256
+hostssl codeaudit_bound_test codeaudit_trust_publisher 127.0.0.1/32 scram-sha-256
 host all all 127.0.0.1/32 reject
 HBA
 witness_options="-h 127.0.0.1 -p 55434 -k $fixture/socket -c ssl=on -c ssl_cert_file=$fixture/server.pem -c ssl_key_file=$fixture/server.key -c password_encryption=scram-sha-256 -c fsync=on -c synchronous_commit=on"
@@ -148,8 +150,6 @@ python tests/integration/test_postgres_witness_live.py PostgresWitnessLiveTests.
 "$bindir/pg_ctl" -D "$fixture/witness" -l "$fixture/witness.log" -w -t 30 \
     -o "$witness_options" start
 python tests/integration/test_postgres_witness_live.py PostgresWitnessLiveTests.test_witness_survives_restart -v
-"$bindir/pg_ctl" -D "$fixture/witness" -m fast -w -t 20 stop
-unset CODEAUDIT_WITNESS_READER_PASSWORD CODEAUDIT_WITNESS_PUBLISHER_PASSWORD
 python tests/integration/test_postgres_trust_live.py -v
 # Experimental unified trust/replay database; never a production fallback.
 export CODEAUDIT_ADMISSION_PASSWORD="$(openssl rand -hex 32)"
@@ -169,7 +169,22 @@ SQL
     -c "INSERT INTO codeaudit_replay.manifest_claims (digest) VALUES ('sha256:' || repeat('d', 64))" \
     -c "INSERT INTO codeaudit_trust.generations (generation, digest, not_before, expires_at) VALUES (1, 'sha256:' || repeat('a', 64), 100, 300)" \
     -f deploy/trust-authority/003_atomic_reservation.sql
+# A separate witness database on the independently initialized witness cluster.
+# Run composed tests before the standalone reservation tests rotate the primary.
+"${witness_admin[@]}" -d postgres <<'SQL'
+CREATE DATABASE codeaudit_bound_test OWNER codeaudit_trust_owner;
+REVOKE ALL ON DATABASE codeaudit_bound_test FROM PUBLIC;
+GRANT CONNECT ON DATABASE codeaudit_bound_test TO codeaudit_trust_reader, codeaudit_trust_publisher;
+SQL
+"${witness_admin[@]}" -d codeaudit_bound_test \
+    -c 'SET ROLE codeaudit_trust_owner' \
+    -f deploy/trust-authority/001_generations.sql \
+    -f deploy/trust-authority/002_controlled_rotation.sql \
+    -c "INSERT INTO codeaudit_trust.generations (generation, digest, not_before, expires_at) VALUES (1, 'sha256:' || repeat('a', 64), 100, 300)"
+python tests/integration/test_postgres_bound_pre_admission_live.py -v
 python tests/integration/test_postgres_bound_live.py -v
+"$bindir/pg_ctl" -D "$fixture/witness" -m fast -w -t 20 stop
+unset CODEAUDIT_WITNESS_READER_PASSWORD CODEAUDIT_WITNESS_PUBLISHER_PASSWORD
 unset CODEAUDIT_ADMISSION_PASSWORD
 unset CODEAUDIT_TRUST_READER_PASSWORD CODEAUDIT_TRUST_PUBLISHER_PASSWORD
 
