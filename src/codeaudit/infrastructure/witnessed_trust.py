@@ -44,10 +44,10 @@ def load_witnessed_trust_snapshot(
         raise ValueError("Witnessed trust unavailable or inconsistent.") from exc
 
 
-def load_temporally_witnessed_trust_snapshot(
+def load_temporally_witnessed_trust(
     path: Path, *, authority: TrustAnchorSource, witness: TrustAnchorSource,
     clock: TrustedClock,
-) -> TrustSnapshot:
+) -> tuple[TrustAnchor, TrustSnapshot]:
     """Check anchor validity over independently observed time bounds.
 
     The trusted clock must account for source uncertainty and transport
@@ -74,6 +74,17 @@ def load_temporally_witnessed_trust_snapshot(
                     not_before=anchor.not_before, expires_at=anchor.expires_at,
                 )):
             raise ValueError("Trust time invalid after snapshot load.")
-        return snapshot
+        return anchor, snapshot
     except Exception as exc:
         raise ValueError("Temporal trust unavailable or inconsistent.") from exc
+
+
+def load_temporally_witnessed_trust_snapshot(
+    path: Path, *, authority: TrustAnchorSource, witness: TrustAnchorSource,
+    clock: TrustedClock,
+) -> TrustSnapshot:
+    """Compatibility wrapper returning only the verified snapshot."""
+    _, snapshot = load_temporally_witnessed_trust(
+        path, authority=authority, witness=witness, clock=clock,
+    )
+    return snapshot
