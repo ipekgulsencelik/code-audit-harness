@@ -25,7 +25,7 @@ jobs:
         if: hashFiles('reviewer/scripts/review_pull_request.py') == ''
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 721b7bb3044fb32189b90ec58bb199a005f70803
+          ref: 329b9a8dee25c5ee75a39bacc2cb4fdcf0f3f033
           path: bootstrap
           persist-credentials: false
           sparse-checkout: scripts/review_pull_request.py
