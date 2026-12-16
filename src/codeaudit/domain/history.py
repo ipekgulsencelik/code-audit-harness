@@ -1,5 +1,4 @@
 """Comparable audit observations. A disappearing location is not proof of a fix."""
-from collections import Counter
 from dataclasses import dataclass
 
 from .models import Report
@@ -40,7 +39,14 @@ def compare(recent: tuple[Run, ...], previous: tuple[Location, ...], report: Rep
         return History(recent, "First run for this project and configuration.")
     if not recent[1].complete:
         return History(recent, "Previous evidence was incomplete. Comparison unavailable.")
-    before = Counter(previous)
-    now = Counter(locations(report))
-    return History(recent, "", tuple(sorted((now - before).elements())),
-                   tuple(sorted((before - now).elements())), sum((before & now).values()))
+    remaining: dict[Location, int] = {}
+    for key in previous:
+        remaining[key] = remaining.get(key, 0) + 1
+    added: list[Location] = []
+    for key in locations(report):
+        if remaining.get(key, 0):
+            remaining[key] -= 1
+        else:
+            added.append(key)
+    absent = tuple(key for key in sorted(remaining) for _ in range(remaining[key]))
+    return History(recent, "", tuple(sorted(added)), absent, len(previous) - len(absent))
