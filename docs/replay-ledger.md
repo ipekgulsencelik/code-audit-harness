@@ -116,3 +116,25 @@ DSN. No concrete driver, credentials, live service or production deployment
 is introduced. Ten driver-contract tests use mocks; actual PostgreSQL
 concurrency, permissions, recovery and connectivity require integration tests.
 Fresh CI and security review remain pending; no execution authorization.
+
+## PostgreSQL driver integration candidate
+
+CI run 49804480521 verified 534 tests on each of Python 3.11–3.13;
+all seven push workflows succeeded. The optional driver profile now pins
+psycopg and psycopg-binary 3.3.10 as candidate roots. Its candidate workflow
+resolves and independently installs wheel hashes for each supported Python
+version. Candidate artifacts are not approved locks until reviewed and
+committed. The base package remains dependency-free. Binary wheels bundle
+native libraries; Python advisory scanning is not sufficient for their
+native component inventory and vulnerability assessment.
+
+The new trusted connection factory accepts structured configuration instead
+of arbitrary DSNs, requires an absolute CA path and explicit credentials,
+uses verify-full, disables GSS encryption, requires channel binding and a
+read-write session, disables autocommit and sets a five-second connect
+timeout. The worker's environment, certificate files and secret injection
+must be controlled by deployment. The timeout is not a global deadline.
+Eight mocked tests cover the connection contract and malformed inputs.
+Fresh CI, real PostgreSQL TLS and concurrency tests, driver lock adoption,
+permission verification, durable failover and security review are pending.
+No execution authorization is granted.
