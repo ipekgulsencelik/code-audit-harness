@@ -226,3 +226,29 @@ returning bytes. The signer must independently ensure accurate UTC and use a
 dedicated key distinct from approval keys. The client cannot prove clock
 accuracy, trusted monotonic behavior or prevent a compromised signer from
 signing false time. No runtime authorization is introduced. New CI is pending.
+
+## Bounded TLS time transport
+
+Run 49827449847 passed 627 regression and 24 live tests per Python version
+(651 total), with all seven workflows successful. The new TlsTimeTransport
+uses a trusted numeric IPv4 address, explicit TLS hostname and separately
+provisioned CA file. TLS 1.3, certificate and SAN hostname validation are
+mandatory. There is no default CA lookup, proxy, DNS lookup, redirect,
+plaintext fallback or candidate-provided URL. One connection carries a
+32-byte nonce and a single 112-byte response frame. The client consumes
+only that frame and closes the connection; trailing bytes are not inspected.
+Socket operations share a 1.5-second monotonic deadline, recomputed before
+connect, handshake, send and each read. The signed-time verifier continues
+to apply its independent uncertainty and elapsed-time checks. This is not
+an OS-enforced hard real-time guarantee; scheduling and TLS processing can
+affect actual elapsed time. CA loading occurs during trusted initialization.
+Six unit tests and four loopback TLS integration tests cover configuration,
+fragmentation, truncation, cumulative deadline, real signature exchange,
+wrong CA and wrong hostname. The fixture reuses the disposable PostgreSQL
+fixture certificate and a synthetic UTC interval, not a real time service.
+The expected new total is 661 tests; CI remains pending.
+
+Production still needs independently administered time service deployment,
+protected endpoint and key provisioning, source accuracy monitoring, network
+policy, key rotation, a trusted bootstrap clock for TLS certificate validity,
+and independent review of the application protocol. No execution authority.
