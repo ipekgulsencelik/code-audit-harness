@@ -12,6 +12,7 @@ on:
       - security/approval-trust-store
       - security/signed-run-approval
       - security/persistent-replay-ledger
+      - security/protected-trust-provisioning
   pull_request:
     paths:
       - 'scripts/oom_probe_fixture.py'
@@ -46,6 +47,8 @@ on:
       - 'tests/test_postgres_replay_authority.py'
       - 'src/codeaudit/infrastructure/postgres_connection.py'
       - 'tests/test_postgres_connection.py'
+      - 'src/codeaudit/infrastructure/trust_snapshot.py'
+      - 'tests/test_trust_snapshot.py'
       - 'scripts/verify_postgres_replay.sh'
       - 'tests/integration/test_postgres_*.py'
       - 'requirements/replay-postgres-*.txt'
