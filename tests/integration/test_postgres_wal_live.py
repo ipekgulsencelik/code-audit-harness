@@ -6,7 +6,11 @@ import unittest
 
 import psycopg
 
-from codeaudit.domain.wal_continuity import WalNodeSample, parse_lsn
+from codeaudit.application.writer_view import assess_writer_views
+from codeaudit.domain.trusted_time import TrustedTimeWindow
+from codeaudit.domain.wal_continuity import WalCheckpoint, WalNodeSample, parse_lsn
+from codeaudit.domain.writer_epoch import WriterEpoch, WriterEpochRecord
+from codeaudit.domain.writer_view import WriterNodeObservation, WriterView
 from codeaudit.infrastructure.postgres_connection import (
     PostgresConnectionConfig, connect_postgres_monitor,
 )
@@ -62,6 +66,79 @@ class WalLiveTest(unittest.TestCase):
         self.assertIsNone(self.reader(
             self.primary, standby=False, system_identifier=other_id,
         ).read())
+
+    def _writer_checkpoint(self) -> tuple[WriterEpochRecord, WalCheckpoint]:
+        # The live WAL floor is fixed by the fixture. Inventory digest, epoch
+        # and time are synthetic; this does not read a protected authority.
+        checkpoint = WalCheckpoint(
+            self.system_identifier, self.parent_timeline, self.floor, "sha256:" + "b" * 64,
+        )
+        record = WriterEpochRecord(
+            WriterEpoch("sha256:" + "a" * 64, 1, self.parent_timeline, "node-a", "node-b"),
+            checkpoint.digest(),
+        )
+        return record, checkpoint
+
+    def _collect_view(self, record: WriterEpochRecord) -> WriterView | None:
+        primary = self.reader(self.primary, standby=False).read()
+        standby = self.reader(self.standby, standby=True).read()
+        if primary is None or standby is None:
+            return None
+        return WriterView(
+            record, WriterNodeObservation("node-a", primary),
+            WriterNodeObservation("node-b", standby), 100, 110,
+        )
+
+    def test_writer_views_streaming(self) -> None:
+        record, checkpoint = self._writer_checkpoint()
+        # Two fresh collections on one runner, not independent signers.
+        controller = self._collect_view(record)
+        witness = self._collect_view(record)
+        self.assertIsNotNone(controller)
+        self.assertIsNotNone(witness)
+        result = assess_writer_views(
+            record, checkpoint, window=TrustedTimeWindow(104, 105),
+            controller=controller, witness=witness,
+        )
+        self.assertTrue(result.evidence_matched, result.reason)
+        self.assertFalse(result.execution_authorized)
+        self.assertFalse(result.promotion_authorized)
+        self.assertFalse(result.admission_authorized)
+
+    def test_writer_views_replication_disconnected(self) -> None:
+        # Positive controls distinguish a reachable, nonstreaming standby
+        # from a failed login or a completely stopped PostgreSQL instance.
+        connection = connect_postgres_monitor(self.standby, password=self.credential, standby=True)
+        try:
+            cursor = connection.cursor()
+            try:
+                cursor.execute(
+                    "SELECT pg_catalog.pg_is_in_recovery(), "
+                    "(SELECT count(*) FROM pg_catalog.pg_stat_wal_receiver)"
+                )
+                self.assertEqual(cursor.fetchone(), (True, 0))
+            finally:
+                cursor.close()
+                connection.rollback()
+        finally:
+            connection.close()
+        primary = self.require_sample(self.reader(self.primary, standby=False))
+        self.assertGreaterEqual(primary.flush_lsn, self.floor)
+        self.assertIsNone(self.reader(self.standby, standby=True).read())
+        record, checkpoint = self._writer_checkpoint()
+        controller = self._collect_view(record)
+        witness = self._collect_view(record)
+        self.assertIsNone(controller)
+        self.assertIsNone(witness)
+        result = assess_writer_views(
+            record, checkpoint, window=TrustedTimeWindow(104, 105),
+            controller=controller, witness=witness,
+        )
+        self.assertFalse(result.evidence_matched)
+        self.assertEqual(result.reason, "writer-view-unavailable")
+        self.assertFalse(result.execution_authorized)
+        self.assertFalse(result.promotion_authorized)
+        self.assertFalse(result.admission_authorized)
 
     def test_monitor_cannot_write_claims(self) -> None:
         connection = connect_postgres_monitor(self.primary, password=self.credential, standby=False)

@@ -250,8 +250,9 @@ export CODEAUDIT_WAL_PARENT_TIMELINE="$("${admin[@]}" -d postgres -Atc 'SELECT t
 # Do not configure synchronous commits until the standby backup is complete.
 "$bindir/pg_basebackup" -D "$fixture/standby" -R -X stream -w \
     -d "host=$fixture/socket port=55432 user=fixture_admin application_name=codeaudit_fixture_standby"
+standby_options="-h 127.0.0.1 -p 55433 -k $fixture/socket -c ssl=on -c ssl_cert_file=$fixture/server.pem -c ssl_key_file=$fixture/server.key -c fsync=on -c synchronous_commit=on"
 "$bindir/pg_ctl" -D "$fixture/standby" -l "$fixture/standby.log" -w -t 30 \
-    -o "-h 127.0.0.1 -p 55433 -k $fixture/socket -c ssl=on -c ssl_cert_file=$fixture/server.pem -c ssl_key_file=$fixture/server.key -c fsync=on -c synchronous_commit=on" start
+    -o "$standby_options" start
 "${admin[@]}" -d postgres -c "ALTER SYSTEM SET synchronous_standby_names = 'FIRST 1 (codeaudit_fixture_standby)'"
 "${admin[@]}" -d postgres -c 'SELECT pg_reload_conf()'
 ready=0
@@ -287,6 +288,42 @@ done
 [[ "$replayed" == 1 ]]
 python tests/integration/test_postgres_wal_live.py WalLiveTest.test_streaming_samples -v
 python tests/integration/test_postgres_wal_live.py WalLiveTest.test_monitor_cannot_write_claims -v
+# Positive writer-view control before interrupting the replication connection.
+python tests/integration/test_postgres_wal_live.py WalLiveTest.test_writer_views_streaming -v
+
+# Restart only the disposable standby with its upstream connection disabled.
+# This is a replication disconnect, not a packet-level network partition.
+# Do not modify persistent connection settings or downgrade synchronous_commit.
+"$bindir/pg_ctl" -D "$fixture/standby" -m fast -w -t 30 stop
+"$bindir/pg_ctl" -D "$fixture/standby" -l "$fixture/standby.log" -w -t 30 \
+    -o "$standby_options -c primary_conninfo=" start
+disconnected=0
+for attempt in $(seq 1 30); do
+    sender=$("${admin[@]}" -d postgres -Atc "SELECT count(*) FROM pg_stat_replication WHERE application_name = 'codeaudit_fixture_standby'")
+    receiver=$("${standby_admin[@]}" -d postgres -Atc "SELECT count(*) FROM pg_stat_wal_receiver")
+    if [[ "$sender" == 0 && "$receiver" == 0 ]]; then disconnected=1; break; fi
+    sleep 1
+done
+[[ "$disconnected" == 1 ]]
+[[ "$("${admin[@]}" -d postgres -Atc 'SHOW synchronous_commit')" == on ]]
+[[ "$("${admin[@]}" -d postgres -Atc 'SHOW synchronous_standby_names')" == 'FIRST 1 (codeaudit_fixture_standby)' ]]
+python tests/integration/test_postgres_wal_live.py WalLiveTest.test_writer_views_replication_disconnected -v
+
+# Restore the original startup options and require streaming, synchronous
+# flush and replay through the exact same pinned WAL floor before matching.
+"$bindir/pg_ctl" -D "$fixture/standby" -m fast -w -t 30 stop
+"$bindir/pg_ctl" -D "$fixture/standby" -l "$fixture/standby.log" -w -t 30 \
+    -o "$standby_options" start
+restored=0
+for attempt in $(seq 1 30); do
+    state=$("${admin[@]}" -d postgres -Atc "SELECT count(*) FROM pg_stat_replication WHERE application_name = 'codeaudit_fixture_standby' AND state = 'streaming' AND sync_state = 'sync' AND flush_lsn >= '$lsn'::pg_lsn")
+    replay=$("${standby_admin[@]}" -d postgres -Atc "SELECT coalesce(pg_last_wal_replay_lsn() >= '$lsn'::pg_lsn, false)")
+    if [[ "$state" == 1 && "$replay" == t ]]; then restored=1; break; fi
+    sleep 1
+done
+[[ "$restored" == 1 ]]
+python tests/integration/test_postgres_wal_live.py WalLiveTest.test_writer_views_streaming -v
+
 # Explicitly fence the old fixture primary before promoting its standby.
 "$bindir/pg_ctl" -D "$fixture/data" -m immediate -w -t 30 stop
 python tests/integration/test_postgres_failover.py PostgresFailoverTests.test_stopped_primary_denied -v

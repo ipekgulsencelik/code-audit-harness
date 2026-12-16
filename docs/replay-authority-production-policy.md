@@ -491,3 +491,32 @@ mandatory live test mutates the deadline to ten seconds and requires the
 specific fixture-hold-expired assertion to detect the regression.
 Fresh CI/review pending. No production deadline, authorization or
 fencing behavior is changed.
+
+
+## Phase 3.4B.6F.5D.2 — live replica disconnect and recovery
+
+Head aa43452 passed all fifteen workflows, 851 regression tests and
+13 live TLS tests, including the deadline mutation negative control.
+Codex reported no major issues; the P2 thread was resolved.
+
+The next fixture increment exercises writer-view screening using
+actual PostgreSQL WAL reader samples before, during and after a
+replication interruption. The disposable standby is restarted with
+an empty command-line primary_conninfo override while the primary
+remains reachable. The fixture verifies absent sender/receiver,
+unchanged synchronous primary configuration, reachable read-only
+standby and refusal of missing streaming samples. Restoring the
+original startup options must restore synchronous streaming, flush
+and replay through the original fixed WAL floor. Two new mandatory
+test methods are invoked three times (positive, disconnect, positive).
+No persistent connection configuration or runtime policy is changed.
+Fresh CI pending.
+
+This is a real replication disconnect using an administrative
+fixture restart, not a packet-level partition with both processes
+continuously running. The two observations share a runner; authority,
+claims digest and time are synthetic. No signed live authority,
+commit-in-flight interruption test, physical fence, or atomic
+reservation enforcement is established. All authorization flags
+remain false even after recovery. Independent production acceptance
+remains outstanding.
