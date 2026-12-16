@@ -252,3 +252,25 @@ Production still needs independently administered time service deployment,
 protected endpoint and key provisioning, source accuracy monitoring, network
 policy, key rotation, a trusted bootstrap clock for TLS certificate validity,
 and independent review of the application protocol. No execution authority.
+
+## Temporal signed approval verification
+
+The temporal approval adapter accepts the existing immutable signer registry
+and approval pin store only from trusted provisioning, and reads a trusted
+clock before and after ordinary signed approval verification. It requires
+both endpoints of the initial uncertainty interval to be within each
+record's validity interval, and rechecks the same signer key and approval
+pin at the final latest bound. Since each immutable record has one half-open
+validity interval, these checks cover the entire observed interval. Missing
+or regressing time, revoked records, expired validity and signature/content
+mismatch deny approval. Fourteen new tests with the locked Ed25519 backend
+cover positive content matching and temporal denial paths. Expected total:
+675 tests. New CI remains pending.
+
+The temporal adapter is content-only and does not reserve the manifest,
+verify runtime isolation, authorize execution, or grant a quality gate pass.
+The caller must establish that both registries belong to the same current
+witnessed snapshot. The adapter does not re-read anchor state after verifying
+content, nor does it atomically bind the verification to reservation or
+execution. Concurrent trust rotation and later expiry remain admission
+concerns. No existing point-in-time assessment is promoted to runtime authority.
