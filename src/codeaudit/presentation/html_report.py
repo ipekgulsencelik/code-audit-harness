@@ -37,6 +37,38 @@ def _finding(item: Finding) -> str:
     )
 
 
+def _bar(value: float | None, maximum: float, label: str) -> str:
+    if value is None:
+        return '<span class="missing">N/A</span>'
+    width = 100 * value / maximum if maximum else 0
+    return (f'<span class="metric"><span class="track" aria-hidden="true">'
+            f'<i style="width:{width:.4f}%"></i></span><b>{label}</b></span>')
+
+
+def _trends(history: History) -> str:
+    """Keep each zero-based scale stable when dates are filtered."""
+    totals = [r.total for r in history.recent if r.complete]
+    rates = [r.total / r.files for r in history.recent if r.complete and r.files > 0]
+    peak = max(totals, default=0)
+    density = max(rates, default=0.0)
+    parts = [
+        '<h3>Finding trends · oldest first</h3>',
+        '<p>Each column starts at zero and uses its own peak across all displayed runs. '
+        'N/A marks incomplete evidence or a missing denominator.</p>',
+        '<table id="trends"><thead><tr><th scope="col">Run · UTC</th>'
+        '<th scope="col">Findings</th><th scope="col">Findings per file</th>'
+        '</tr></thead><tbody>',
+    ]
+    for run in reversed(history.recent):
+        day = _text(run.utc[:10])
+        total = run.total if run.complete else None
+        rate = run.total / run.files if run.complete and run.files > 0 else None
+        parts.append(f'<tr data-day="{day}"><th scope="row">#{run.number} · {day}</th>'
+                     f'<td>{_bar(total, peak, str(total))}</td>'
+                     f'<td>{_bar(rate, density, format(rate, ".2f") if rate is not None else "")}</td></tr>')
+    return "".join(parts) + "</tbody></table>"
+
+
 def _timeline(history: History) -> str:
     parts = ['<section><h2>Audit dashboard</h2>']
     if history.reason:
@@ -54,8 +86,9 @@ def _timeline(history: History) -> str:
                              f'<code>{_text(path)}:{line}</code></li>'
                              for rule, level, path, line in items)
                 parts.append('</ul></details>')
-    parts.append('<h3>Recent runs · UTC · newest first</h3>')
     parts.append(controls.DATES)
+    parts.append(_trends(history))
+    parts.append('<h3>Recent runs · UTC · newest first</h3>')
     maximum = max([1] + [run.total for run in history.recent if run.complete])
     for run in history.recent:
         parts.append(f'<div class="run" data-day="{_text(run.utc[:10])}">')
