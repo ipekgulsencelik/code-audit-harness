@@ -13,7 +13,9 @@ from codeaudit.infrastructure.postgres_connection import (
     PostgresConnectionConfig,
     connect_postgres,
 )
-from codeaudit.infrastructure.postgres_replay_authority import PostgresReplayAuthority
+from codeaudit.infrastructure.postgres_replay_authority import (
+    PostgresReplayAuthority, ReservationConnection,
+)
 
 
 class PostgresRecoveryTests(unittest.TestCase):
@@ -29,7 +31,7 @@ class PostgresRecoveryTests(unittest.TestCase):
         )
         self.authority = PostgresReplayAuthority(self.connect)
 
-    def connect(self):
+    def connect(self) -> ReservationConnection:
         return connect_postgres(self.config, password=self.password)
 
     def test_before_crash(self) -> None:
@@ -69,3 +71,7 @@ class PostgresRecoveryTests(unittest.TestCase):
         self.assertFalse(self.authority.reserve_once(self.digest))
         # A live control distinguishes replay denial from an unavailable server.
         self.assertTrue(self.authority.reserve_once("sha256:" + secrets.token_hex(32)))
+
+
+if __name__ == "__main__":
+    unittest.main()
