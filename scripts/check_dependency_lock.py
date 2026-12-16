@@ -35,22 +35,22 @@ def selected_lock(profile: str = "verification") -> Path:
     if (sys.implementation.name != "cpython" or sys.platform != "linux"
             or platform.machine() != "x86_64" or version not in {"3.11", "3.12", "3.13"}):
         raise ValueError("No verified lock for this interpreter/platform.")
-    if profile not in {"verification", "build", "signature"} or (profile == "build" and version != "3.12"):
+    if profile not in {"verification", "build", "signature", "replay-postgres"} or (profile == "build" and version != "3.12"):
         raise ValueError("No verified lock for this profile.")
     return Path("requirements") / f"{profile}-py{version}-linux-x86_64.txt"
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--profile", choices=("verification", "build", "signature"), default="verification")
+    parser.add_argument("--profile", choices=("verification", "build", "signature", "replay-postgres"), default="verification")
     args = parser.parse_args()
     try:
         path = selected_lock(args.profile)
-        if args.profile in {"build", "signature"}:
+        if args.profile in {"build", "signature", "replay-postgres"}:
             with Path(f"requirements/{args.profile}-roots.txt").open("rb") as stream:
                 raw = stream.read(MAX_LOCK_BYTES + 1)
             if len(raw) > MAX_LOCK_BYTES:
-                raise ValueError("Build profile exceeds size limit.")
+                raise ValueError("Root profile exceeds size limit.")
             expected = exact_roots(raw.decode("utf-8").splitlines())
         else:
             with Path("pyproject.toml").open("rb") as stream:
