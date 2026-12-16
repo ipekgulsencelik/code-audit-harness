@@ -53,8 +53,28 @@ prove SOLID compliance or test adequacy.
 | ARC001 | high | A module under a `domain` or `application` directory imports an outer conventional layer (`infrastructure`, `presentation`, `adapters`, `api`), or a `domain` module imports a framework (`fastapi`, `django`, `flask`, `sqlalchemy`, `requests`, `httpx`, `redis`, `psycopg`, `boto3`) |
 | DES001 | medium | Estimated cyclomatic complexity above 10 (nested functions are counted separately) |
 | DES002 | medium | Function longer than 80 source lines |
+| DES003 | medium | More than four nested control blocks in one function |
+| DEBT001 | low | More than seven named parameters, including positional-only and keyword-only arguments |
+| SOL001 | low | At least two disconnected groups of two or more public methods using separate sets of self members |
+| SOL002 | low | A directly declared Protocol with more than seven distinct public method names |
 | TST001 | medium | Always-true assertion in a test (`assert True`, `assert 1 == 1`, `assertTrue(True)`, `assertEqual(1, 1)`) |
 | TST002 | high | Test function whose body is only `pass`, docstrings, constants or literal returns |
+
+These four production checks skip recognized test files. DES003 counts
+if, loops, with, try and match blocks, including async forms. An elif chain
+shares one depth. Nested definitions start a new scope. DEBT001 excludes
+variadic arguments and a leading self or cls on direct methods unless marked
+with a bare @staticmethod. Check whether related inputs change together.
+A long signature alone cannot estimate the cost of maintenance.
+
+SOL001 prompts a single-responsibility review. It links undecorated public
+methods with a self receiver by direct self attribute names and references
+to each other. Private helpers, aliases, decorators and dynamic access can
+hide relationships. A shared logger can also connect unrelated methods.
+SOL002 prompts an interface-segregation review for Protocol, typing.Protocol
+and typing_extensions.Protocol, including generic forms. It does not resolve
+aliases, inheritance or actual client usage. Check callers before splitting
+a class or interface. The names alone cannot establish the imported type.
 
 Layer names can match by coincidence. Dynamic imports, alternate layouts, test
 helpers and mocks can escape detection. Thresholds are fixed.

@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+import time
 
 from codeaudit.domain.sandbox import SandboxPolicy
 from codeaudit.infrastructure.docker_preflight import inspect_prerequisites
@@ -16,23 +17,34 @@ from scripts.verify_runtime_probe import ACKNOWLEDGEMENT, FIXTURE_IMAGE
 MEMORY_MIB = 128
 
 
-def validate_oom_exit(document: object, identity: str, name: str, image_id: str) -> bool:
+def _exit_observation(document: object, identity: str, name: str, image_id: str) -> str:
     """A nonzero exit alone cannot establish a kernel OOM kill."""
     if not isinstance(document, list) or len(document) != 1 or not isinstance(document[0], dict):
-        return False
+        return "invalid-document"
     row = document[0]
     state = row.get("State")
-    return (row.get("Id") == identity and row.get("Name") == "/" + name
+    if not (row.get("Id") == identity and row.get("Name") == "/" + name
             and row.get("Image") == image_id and isinstance(state, dict)
             and state.get("Status") == "exited" and state.get("Running") is False
             and type(state.get("Pid")) is int and state["Pid"] == 0
             and type(state.get("ExitCode")) is int and state["ExitCode"] == 137
-            and state.get("OOMKilled") is True and state.get("Error") == "")
+            and state.get("Error") == ""):
+        return "invalid-exit-or-identity"
+    if state.get("OOMKilled") is False:
+        return "oom-flag-false"
+    return "verified" if state.get("OOMKilled") is True else "invalid-oom-flag"
+
+
+def validate_oom_exit(document: object, identity: str, name: str, image_id: str) -> bool:
+    """Require positive OOM evidence from the exact fixture."""
+    return _exit_observation(document, identity, name, image_id) == "verified"
 
 
 class _OOMProbe(_StoppedProbe):
     """Internal fixed fixture. No arbitrary command or target input."""
     _probe_code = OOM_CODE
+    inspections = 0
+    observation = "not-inspected"
 
     def execute(self, identity: str) -> bool:
         self._require_owned(identity)
@@ -49,8 +61,20 @@ class _OOMProbe(_StoppedProbe):
         self._require_owned(identity)
         if self._image_id is None:
             return False
-        document = _decode(_invoke_local(("container", "inspect", identity)))
-        return validate_oom_exit(document, identity, self._name, self._image_id)
+        # Allow only a late flag on an otherwise exact, terminal exit.
+        # Never restart the fixture or reinterpret a transport failure.
+        for delay in (0.0, 0.1, 0.3):
+            if delay:
+                time.sleep(delay)
+            self._require_owned(identity)
+            self.inspections += 1
+            self.observation = "inspection-error"
+            command = ("container", "inspect", identity)
+            document = _decode(_invoke_local(command, timeout=2) if delay else _invoke_local(command))
+            self.observation = _exit_observation(document, identity, self._name, self._image_id)
+            if self.observation != "oom-flag-false":
+                return self.observation == "verified"
+        return False
 
 
 def run_oom_probe() -> dict:
@@ -78,12 +102,15 @@ def run_oom_probe() -> dict:
             result["execution_attempted"] = True
             result["wait_exit_137"] = probe.execute(identity) is True
             stage = "oom-exit"
-            result["oom_exit_verified"] = probe.oom_exited(identity) is True
+            if result["wait_exit_137"]:
+                result["oom_exit_verified"] = probe.oom_exited(identity) is True
             if not (result["wait_exit_137"] and result["oom_exit_verified"]):
                 result["failure_stage"] = stage
         except Exception:
             result["failure_stage"] = stage
         finally:
+            result["exit_inspections"] = probe.inspections
+            result["exit_observation"] = probe.observation
             if identity is not None:
                 try:
                     probe.remove(identity)
