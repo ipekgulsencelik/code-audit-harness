@@ -240,6 +240,13 @@ These syntax-based signals guide review. They cannot certify SOLID compliance
 or estimate remediation hours. At the default high threshold, these four
 additional signals affect the report and triage score without blocking a run.
 
+For DES001–DES003, DEBT001 and SOL001–SOL002, suggestions include the
+measurement at the reported location and a concrete review step. For example,
+an eight-parameter signature prompts a comparison of arguments across call
+sites. Only numeric measurements enter the recommendation templates. Review
+suggestions in text, HTML, JSON (`remediation`) or SARIF
+(`results[].properties.remediation`). The harness never edits audited files.
+
 ## Documentation
 
 | Guide | Contents |
