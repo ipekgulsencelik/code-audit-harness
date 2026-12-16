@@ -376,3 +376,11 @@ The fixture uses synthetic time, separate test databases and credentials
 on one disposable runner with a shared test CA. It does not demonstrate
 production independence, real clock accuracy, fencing, production migration
 or atomic admission through execution. No audited source is executed.
+
+The first composed-fixture push (49840119205) reached the architecture/design
+self-audit but failed it on all three Python versions. The Python 3.12 log
+confirms both new live cases passed. The fixture's credential environment
+variable name was assigned to a variable called secret, which matches the
+SEC005 literal heuristic. Rename it to env_name, retaining environment-only
+credential loading and all blocking rules. Fresh CI is required to confirm
+the diagnosis and correction.

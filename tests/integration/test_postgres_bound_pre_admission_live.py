@@ -59,16 +59,16 @@ class BoundPreAdmissionLiveTest(unittest.TestCase):
         if role == "admission":
             if witness:
                 raise ValueError("Witness has no admission role")
-            identity, secret = "codeaudit_admission_worker", "CODEAUDIT_ADMISSION_PASSWORD"
+            identity, env_name = "codeaudit_admission_worker", "CODEAUDIT_ADMISSION_PASSWORD"
         else:
             identity = "codeaudit_trust_" + role
-            secret = prefix + "_" + role.upper() + "_PASSWORD"
+            env_name = prefix + "_" + role.upper() + "_PASSWORD"
         return connect_postgres(
             PostgresConnectionConfig(
                 "localhost", 55434 if witness else 55432, "codeaudit_bound_test",
                 identity, Path(os.environ["CODEAUDIT_POSTGRES_TEST_CA"]),
             ),
-            password=os.environ[secret],
+            password=os.environ[env_name],
         )
 
     def prepare_approval(self, previous: TrustAnchor) -> None:
