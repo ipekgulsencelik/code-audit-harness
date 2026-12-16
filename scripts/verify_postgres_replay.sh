@@ -294,5 +294,17 @@ python tests/integration/test_postgres_wal_live.py WalLiveTest.test_old_primary_
 # Force a checkpoint to expose the new timeline in the control file.
 "${standby_admin[@]}" -d postgres -c 'CHECKPOINT'
 python tests/integration/test_postgres_wal_live.py WalLiveTest.test_promoted_node_changes_role -v
+# Collect the actual promoted timeline history. The fixture's separate shell
+# observation is only a test reference from the same source, not a trust anchor.
+export CODEAUDIT_HISTORY_DIRECTORY="$fixture/standby/pg_wal"
+export CODEAUDIT_HISTORY_CHILD="$("${standby_admin[@]}" -d postgres -Atc 'SELECT timeline_id FROM pg_control_checkpoint()')"
+[[ "$CODEAUDIT_HISTORY_CHILD" =~ ^[0-9]+$ ]]
+history_file="$CODEAUDIT_HISTORY_DIRECTORY/$(printf '%08X' "$CODEAUDIT_HISTORY_CHILD").history"
+[[ -f "$history_file" && ! -L "$history_file" ]]
+export CODEAUDIT_HISTORY_FORK="$(awk 'NF && $1 !~ /^#/ {fork=$2} END {print fork}' "$history_file")"
+[[ "$CODEAUDIT_HISTORY_FORK" =~ ^[0-9A-F]+/[0-9A-F]+$ ]]
+export CODEAUDIT_HISTORY_PIN="sha256:$( { printf 'codeaudit:wal-history:v1:%s:' "$CODEAUDIT_HISTORY_CHILD"; cat "$history_file"; } | sha256sum | cut -d ' ' -f 1)"
+python tests/integration/test_postgres_wal_history_live.py -v
+unset CODEAUDIT_HISTORY_DIRECTORY CODEAUDIT_HISTORY_CHILD CODEAUDIT_HISTORY_FORK CODEAUDIT_HISTORY_PIN
 python tests/integration/test_postgres_failover.py PostgresFailoverTests.test_promoted_standby_preserves_claim -v
 unset CODEAUDIT_WAL_MONITOR_PASSWORD CODEAUDIT_WAL_SYSTEM_IDENTIFIER CODEAUDIT_WAL_PARENT_TIMELINE CODEAUDIT_WAL_TEST_LSN

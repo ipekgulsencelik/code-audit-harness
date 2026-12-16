@@ -327,3 +327,23 @@ format (ASCII, LF, bounded records and positions). It does not fetch live
 history, establish the origin of the pin or verify actual WAL contents,
 durability, inventory completeness or physical fencing. It is not wired
 into admission, promotion or execution; no authorization is introduced.
+
+## Phase 3.4B.6F.4E — local live timeline history collection
+
+Head bea27a3 passed seven push and seven PR workflows and Codex reported
+no major issues. A Linux-only collector uses a caller-owned trusted
+directory descriptor, fixed child-timeline filename, no-follow/nonblocking
+read-only open, regular-file/owner/link/device/permission/size checks,
+bounded reads and stable metadata checks including the final named entry.
+Ten unit tests cover read success and rejection of unsafe or changing
+entries. A mandatory disposable PostgreSQL fixture test reads the real
+promoted history and compares its digest, parent and fork with a separate
+shell reference and the acknowledged WAL floor. Fresh CI pending.
+
+The fixture reference reads the same file on the same runner and is not
+independent authentication. The collector assumes trusted descriptor
+provenance, protected mount and same-UID writers, and local filesystem
+semantics. It does not protect against a malicious host or establish
+independent pin provisioning, WAL ancestry of actual segments, durability
+or fencing. No production filesystem grants, admission, promotion or
+execution integration are added.
