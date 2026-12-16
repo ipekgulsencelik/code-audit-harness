@@ -7,6 +7,7 @@ from pathlib import Path
 import socket
 import ssl
 from threading import Event
+from time import monotonic
 import unittest
 from unittest.mock import Mock, patch
 
@@ -173,29 +174,57 @@ class TlsWriterViewLiveTest(unittest.TestCase):
         self.assert_denied(self.assess(lambda challenge: b"short"))
         self.clock.read.assert_not_called()
 
-    def test_stalled_witness_deadline(self) -> None:
+    def _assert_stalled_witness_deadline(self) -> None:
         controller, witness = self.server(), self.server()
-        observed, release = Event(), Event()
+        observed, release, hold_expired = Event(), Event(), Event()
+        timeout_durations: list[float] = []
 
         def stalled(challenge: bytes) -> None:
             observed.set()
-            release.wait(4)
+            if not release.wait(4):
+                hold_expired.set()
             return None
 
-        verifier = self.verifier(TlsWriterViewTransport(controller.endpoint),
-                                 TlsWriterViewTransport(witness.endpoint))
+        witness_transport = TlsWriterViewTransport(witness.endpoint)
+
+        def measure_timeout(challenge: bytes) -> SignedWriterView:
+            started = monotonic()
+            try:
+                return witness_transport(challenge)
+            except TimeoutError:
+                timeout_durations.append(monotonic() - started)
+                raise
+
+        verifier = self.verifier(TlsWriterViewTransport(controller.endpoint), measure_timeout)
         with ThreadPoolExecutor(max_workers=2) as pool:
             cjob = pool.submit(controller.serve, self.controller_reply)
             wjob = pool.submit(witness.serve, stalled)
             try:
                 result = verifier.assess(self.expected, self.checkpoint)
                 self.assertTrue(observed.is_set())
+                self.assertFalse(hold_expired.is_set(),
+                                 "Witness hold expired before transport denial.")
+                self.assertFalse(wjob.done(), "Witness closed before transport denial.")
+                self.assertEqual(len(timeout_durations), 1, "Expected actual transport timeout.")
+                # Allow scheduling overhead around the 1.5-second exchange deadline.
+                self.assertLess(timeout_durations[0], 2.5)
                 self.assert_denied(result)
                 self.clock.read.assert_not_called()
             finally:
                 release.set()
             self.assertTrue(cjob.result(timeout=5))
             self.assertFalse(wjob.result(timeout=5))
+
+    def test_stalled_witness_deadline(self) -> None:
+        self._assert_stalled_witness_deadline()
+
+    def test_deadline_regression_detected(self) -> None:
+        # Negative control: an extended deadline must not mistake the fixture's
+        # eventual disconnect for timely timeout denial.
+        with patch("codeaudit.infrastructure.tls_time_transport._DEADLINE_NS",
+                   10_000_000_000):
+            with self.assertRaisesRegex(AssertionError, "Witness hold expired"):
+                self._assert_stalled_witness_deadline()
 
     def test_signed_dual_primary(self) -> None:
         conflict = replace(self.view, standby=WriterNodeObservation(

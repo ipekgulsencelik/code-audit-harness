@@ -475,3 +475,19 @@ fault rejection, not actual independent failure domains, database
 network partition, physical fencing, replica durability, real signer
 deployment or atomic writer enforcement. No production authorization
 or grants are added. Actual partition/fencing acceptance is outstanding.
+
+
+### Phase 3.4B.6F.5D.1 — deadline regression correction
+
+Head 633e77d passed all fifteen workflows, 851 regression tests and
+twelve live TLS tests. Codex P2 identified a false-positive risk: the
+stalled witness could close after its four-second fixture hold, allowing
+a broken transport deadline to pass by disconnect rather than timeout.
+The test now requires an actual TimeoutError, a still-held witness
+before fixture expiry, and a monotonic witness exchange duration below
+2.5 seconds (scheduling allowance around the unchanged 1.5-second
+production deadline). Cleanup always releases the witness. A thirteenth
+mandatory live test mutates the deadline to ten seconds and requires the
+specific fixture-hold-expired assertion to detect the regression.
+Fresh CI/review pending. No production deadline, authorization or
+fencing behavior is changed.
