@@ -30,10 +30,25 @@ jobs:
           python -m pip check
       - name: Audit locked signature dependencies
         run: pip-audit --require-hashes -r "$(python -m scripts.check_dependency_lock --profile signature)"
+      - name: Install locked PostgreSQL replay driver
+        run: |
+          set -euo pipefail
+          lock="$(python -m scripts.check_dependency_lock --profile replay-postgres)"
+          python -m pip --isolated install --disable-pip-version-check --no-input --no-cache-dir --ignore-installed --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r "$lock"
+          python -m pip check
+      - name: Audit PostgreSQL driver packages
+        run: pip-audit --require-hashes -r "$(python -m scripts.check_dependency_lock --profile replay-postgres)"
+      - name: Verify required binary driver
+        env:
+          PSYCOPG_IMPL: binary
+        run: python -c 'import psycopg; from psycopg import pq; assert psycopg.__version__ == "3.3.10" and pq.__impl__ == "binary"'
       - name: Run full test suite with mandatory signature backend
         env:
           CODEAUDIT_REQUIRE_ED25519: '1'
         run: python -m unittest discover -s tests -v
+      - name: Verify real PostgreSQL replay authority
+        timeout-minutes: 5
+        run: bash scripts/verify_postgres_replay.sh
       - name: Architecture and design self-audit
         run: codeaudit . --require-tests --design-checks --graph-policy config/self-architecture.json --fail-on high --html-report "$RUNNER_TEMP/codeaudit-architecture.html" --format sarif > audit.sarif
       - name: Verify self-audit evidence
