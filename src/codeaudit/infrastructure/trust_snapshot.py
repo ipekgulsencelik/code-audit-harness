@@ -15,6 +15,7 @@ import stat
 
 from ..domain.approval_trust import ApprovalPin, ApprovalTrustStore
 from ..domain.trusted_signer import TrustedSigner, TrustedSignerRegistry
+from ..domain.trust_anchor import MAX_GENERATION, TrustAnchor
 
 MAX_SNAPSHOT_BYTES = 512 * 1024
 _DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
@@ -26,6 +27,7 @@ class TrustSnapshot:
     signers: TrustedSignerRegistry
     approvals: ApprovalTrustStore
     digest: str
+    generation: int
 
 
 def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -100,13 +102,16 @@ def parse_trust_snapshot(raw: bytes, *, expected_digest: str) -> TrustSnapshot:
     try:
         record = _object(
             json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object),
-            {"schema_version", "signers", "approvals"},
+            {"schema_version", "generation", "signers", "approvals"},
         )
-        if _integer(record["schema_version"]) != 1:
+        if _integer(record["schema_version"]) != 2:
             raise ValueError("Unsupported trust snapshot version.")
+        generation = _integer(record["generation"])
+        if not 1 <= generation <= MAX_GENERATION:
+            raise ValueError("Invalid snapshot generation.")
         signers = TrustedSignerRegistry(tuple(_signer(v) for v in _entries(record["signers"])))
         approvals = ApprovalTrustStore(tuple(_pin(v) for v in _entries(record["approvals"])))
-        return TrustSnapshot(signers, approvals, digest)
+        return TrustSnapshot(signers, approvals, digest, generation)
     except (ValueError, RecursionError) as exc:
         raise ValueError("Invalid trust snapshot.") from exc
 
@@ -138,3 +143,22 @@ def load_trust_snapshot(path: Path, *, expected_digest: str) -> TrustSnapshot:
         return parse_trust_snapshot(raw, expected_digest=expected_digest)
     except OSError as exc:
         raise ValueError("Trust snapshot unavailable.") from exc
+
+
+def load_current_trust_snapshot(
+    path: Path, *, anchor: TrustAnchor, generation_floor: int, now: int,
+) -> TrustSnapshot:
+    """Require current independent trust metadata before loading a snapshot.
+
+    The floor is the exact currently authorized generation, not an arbitrary
+    minimum chosen by the caller. The control plane must prevent stale reads
+    and concurrent rotation races. This loader does not implement that plane.
+    """
+    if type(anchor) is not TrustAnchor or not anchor.is_current(
+        generation_floor=generation_floor, now=now,
+    ):
+        raise ValueError("Trust anchor is not current.")
+    snapshot = load_trust_snapshot(path, expected_digest=anchor.digest)
+    if snapshot.generation != anchor.generation:
+        raise ValueError("Trust snapshot generation mismatch.")
+    return snapshot
