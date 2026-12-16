@@ -1,6 +1,7 @@
 """CLI composition and argument parsing; auditing is an application use case."""
 import argparse
 import os
+import sqlite3
 import sys
 from tempfile import NamedTemporaryFile
 from pathlib import Path
@@ -8,6 +9,7 @@ from pathlib import Path
 from .application.audit import AuditRequest, AuditService, InvalidAuditRequest
 from .bootstrap import default_audit_service
 from .domain.models import Severity
+from .infrastructure.history import record
 from .presentation.html_report import render_html
 from .presentation.formatters import FORMATTERS, render_report
 
@@ -40,6 +42,8 @@ def main(argv: list[str] | None = None, *, service: AuditService | None = None) 
     parser.add_argument("--dependency-lock", help="Explicit online PyPI advisory lookup of a pinned inventory, relative to PATH.")
     parser.add_argument("--design-checks", action="store_true", help="Opt in to architecture and test-quality heuristics.")
     parser.add_argument("--graph-policy", type=Path, help="Explicit trusted JSON architecture policy; directory mode only.")
+    parser.add_argument("--history-dir", type=Path, metavar="DIR",
+                        help="Save local history and an offline dashboard outside the target.")
     args = parser.parse_args(argv)
     request = AuditRequest(root=Path(args.path), severity=Severity[args.fail_on.upper()],
                            require_tests=args.require_tests, git_base=args.git_base,
@@ -53,6 +57,16 @@ def main(argv: list[str] | None = None, *, service: AuditService | None = None) 
         parser.error(str(exc))
     print(render_report(report, args.format))
     directory = os.environ.get("CODEAUDIT_HTML_DIR")
+    if args.history_dir is not None:
+        try:
+            history = record(args.history_dir, request, report)
+            with NamedTemporaryFile(mode="w", encoding="utf-8", dir=args.history_dir,
+                                    prefix="dashboard-", suffix=".html", delete=False) as page:
+                page.write(render_html(report, history=history))
+            print(f"Audit dashboard: {ascii(page.name)}", file=sys.stderr)
+        except (OSError, sqlite3.Error, ValueError, RuntimeError) as exc:
+            print(f"Cannot save history: {ascii(str(exc))}", file=sys.stderr)
+            return report.exit_code or 2
     if args.html_report is not None or directory:
         try:
             document = render_html(report)
