@@ -47,7 +47,10 @@ class PostgresTrustAuthorityTest(unittest.TestCase):
         self.cursor.fetchone.return_value = (self.proposed.digest, "2")
         self.assertTrue(self.publisher.append(self.previous, self.proposed))
         args = self.cursor.execute.call_args.args
-        self.assertIn("ON CONFLICT DO NOTHING", args[0])
+        self.assertEqual(args[0], (
+            "SELECT digest, generation FROM codeaudit_trust.rotate("
+            "%s::text, %s::bigint, %s::bigint, %s::bigint, %s::bigint, %s::text)"
+        ))
         self.assertEqual(args[1], (self.proposed.digest, "2", "100", "300",
                                   "1", self.previous.digest))
         self.connection.commit.assert_called_once()
