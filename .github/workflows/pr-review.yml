@@ -1,0 +1,60 @@
+name: CodeAudit PR review
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeaudit-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out trusted reviewer
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: reviewer
+          persist-credentials: false
+      - name: Bootstrap the first reviewer from a fixed revision
+        if: hashFiles('reviewer/scripts/review_pull_request.py') == ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 721b7bb3044fb32189b90ec58bb199a005f70803
+          path: bootstrap
+          persist-credentials: false
+          sparse-checkout: scripts/review_pull_request.py
+          sparse-checkout-cone-mode: false
+      - name: Fetch merge snapshot and both parents as data
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          path: snapshot
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: /__codeaudit_no_worktree__/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Annotate added Python lines
+        env:
+          SNAPSHOT: ${{ github.workspace }}/snapshot
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          MERGE_SHA: ${{ github.sha }}
+        run: |
+          python -I -S - <<'PY'
+          from pathlib import Path
+          import runpy
+          import sys
+          sys.path.insert(0, str(Path("reviewer/src").resolve()))
+          script = Path("reviewer/scripts/review_pull_request.py")
+          if not script.is_file():
+              script = Path("bootstrap/scripts/review_pull_request.py")
+          runpy.run_path(str(script), run_name="__main__")
+          PY
