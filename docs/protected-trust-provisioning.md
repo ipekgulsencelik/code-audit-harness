@@ -384,3 +384,26 @@ variable name was assigned to a variable called secret, which matches the
 SEC005 literal heuristic. Rename it to env_name, retaining environment-only
 credential loading and all blocking rules. Fresh CI is required to confirm
 the diagnosis and correction.
+
+
+## Guarded clock cumulative stall correction
+
+The corrected F.1 head 5d4bef4 passed all seven push and seven PR workflows.
+Codex review identified a P2 defect: successive short reads renewed the drift
+allowance even when an authenticated UTC source was frozen. The guard now
+retains the strongest projected UTC lower bound (earliest reported second
+minus monotonic read-end timestamp) across its lifetime. Each subsequent
+read compares the latest reported second with the prior projected bound at
+read start, allowing the existing two-second drift budget only once rather
+than per call. Forward progress can strengthen but never weaken the bound.
+Regressing or stalled observations latch denial without fallback.
+
+Four regression tests cover frequent frozen reads, a stall after forward
+progress, healthy frequent reads and cumulative slow progress. Synthetic
+fixed-UTC PostgreSQL composition fixtures explicitly inject fixed monotonic
+time for determinism; they do not exercise real clock accuracy. The dedicated
+clock tests exercise elapsed-time behavior. This remains a process-local
+sanity check; restart, authenticated source accuracy, monotonic integrity,
+long-term oscillator drift and real-world time-service deployment remain
+external concerns. A long-lived guard can conservatively deny if cumulative
+drift exceeds policy; trusted revalidation is required. Fresh CI pending.

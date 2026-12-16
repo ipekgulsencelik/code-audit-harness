@@ -69,3 +69,47 @@ class GuardedClockTest(unittest.TestCase):
     def test_untyped_observation_denied(self) -> None:
         self.source.read.return_value = (100, 101)
         self.assertIsNone(self.clock.read())
+
+
+    def test_frequent_frozen_reads_cannot_reset_drift_allowance(self) -> None:
+        self.monotonic.side_effect = [
+            second * 1_000_000_000 for second in range(5) for _ in range(2)
+        ]
+        for _ in range(4):
+            self.assertIsNotNone(self.clock.read())
+        self.assertIsNone(self.clock.read())
+        self.assertIsNone(self.clock.read())
+        self.assertEqual(self.source.read.call_count, 5)
+
+    def test_forward_progress_updates_lower_bound(self) -> None:
+        self.monotonic.side_effect = [
+            second * 1_000_000_000 for second in range(6) for _ in range(2)
+        ]
+        self.source.read.side_effect = (
+            [TrustedTimeWindow(100, 101)] + [TrustedTimeWindow(110, 111)] * 5
+        )
+        for _ in range(5):
+            self.assertIsNotNone(self.clock.read())
+        self.assertIsNone(self.clock.read())
+
+    def test_frequent_healthy_reads_remain_accepted(self) -> None:
+        self.monotonic.side_effect = [
+            second * 1_000_000_000 for second in range(10) for _ in range(2)
+        ]
+        self.source.read.side_effect = [
+            TrustedTimeWindow(100 + second, 101 + second) for second in range(10)
+        ]
+        for second in range(10):
+            self.assertEqual(self.clock.read(), TrustedTimeWindow(100 + second, 101 + second))
+
+    def test_gradual_stall_is_detected_cumulatively(self) -> None:
+        self.monotonic.side_effect = [
+            second * 1_000_000_000 for second in range(8) for _ in range(2)
+        ]
+        self.source.read.side_effect = [
+            TrustedTimeWindow(100 + second // 2, 101 + second // 2)
+            for second in range(8)
+        ]
+        for _ in range(7):
+            self.assertIsNotNone(self.clock.read())
+        self.assertIsNone(self.clock.read())

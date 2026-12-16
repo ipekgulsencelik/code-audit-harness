@@ -28,6 +28,8 @@ class GuardedClock:
         self._failed = False
         self._previous: TrustedTimeWindow | None = None
         self._previous_end: int | None = None
+        # Strongest UTC lower bound projected onto the monotonic axis.
+        self._utc_floor_offset: int | None = None
 
     def read(self) -> TrustedTimeWindow | None:
         with self._lock:
@@ -47,15 +49,28 @@ class GuardedClock:
                 if previous is not None and previous_end is not None:
                     if start < previous_end:
                         raise ValueError("Monotonic clock regressed.")
-                    elapsed = (start - previous_end) // _NS
                     if (observation.earliest < previous.earliest
-                            or observation.latest < previous.latest
-                            or observation.latest < previous.earliest + elapsed
-                            - _DRIFT_ALLOWANCE_SECONDS):
-                        raise ValueError("UTC observation regressed or stalled.")
+                            or observation.latest < previous.latest):
+                        raise ValueError("UTC observation regressed.")
+                self._check_progress(observation, start, end)
                 self._previous = observation
                 self._previous_end = end
                 return observation
             except Exception:
                 self._failed = True
                 return None
+
+
+    def _check_progress(
+        self, observation: TrustedTimeWindow, start: int, end: int,
+    ) -> None:
+        """Preserve the strongest prior bound; never renew drift on a stall."""
+        offset = self._utc_floor_offset
+        if offset is not None:
+            minimum = (start + offset) // _NS - _DRIFT_ALLOWANCE_SECONDS
+            if observation.latest < minimum:
+                raise ValueError("UTC observation stalled.")
+        # Anchor the earliest reported second at the end of the read to
+        # avoid overstating elapsed time while the source was responding.
+        candidate = observation.earliest * _NS - end
+        self._utc_floor_offset = candidate if offset is None else max(offset, candidate)

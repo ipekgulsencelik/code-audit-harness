@@ -47,7 +47,8 @@ class BoundPreAdmissionLiveTest(unittest.TestCase):
         self.publisher = PostgresTrustPublisher(lambda: self.connect(False, "publisher"))
         self.witness_publisher = PostgresTrustPublisher(lambda: self.connect(True, "publisher"))
         self.replay = PostgresBoundReservation(lambda: self.connect(False, "admission"))
-        self.clock = GuardedClock(FixtureClock())
+        # Both clocks are synthetic; do not couple fixed UTC to runner speed.
+        self.clock = GuardedClock(FixtureClock(), monotonic=lambda: 0)
         previous = self.authority.current()
         if previous is None:
             self.fail("Expected current primary anchor")

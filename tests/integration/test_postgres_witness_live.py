@@ -104,7 +104,8 @@ class PostgresWitnessLiveTests(unittest.TestCase):
             database = Path(directory) / "claims.sqlite3"
             self.assertTrue(provision_ledger(database))
             replay = PostgresReplayAuthority(self.replay_connection)
-            clock = GuardedClock(FixtureClock())
+            # Both clocks are synthetic; do not couple fixed UTC to runner speed.
+            clock = GuardedClock(FixtureClock(), monotonic=lambda: 0)
 
             def assess():
                 return assess_runtime_pre_admission(
