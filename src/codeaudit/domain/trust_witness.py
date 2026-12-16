@@ -15,3 +15,11 @@ class TrustAnchorSource(Protocol):
     def current(self) -> TrustAnchor | None:
         """Return the current anchor without stale-cache fallback."""
         ...
+
+
+class TrustAnchorPublisher(Protocol):
+    """Compare and append a successor with durable acknowledgement."""
+
+    def append(self, previous: TrustAnchor, proposed: TrustAnchor) -> bool:
+        """False includes ambiguity; never assume a failed append is absent."""
+        ...
