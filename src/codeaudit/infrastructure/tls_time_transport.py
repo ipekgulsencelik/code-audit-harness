@@ -47,10 +47,13 @@ def _remaining(deadline: int) -> float:
     return remaining / 1_000_000_000
 
 
-class TlsTimeTransport:
-    """One challenge and one fixed-size response per verified TLS connection."""
+class TlsChallengeTransport:
+    """Bounded fixed-size exchange shared by dedicated trusted endpoints."""
 
-    def __init__(self, endpoint: TimeEndpoint) -> None:
+    def __init__(self, endpoint: TimeEndpoint, *, response_bytes: int) -> None:
+        if type(response_bytes) is not int or not 1 <= response_bytes <= 2048:
+            raise ValueError("Invalid response size.")
+        self._response_bytes = response_bytes
         if type(endpoint) is not TimeEndpoint:
             raise ValueError("Invalid time endpoint.")
         self._endpoint = endpoint
@@ -76,11 +79,18 @@ class TlsTimeTransport:
                 secured.settimeout(_remaining(deadline))
                 secured.sendall(nonce)
                 response = bytearray()
-                while len(response) < _RESPONSE_BYTES:
+                while len(response) < self._response_bytes:
                     secured.settimeout(_remaining(deadline))
-                    chunk = secured.recv(_RESPONSE_BYTES - len(response))
+                    chunk = secured.recv(self._response_bytes - len(response))
                     if not chunk:
                         raise ValueError("Truncated time response.")
                     response.extend(chunk)
                 _remaining(deadline)
                 return bytes(response)
+
+
+class TlsTimeTransport(TlsChallengeTransport):
+    """Preserve the existing fixed-size trusted time protocol."""
+
+    def __init__(self, endpoint: TimeEndpoint) -> None:
+        super().__init__(endpoint, response_bytes=_RESPONSE_BYTES)

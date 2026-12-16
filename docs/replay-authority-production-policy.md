@@ -182,3 +182,31 @@ signers to collect actual observations after challenge receipt. No
 production key provisioning, transport, persistent freshness, WAL ancestry
 or writer-epoch binding of reservations is implemented. No authorization
 flag is enabled.
+
+
+## Phase 3.4B.6F.3B — bounded TLS recovery transport candidate
+
+Head 3bc4f04 passed all seven push and seven PR workflows after a rerun of
+the Python 3.12 PR job; the first attempt failed restarting the disposable
+witness server. Its root cause is not established. Codex reported no major
+issues for that head.
+
+The existing direct TLS 1.3 challenge transport is reused with a bounded
+response size, preserving the 112-byte time protocol. Recovery uses a
+2048-byte frame: four-byte big-endian JSON length, canonical ASCII report
+payload, detached 64-byte Ed25519 signature and zero padding. Decode
+requires exact frame size and canonical round-trip, rejecting duplicate or
+extra fields, malformed types and invalid padding. The shared transport
+uses a single 1.5-second deadline per endpoint, verified hostname and
+independently configured CA, numeric IPv4 address, no DNS/redirect/proxy or
+plaintext fallback. Nine new tests cover framing, malformed data and
+mocked fragmented/timeout/truncated TLS exchanges. Fresh CI pending.
+
+The transport authenticates the TLS endpoint, not the report contents:
+the signed recovery verifier remains mandatory. The endpoint serves one
+report per connection; bytes beyond the fixed frame are not consumed or
+interpreted. No network server, live recovery TLS integration, production
+key lifecycle, external fencing, physical independence or runtime
+authorization is established. The existing live time TLS fixture remains
+mandatory. The next increment should exercise both recovery endpoints
+with real TLS and signatures before advancing to WAL durability.
