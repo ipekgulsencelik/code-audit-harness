@@ -37,8 +37,6 @@ jobs:
           path: snapshot
           fetch-depth: 2
           persist-credentials: false
-          sparse-checkout: /__codeaudit_no_worktree__/
-          sparse-checkout-cone-mode: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.12'
