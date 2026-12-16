@@ -148,6 +148,16 @@ direction. Reset restores the original report order. The UTC date inputs
 include both endpoints and filter only the 20 displayed runs. The verdict,
 severity totals and comparison always refer to the original audit.
 
+The trend table plots findings and findings per scanned file in run order.
+Dates filter both the table and timeline. Each scale stays fixed to the
+peak of the latest 20 runs. Incomplete observations show N/A, as do rates
+with no scanned files. A change in file mix can affect both measurements.
+
+Use **Print / Save PDF** and select your browser's **Save as PDF** destination.
+The printed view includes the UTC range, search, severity, order and visible
+rows. Open any collapsed comparison details you want to include. Review
+paths, search terms and diagnostics before sharing. No upload is needed.
+
 Dashboard controls run offline using a fixed script pinned by its SHA-256
 digest in the page policy. Without JavaScript all findings and runs stay
 visible. Standalone HTML reports without history remain script-free.
