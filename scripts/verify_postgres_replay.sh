@@ -139,7 +139,8 @@ SQL
     -f deploy/trust-authority/001_generations.sql \
     -f deploy/trust-authority/002_controlled_rotation.sql \
     -c "INSERT INTO codeaudit_trust.generations (generation, digest, not_before, expires_at) VALUES (1, 'sha256:' || repeat('a', 64), 100, 300)"
-python tests/integration/test_postgres_witness_live.py PostgresWitnessLiveTests.test_publication_and_partial_rotation -v
+python tests/integration/test_postgres_witness_live.py PostgresWitnessLiveTests.test_publication_and_pre_admission -v
+python tests/integration/test_postgres_witness_live.py PostgresWitnessLiveTests.test_partial_rotation_denied -v
 "$bindir/pg_ctl" -D "$fixture/witness" -m immediate -w -t 30 stop
 "$bindir/pg_ctl" -D "$fixture/witness" -l "$fixture/witness.log" -w -t 30 \
     -o "$witness_options" start
