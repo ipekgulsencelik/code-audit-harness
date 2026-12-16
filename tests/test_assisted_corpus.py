@@ -127,10 +127,13 @@ def historical(source: str) -> dict[str, object]:
         if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
                 and call.func.id == "rules" and len(call.args) == 1 and not call.keywords
                 and isinstance(call.args[0], ast.Constant) and isinstance(call.args[0].value, str)
-                and isinstance(labels, ast.List)
-                and all(isinstance(e, ast.Constant) and isinstance(e.value, str) for e in labels.elts)):
+                and isinstance(labels, ast.List)):
             continue
-        expected = {e.value for e in labels.elts if isinstance(e, ast.Constant)}
+        expected: set[str] = set()
+        for label in labels.elts:
+            if not isinstance(label, ast.Constant) or not isinstance(label.value, str):
+                raise ValueError("Expected literal rule IDs")
+            expected.add(label.value)
         actual = {f.rule for f in analyze_ast(call.args[0].value, "app.py", strategies)}
         cases += 1
         tp += len(expected & actual)
