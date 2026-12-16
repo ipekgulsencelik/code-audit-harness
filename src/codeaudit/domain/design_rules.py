@@ -150,8 +150,104 @@ def test_quality_violations(tree, path, is_test_file):
             yield from test_function_violations(node)
 
 
+BLOCKS = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith,
+          ast.Try, ast.TryStar, ast.Match)
+
+
+def nesting_depth(function):
+    """Count nested blocks in one scope. Sibling elif arms share a depth."""
+    pending = [(node, 0) for node in function.body]
+    maximum = 0
+    while pending:
+        node, depth = pending.pop()
+        if isinstance(node, SCOPE_BOUNDARIES):
+            continue
+        depth += int(isinstance(node, BLOCKS))
+        maximum = max(maximum, depth)
+        for child in ast.iter_child_nodes(node):
+            sibling = (isinstance(node, ast.If) and isinstance(child, ast.If)
+                       and node.orelse == [child] and child.col_offset == node.col_offset)
+            pending.append((child, depth - int(sibling)))
+    return maximum
+
+
+def parameter_count(function, method):
+    """Count named parameters, excluding only conventional bound receivers."""
+    args = function.args
+    positional = args.posonlyargs + args.args
+    static = any(isinstance(d, ast.Name) and d.id == "staticmethod"
+                 for d in function.decorator_list)
+    receiver = method and not static and positional and positional[0].arg in {"self", "cls"}
+    return len(positional) + len(args.kwonlyargs) - int(bool(receiver))
+
+
+def interface_base(base):
+    """Recognize conventional Protocol base spellings, including generic forms."""
+    if isinstance(base, ast.Subscript):
+        base = base.value
+    return (isinstance(base, ast.Name) and base.id == "Protocol"
+            or isinstance(base, ast.Attribute) and base.attr == "Protocol"
+            and isinstance(base.value, ast.Name)
+            and base.value.id in {"typing", "typing_extensions"})
+
+
+def member_groups(methods):
+    """Connected components of undecorated methods sharing self members."""
+    owners = {}
+    links = {}
+    for method in methods:
+        positional = method.args.posonlyargs + method.args.args
+        if method.decorator_list or not positional or positional[0].arg != "self":
+            continue
+        members = {node.attr for node in local_nodes(method)
+                   if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+                   and node.value.id == "self"}
+        if members:
+            links[method] = set()
+            for name in members | {method.name}:
+                other = owners.setdefault(name, method)
+                links[method].add(other)
+                links[other].add(method)
+    unseen = set(links)
+    while unseen:
+        pending = [unseen.pop()]
+        size = 0
+        while pending:
+            adjacent = links[pending.pop()] & unseen
+            unseen.difference_update(adjacent)
+            pending.extend(adjacent)
+            size += 1
+        yield size
+
+
+def class_violations(cls):
+    methods = [node for node in cls.body if isinstance(node, FUNCTIONS)
+               and not node.name.startswith("_")]
+    if any(interface_base(base) for base in cls.bases):
+        if len({m.name for m in methods}) > 7:
+            yield "wide_protocol", cls.lineno
+    elif len(methods) >= 4 and sum(size >= 2 for size in member_groups(methods)) >= 2:
+        yield "cohesion", cls.lineno
+
+
+def maintainability_violations(tree, path, is_test_file):
+    """Production-only design review signals, independent of the default gate."""
+    if is_test_file:
+        return
+    methods = {item for cls in ast.walk(tree) if isinstance(cls, ast.ClassDef)
+               for item in cls.body if isinstance(item, FUNCTIONS)}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef):
+            yield from class_violations(node)
+        elif isinstance(node, FUNCTIONS):
+            if nesting_depth(node) > 4:
+                yield "nesting", node.lineno
+            if parameter_count(node, node in methods) > 7:
+                yield "parameters", node.lineno
+
+
 # Independent checks; each yields (rule key, line). Add new checks here.
-DESIGN_CHECKS = (layer_violations, size_violations, test_quality_violations)
+DESIGN_CHECKS = (layer_violations, size_violations, maintainability_violations, test_quality_violations)
 
 
 def design_findings(tree, path, is_test_file):
