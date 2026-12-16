@@ -1,10 +1,14 @@
 """CLI composition and argument parsing; auditing is an application use case."""
 import argparse
+import os
+import sys
+from tempfile import NamedTemporaryFile
 from pathlib import Path
 
 from .application.audit import AuditRequest, AuditService, InvalidAuditRequest
 from .bootstrap import default_audit_service
 from .domain.models import Severity
+from .presentation.html_report import render_html
 from .presentation.formatters import FORMATTERS, render_report
 
 
@@ -24,6 +28,8 @@ def main(argv: list[str] | None = None, *, service: AuditService | None = None) 
     parser.add_argument("--require-tests", action="store_true", help="Require a conventionally named test file (not execution).")
     parser.add_argument("--format", choices=list(FORMATTERS), default="text",
                         help="Report format (default: text).")
+    parser.add_argument("--html-report", type=Path, metavar="FILE",
+                        help="Also create an offline HTML report. Never overwrite an existing file.")
     parser.add_argument("--git-base", help="Compare committed HEAD with this base commit/ref; ignores working tree.")
     parser.add_argument("--git-trust-owner", action="store_true",
                         help="Git mode: accept a trusted checkout owned by another user (container CI).")
@@ -46,6 +52,22 @@ def main(argv: list[str] | None = None, *, service: AuditService | None = None) 
     except InvalidAuditRequest as exc:
         parser.error(str(exc))
     print(render_report(report, args.format))
+    directory = os.environ.get("CODEAUDIT_HTML_DIR")
+    if args.html_report is not None or directory:
+        try:
+            document = render_html(report)
+            if args.html_report is not None:
+                with args.html_report.open("x", encoding="utf-8") as output:
+                    output.write(document)
+            else:
+                with NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory,
+                                        prefix="codeaudit-", suffix=".html", delete=False) as auto:
+                    auto.write(document)
+                    saved = auto.name
+                print(f"HTML report: {ascii(saved)}", file=sys.stderr)
+        except (OSError, ValueError) as exc:
+            print(f"Cannot save HTML report: {ascii(str(exc))}", file=sys.stderr)
+            return report.exit_code or 2
     return report.exit_code
 
 
