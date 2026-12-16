@@ -24,6 +24,16 @@ class ProjectBenchmarkTest(unittest.TestCase):
             self.assertEqual(result["median_ms"], 2000)
             self.assertEqual(result["lines_per_second"], 1)
 
+    def test_declared_encoding(self) -> None:
+        with TemporaryDirectory() as tmp, patch("scripts.benchmark_projects.distribution") as dist:
+            path = Path(tmp) / "latin.py"
+            path.write_bytes(b"# coding: latin-1\nlabel = 'caf\xe9'\nassert label\n")
+            dist.return_value.files = [PackagePath("latin.py")]
+            with patch.object(PackagePath, "locate", return_value=path):
+                result = benchmark("fixture", 1)
+            self.assertEqual(result["rule_counts"], {"REL002": 1})
+            self.assertEqual(result["physical_lines"], 3)
+
     def test_bad_inputs(self) -> None:
         with patch("scripts.benchmark_projects.distribution") as dist:
             for files in ([], [PackagePath("../outside.py")]):
