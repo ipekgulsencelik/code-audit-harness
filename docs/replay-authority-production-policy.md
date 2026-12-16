@@ -347,3 +347,21 @@ semantics. It does not protect against a malicious host or establish
 independent pin provisioning, WAL ancestry of actual segments, durability
 or fencing. No production filesystem grants, admission, promotion or
 execution integration are added.
+
+## Phase 3.4B.6F.4F — dual signed WAL evidence candidate
+
+Head 4ffa9e8 passed all fourteen workflows and Codex reported no major
+issues. This increment requires two distinct pinned Ed25519 keys, a fresh
+32-byte challenge, role-separated canonical reports covering complete WAL
+observations, exact history digests and bounded validity. Both reports
+must agree, match the independently provided checkpoint records and
+existing WAL consistency policy, match the locally collected history
+bytes and direct fork, and remain valid across the final trusted time
+window. Eleven synthetic real-signature tests cover success, tampering,
+disagreement, replay, time, checkpoint and durability gaps. Fresh CI pending.
+
+This is a typed exchange candidate, not a deployed independent signer
+service or network transport. Actual independent observations, signer
+key lifecycle, guarded time and bounded exchanges remain deployment
+requirements. No proof of physical fencing, actual WAL durability or
+authorization is added. No reservation, promotion or runtime wiring.
