@@ -16,6 +16,12 @@ fixture="$(mktemp -d "${RUNNER_TEMP:?}/codeaudit-pg.XXXXXXXX")"
 cleanup() {
     local result=$?
     trap - EXIT
+    if "$bindir/pg_ctl" -D "$fixture/witness" status >/dev/null 2>&1; then
+        if ! "$bindir/pg_ctl" -D "$fixture/witness" -m fast -w -t 20 stop >/dev/null; then
+            echo "Witness cleanup failed; discard runner." >&2
+            exit 2
+        fi
+    fi
     if "$bindir/pg_ctl" -D "$fixture/standby" status >/dev/null 2>&1; then
         if ! "$bindir/pg_ctl" -D "$fixture/standby" -m fast -w -t 20 stop >/dev/null; then
             echo "Standby cleanup failed; discard runner." >&2
@@ -97,6 +103,44 @@ SQL
     -f deploy/trust-authority/001_generations.sql \
     -f deploy/trust-authority/002_controlled_rotation.sql \
     -c "INSERT INTO codeaudit_trust.generations (generation, digest, not_before, expires_at) VALUES (1, 'sha256:' || repeat('a', 64), 100, 300)"
+# Independently initialized witness cluster, not a replica of the authority.
+# The fixture shares a runner and test CA; this is not production isolation.
+"$bindir/initdb" -D "$fixture/witness" --username=fixture_witness_admin \
+    --auth-local=trust --auth-host=scram-sha-256 > "$fixture/witness-initdb.log"
+cat > "$fixture/witness/pg_hba.conf" <<'HBA'
+local all fixture_witness_admin trust
+hostssl codeaudit_trust_test codeaudit_trust_reader 127.0.0.1/32 scram-sha-256
+hostssl codeaudit_trust_test codeaudit_trust_publisher 127.0.0.1/32 scram-sha-256
+host all all 127.0.0.1/32 reject
+HBA
+witness_options="-h 127.0.0.1 -p 55434 -k $fixture/socket -c ssl=on -c ssl_cert_file=$fixture/server.pem -c ssl_key_file=$fixture/server.key -c password_encryption=scram-sha-256 -c fsync=on -c synchronous_commit=on"
+"$bindir/pg_ctl" -D "$fixture/witness" -l "$fixture/witness.log" -w -t 30 \
+    -o "$witness_options" start
+export CODEAUDIT_WITNESS_READER_PASSWORD="$(openssl rand -hex 32)"
+export CODEAUDIT_WITNESS_PUBLISHER_PASSWORD="$(openssl rand -hex 32)"
+witness_admin=("$bindir/psql" -X -w -v ON_ERROR_STOP=1 -h "$fixture/socket" -p 55434 -U fixture_witness_admin)
+"${witness_admin[@]}" -d postgres <<'SQL'
+\getenv reader_password CODEAUDIT_WITNESS_READER_PASSWORD
+\getenv publisher_password CODEAUDIT_WITNESS_PUBLISHER_PASSWORD
+CREATE ROLE codeaudit_trust_owner NOLOGIN;
+CREATE ROLE codeaudit_trust_reader LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'reader_password';
+CREATE ROLE codeaudit_trust_publisher LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'publisher_password';
+CREATE DATABASE codeaudit_trust_test OWNER codeaudit_trust_owner;
+REVOKE ALL ON DATABASE codeaudit_trust_test FROM PUBLIC;
+GRANT CONNECT ON DATABASE codeaudit_trust_test TO codeaudit_trust_reader, codeaudit_trust_publisher;
+SQL
+"${witness_admin[@]}" -d codeaudit_trust_test \
+    -c 'SET ROLE codeaudit_trust_owner' \
+    -f deploy/trust-authority/001_generations.sql \
+    -f deploy/trust-authority/002_controlled_rotation.sql \
+    -c "INSERT INTO codeaudit_trust.generations (generation, digest, not_before, expires_at) VALUES (1, 'sha256:' || repeat('a', 64), 100, 300)"
+python tests/integration/test_postgres_witness_live.py PostgresWitnessLiveTests.test_publication_and_partial_rotation -v
+"$bindir/pg_ctl" -D "$fixture/witness" -m immediate -w -t 30 stop
+"$bindir/pg_ctl" -D "$fixture/witness" -l "$fixture/witness.log" -w -t 30 \
+    -o "$witness_options" start
+python tests/integration/test_postgres_witness_live.py PostgresWitnessLiveTests.test_witness_survives_restart -v
+"$bindir/pg_ctl" -D "$fixture/witness" -m fast -w -t 20 stop
+unset CODEAUDIT_WITNESS_READER_PASSWORD CODEAUDIT_WITNESS_PUBLISHER_PASSWORD
 python tests/integration/test_postgres_trust_live.py -v
 unset CODEAUDIT_TRUST_READER_PASSWORD CODEAUDIT_TRUST_PUBLISHER_PASSWORD
 
