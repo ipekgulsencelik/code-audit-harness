@@ -65,3 +65,15 @@ class RecoveryObservation:
             self.claims_reconciled, self.ambiguous_claims_consumed,
             self.redundancy_restored, self.independent_failure_domains,
         )
+
+
+@dataclass(frozen=True)
+class WriterEpochRecord:
+    """Topology and independently reviewed continuity checkpoint identity."""
+
+    topology: WriterEpoch
+    checkpoint: str
+
+    def __post_init__(self) -> None:
+        if type(self.topology) is not WriterEpoch or not valid_digest(self.checkpoint):
+            raise ValueError("Invalid writer epoch record.")

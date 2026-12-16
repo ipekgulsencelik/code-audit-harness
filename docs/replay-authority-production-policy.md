@@ -108,3 +108,30 @@ this assessment. External fencing, protected epoch and checkpoint persistence,
 authenticated observations, WAL ancestry and durability verification,
 partition/restore tests, and binding the reservation to the active writer
 epoch remain release blockers.
+
+
+## Phase 3.4B.6F.2A — persistent writer metadata candidate
+
+The clock correction 208c58b passed seven push and seven PR workflows;
+Codex reported no major issues on that head. This increment adds a
+WriterEpochRecord binding topology to a checkpoint digest and a separate
+PostgreSQL schema with append-only history. The reader is bound to an
+independently provisioned namespace. A restricted publisher function
+compares the full current predecessor, requires the exact next epoch and
+an increasing timeline, and uses a unique namespace/epoch key to arbitrate
+concurrent successors. The publisher has no direct table write grants.
+Exact receipt plus confirmed commit are required; uncertain results deny
+success and are never automatically retried. Bootstrap is explicit.
+
+Ten mocked driver tests cover receipt binding, invalid transitions,
+namespace mismatch, malformed data, unavailable service and ambiguous
+commit. The migration is not yet exercised by live PostgreSQL tests; fresh
+CI and separate database concurrency/privilege testing remain necessary.
+The namespace pin is an adapter configuration guard, not a database role
+restriction: a trusted publisher with access to this function can advance
+any already bootstrapped namespace in its database. Use a dedicated
+database and independently protected role/connection per deployment.
+The owner and publisher remain trusted. No fencing, authenticated recovery
+report, WAL continuity proof, independent rollback protection or runtime
+admission is implemented. No existing reservation path is connected to
+this metadata.
