@@ -61,11 +61,11 @@ class InjectionTest(unittest.TestCase):
         self.assertNotIn(DESIGN_STRATEGIES[0], default_strategies(False))
 
     def test_design_checks_are_independent_strategies(self):
-        source = "import fastapi\ndef f():\n" + "\n".join("    pass" for _ in range(81))
+        source = "import fastapi\ndef f(a,b,c,d,e,f,g,h):\n" + "\n".join("    pass" for _ in range(81))
         context = RuleContext(ast.parse(source), "app/domain/m.py", {}, False)
         per_check = [{f.rule for f in strategy.evaluate(context)} for strategy in DESIGN_STRATEGIES]
-        self.assertEqual(per_check, [{"ARC001"}, {"DES002"}, set()])
-        self.assertEqual({f.rule for f in DesignStrategy().evaluate(context)}, {"ARC001", "DES002"})
+        self.assertEqual(per_check, [{"ARC001"}, {"DES002"}, {"DEBT001"}, set()])
+        self.assertEqual({f.rule for f in DesignStrategy().evaluate(context)}, {"ARC001", "DES002", "DEBT001"})
 
     def test_composition_root_wires_all_engines(self):
         self.assertEqual(default_audit_service().engine_names, ("ruff", "bandit", "mypy"))

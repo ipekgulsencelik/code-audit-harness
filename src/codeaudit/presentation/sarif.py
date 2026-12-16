@@ -19,11 +19,15 @@ def to_sarif(report: Report) -> dict:
             rules.append({'id': finding.rule, 'shortDescription': {'text': finding.message},
                           'help': {'text': finding.remediation}})
             known.add(finding.rule)
+    default_help = {rule.code: rule.remediation for rule in RULES.values()}
     results = []
     for finding in report.findings:
         result: dict[str, object] = {"ruleId": finding.rule, "level": levels[finding.severity],
                   "message": {"text": finding.message},
                   "properties": {"severity": finding.severity.name.lower()}}
+        if default_help.get(finding.rule, finding.remediation) != finding.remediation:
+            result["properties"] = {"severity": finding.severity.name.lower(),
+                                    "remediation": finding.remediation}
         if finding.path != ".":
             result["locations"] = [{"physicalLocation": {
                 "artifactLocation": {"uri": quote(finding.path, safe="/")},
