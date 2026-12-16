@@ -229,3 +229,29 @@ protocol composition, not independent production signers or enforcement
 of external fencing. Production signer deployment, independent keys and
 certificate lifecycle, actual fence evidence, WAL ancestry and durability,
 and binding reservations to the active writer epoch remain outstanding.
+
+
+## Phase 3.4B.6F.4A — WAL continuity evidence contract
+
+Head 25777fe passed all seven push and seven PR workflows and Codex
+reported no major issues. The first WAL increment models bounded PostgreSQL
+system identifiers, timeline identifiers and WAL positions, with versioned
+checkpoint digests bound to the exact writer epoch records. A pure assessor
+requires a reported direct parent/child fork, candidate replay at the fork,
+no loss of the protected predecessor checkpoint, and reported primary and
+designated standby flush positions at or above the proposed checkpoint.
+For this initial quiesced transition the reconciled claim inventory digest
+must remain exactly unchanged; newly discovered uncertain claims require
+reconciliation before assessment. Twelve unit tests exercise the positive
+path, wrong cluster/lineage, replay and flush gaps, checkpoint substitution,
+inventory mismatch and malformed coordinates. Fresh CI pending.
+
+These are consistency checks of synthetic or externally supplied records.
+Neither LSN comparison nor matching digests establishes WAL ancestry,
+durability, inventory completeness or authenticated observations. The
+caller must independently protect checkpoint records, collect verified
+timeline history and inventory evidence and ensure admission is quiesced.
+The assessor is not wired to the signed recovery flow, SQL reservation,
+promotion or execution. All authorization flags remain false. Live
+PostgreSQL collection and validation, independently protected inventory,
+actual fencing and epoch-bound atomic reservation remain release blockers.
