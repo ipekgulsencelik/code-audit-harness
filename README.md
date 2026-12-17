@@ -218,6 +218,27 @@ For a single named file, use `codeaudit . --html-report audit.html`.
 This option takes precedence over the environment variable and requires a
 new path in a trusted directory. Existing files are never overwritten.
 
+The HTML report includes a **SOLID findings by principle** table with
+observed SOL001–SOL010 counts by severity. It is also shown in history
+dashboards and does not change with filters. Zero means none observed,
+not that the principle passed or was checked. Incomplete evidence is
+marked; architecture rules are counted separately from this summary.
+Use `--design-checks` to enable the SOLID heuristics. No compliance score
+is inferred and the CLI verdict is unchanged.
+
+The refactoring review table shows up to ten files ranked by observed
+ARC001–ARC003, DES001–DES003, DEBT001 and SOL001–SOL010 occurrence counts
+in descending severity order (critical first, then high, medium, low),
+with path as the tie-breaker. It is a review queue, not an effort estimate
+or overall risk ranking. All findings and fixes remain in the full report;
+partial evidence is marked and history filters leave the table unchanged.
+
+The technical debt review table groups the same design-rule occurrences by
+architecture, maintainability, parameter design and SOLID. For comparable
+complete directory runs it shows new, unchanged and no-longer-observed
+locations using the existing history comparison. Otherwise changes are N/A.
+These are observed signals, not monetary debt or confirmed fixes.
+
 The report uses the same findings and verdict as stdout. It includes paths
 and diagnostics, so review it before sharing. A requested write failure
 is reported on stderr and returns 2 on an otherwise passing audit.
@@ -249,18 +270,24 @@ score.
 | PY001 | high | Syntax errors |
 | QA001 | high | No test file found (only with `--require-tests`) |
 
-Design (`ARC001`, `DES001`–`DES003`, `DEBT001`, `SOL001`, `SOL002`, `TST001`, `TST002`), module-graph
+Design (`ARC001`, `DES001`–`DES003`, `DEBT001`, `SOL001`, `SOL002`, `SOL003`, `SOL004`, `SOL005`, `SOL006`, `SOL007`, `SOL008`, `SOL009`, `SOL010`, `TST001`, `TST002`), module-graph
 (`ARC002`, `ARC003`, `MOD001`), engine (`RUFF-*`, `BANDIT-*`, `MYPY-*`) and
 dependency (`DEP-*`) rules are opt-in. See the full
 [rule catalog](docs/rules.md).
 
 Use `codeaudit . --design-checks` to review deep nesting, long signatures,
-potentially separate class responsibilities and wide Python protocols.
+potentially separate class responsibilities, wide Python protocols and direct
+local overrides adding required keyword-only arguments or reducing positional
+or keyword argument capacity, or increasing required positional call constraints, or narrowing recognized builtin
+input annotations or changing recognized return annotations incompatibly.
+Review explicit type-dispatch chains as potential Open/Closed design smells,
+and direct construction of selected infrastructure clients in inner layers
+as a Dependency Inversion review signal.
 These syntax-based signals guide review. They cannot certify SOLID compliance
-or estimate remediation hours. At the default high threshold, these four
-additional signals affect the report and triage score without blocking a run.
+or estimate remediation hours. At the default high threshold, these additional
+signals affect the report and triage score without blocking a run.
 
-For DES001–DES003, DEBT001 and SOL001–SOL002, suggestions include the
+For DES001–DES003, DEBT001, SOL001–SOL003, SOL007 and SOL009, suggestions include the
 measurement at the reported location and a concrete review step. For example,
 an eight-parameter signature prompts a comparison of arguments across call
 sites. Only numeric measurements enter the recommendation templates. Review
