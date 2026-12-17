@@ -279,3 +279,14 @@ establish that a check ran or passed. Incomplete reports show partial evidence;
 ARC rules are excluded from the SOLID table. History dashboard filters do not
 alter this full-report summary. JSON, SARIF, exit codes and risk scores retain
 the existing semantics.
+
+### Refactoring review priorities
+
+The offline HTML report also lists up to ten files with observed architecture,
+design, technical-debt or SOLID findings (ARC001–ARC003, DES001–DES003,
+DEBT001, SOL001–SOL010). The ordering uses descending critical, high, medium
+and low occurrence counts, then ascending file path. Each row includes counts
+and distinct rule IDs. Other findings stay in the full report. The table
+is not a remediation-hours estimate, compliance score or security priority
+ranking. Zero matching observations do not prove that checks ran or passed;
+partial evidence is marked. JSON, SARIF, history filters and verdicts are unchanged.

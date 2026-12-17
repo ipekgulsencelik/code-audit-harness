@@ -226,6 +226,13 @@ marked; architecture rules are counted separately from this summary.
 Use `--design-checks` to enable the SOLID heuristics. No compliance score
 is inferred and the CLI verdict is unchanged.
 
+The refactoring review table shows up to ten files ranked by observed
+ARC001–ARC003, DES001–DES003, DEBT001 and SOL001–SOL010 occurrence counts
+in descending severity order (critical first, then high, medium, low),
+with path as the tie-breaker. It is a review queue, not an effort estimate
+or overall risk ranking. All findings and fixes remain in the full report;
+partial evidence is marked and history filters leave the table unchanged.
+
 The report uses the same findings and verdict as stdout. It includes paths
 and diagnostics, so review it before sharing. A requested write failure
 is reported on stderr and returns 2 on an otherwise passing audit.

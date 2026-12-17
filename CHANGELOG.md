@@ -8,6 +8,10 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Refactoring review priorities
+
+- Head e8aff66 passed all seven workflows, 632 regression tests and the gate (132 files); Codex reported no findings. Add a bounded HTML review queue grouped by file with severity-lexicographic ordering and exact design rule IDs, shared safe HTML text rendering, eight tests and explicit partial/zero semantics. No effort estimate, overall security ranking, automatic edits or verdict change. Fresh CI pending.
+
 ### SOLID dashboard — observed findings
 
 - Head 31c4f71 passed all seven workflows, 624 tests and the gate (130 files); Codex reported no findings. Add script-free SOLID principle/severity count table to HTML reports and history dashboards, exact rule mapping, explicit zero/partial-evidence semantics, eight regression tests including real CLI output. No compliance percentage, coverage inference or verdict/JSON changes. Fresh CI pending.
