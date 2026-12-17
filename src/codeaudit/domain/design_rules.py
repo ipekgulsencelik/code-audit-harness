@@ -2,6 +2,8 @@
 import ast
 from pathlib import PurePosixPath
 
+from .override_rules import override_violations
+
 # Conventional layer names, not an inferred architecture.
 LAYER_RANK = {"domain": 0, "application": 1, "infrastructure": 2,
               "presentation": 2, "adapters": 2, "api": 2}
@@ -254,7 +256,8 @@ def maintainability_violations(tree, path, is_test_file):
 
 
 # Independent checks; each yields (rule key, line) with an optional measurement. Add new checks here.
-DESIGN_CHECKS = (layer_violations, size_violations, maintainability_violations, test_quality_violations)
+DESIGN_CHECKS = (layer_violations, size_violations, maintainability_violations,
+                 override_violations, test_quality_violations)
 
 
 def design_findings(tree, path, is_test_file):

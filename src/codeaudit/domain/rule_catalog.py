@@ -33,6 +33,8 @@ RULES = {
                      "Check whether these groups have different reasons to change before splitting the class."),
     "wide_protocol": Rule("SOL002", Severity.LOW, "Protocol declares more than seven public methods.",
                           "Review which methods each client uses and consider smaller role-specific protocols."),
+    "override_required_keywords": Rule("SOL003", Severity.LOW, "Override adds required keyword-only parameters.",
+                                       "Review base-class call compatibility and preserve accepted calls."),
     "trivial_test": Rule("TST001", Severity.MEDIUM, "Constant assertion is always true.", "Assert an observable result or behavior instead."),
     "empty_test": Rule("TST002", Severity.HIGH, "Test body contains only placeholders or literal returns.", "Implement an independent behavioral check or explicitly mark the test skipped."),
     "tests": Rule("QA001", Severity.HIGH, "No conventionally named Python test files found.", "Add tests or configure an independent test gate."),

@@ -442,6 +442,9 @@ _GUIDANCE = {
                   "Consider a parameter object for those inputs and preserve existing defaults.",
     "cohesion": "{n} separate groups of at least two methods. Review change history for each group. "
                 "If they change independently, delegate one group behind the existing API.",
+    "override_required_keywords": "{n} additional required keyword-only parameters. "
+                                  "Exercise a valid base-class call on the subtype; preserve "
+                                  "the existing call contract or introduce a separate interface.",
     "wide_protocol": "{n} public methods. List methods used by each caller. "
                      "Try a smaller protocol for the narrowest caller and rerun type checks.",
 }

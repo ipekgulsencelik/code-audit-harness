@@ -8,6 +8,10 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Advanced SOLID analysis — local override contracts
+
+- Add opt-in low-severity SOL003 for direct local overrides introducing required keyword-only arguments, with numeric-only remediation and twelve regression tests. Static heuristic only; no runtime inspection or target execution. CI pending.
+
 ### Phase 3.4B.3 — pinned run approval
 
 - Record PR #48's 466 passing tests across Python 3.11–3.13 and all 18 push/PR CI jobs. Add bounded strict JSON manifest verification against an independent protected SHA-256 pin, exact policy/request binding and actual bundle digest comparison. No implicit approval or execution authorization.

@@ -1,0 +1,57 @@
+"""Conservative, same-module override signature review signals."""
+import ast
+from collections import Counter
+from collections.abc import Iterator
+
+Method = ast.FunctionDef | ast.AsyncFunctionDef
+
+
+def _methods(cls: ast.ClassDef) -> dict[str, Method]:
+    """Unique direct public instance methods with conventional receivers."""
+    declared = [item for item in cls.body
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    counts = Counter(item.name for item in declared)
+    result: dict[str, Method] = {}
+    for method in declared:
+        positional = method.args.posonlyargs + method.args.args
+        if (counts[method.name] == 1 and not method.name.startswith("_")
+                and not method.decorator_list and positional
+                and positional[0].arg == "self"):
+            result[method.name] = method
+    return result
+
+
+def _required_keywords(method: Method) -> set[str]:
+    return {arg.arg for arg, default in zip(method.args.kwonlyargs, method.args.kw_defaults)
+            if default is None}
+
+
+def override_violations(
+    tree: ast.AST, path: str, is_test_file: bool,
+) -> Iterator[tuple[str, int, int]]:
+    """SOL003: added required keyword-only parameters on a direct local override.
+
+    Only unique, undecorated top-level class definitions, one plain local base
+    and unique direct undecorated instance methods are considered. No import,
+    inheritance-chain, rebinding or runtime signature resolution is attempted.
+    This is a review signal, not a behavioral substitutability proof.
+    """
+    if is_test_file or not isinstance(tree, ast.Module):
+        return
+    classes = [node for node in tree.body if isinstance(node, ast.ClassDef)]
+    counts = Counter(node.name for node in classes)
+    seen: dict[str, dict[str, Method]] = {}
+    for cls in classes:
+        if counts[cls.name] != 1 or cls.decorator_list or cls.keywords:
+            continue
+        methods = _methods(cls)
+        if len(cls.bases) == 1 and isinstance(cls.bases[0], ast.Name):
+            base = seen.get(cls.bases[0].id, {})
+            for name, method in methods.items():
+                original = base.get(name)
+                if original is None or type(original) is not type(method):
+                    continue
+                extra = _required_keywords(method) - _required_keywords(original)
+                if extra:
+                    yield "override_required_keywords", method.lineno, len(extra)
+        seen[cls.name] = methods

@@ -57,10 +57,11 @@ prove SOLID compliance or test adequacy.
 | DEBT001 | low | More than seven named parameters, including positional-only and keyword-only arguments |
 | SOL001 | low | At least two disconnected groups of two or more public methods using separate sets of self members |
 | SOL002 | low | A directly declared Protocol with more than seven distinct public method names |
+| SOL003 | low | Direct same-module override introduces required keyword-only parameters not required by the base method |
 | TST001 | medium | Always-true assertion in a test (`assert True`, `assert 1 == 1`, `assertTrue(True)`, `assertEqual(1, 1)`) |
 | TST002 | high | Test function whose body is only `pass`, docstrings, constants or literal returns |
 
-These four production checks skip recognized test files. DES003 counts
+The maintainability checks skip recognized test files. DES003 counts
 if, loops, with, try and match blocks, including async forms. An elif chain
 shares one depth. Nested definitions start a new scope. DEBT001 excludes
 variadic arguments and a leading self or cls on direct methods unless marked
@@ -75,6 +76,14 @@ SOL002 prompts an interface-segregation review for Protocol, typing.Protocol
 and typing_extensions.Protocol, including generic forms. It does not resolve
 aliases, inheritance or actual client usage. Check callers before splitting
 a class or interface. The names alone cannot establish the imported type.
+
+SOL003 prompts a Liskov-substitution review. It compares unique direct public
+instance methods with a conventional self receiver in unique undecorated
+top-level classes with one earlier plain-name local base. It skips decorated
+methods, class keywords, multiple inheritance, duplicate definitions and
+sync/async mismatches. An optional keyword-only parameter made required is
+also flagged. It does not resolve imports, rebinding, indirect inheritance,
+other signature changes or behavior. Review actual callers and type checks.
 
 Layer names can match by coincidence. Dynamic imports, alternate layouts, test
 helpers and mocks can escape detection. Thresholds are fixed.
