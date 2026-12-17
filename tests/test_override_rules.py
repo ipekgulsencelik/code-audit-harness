@@ -1,4 +1,4 @@
-"""SOL003/SOL004: bounded static LSP review, never execute the fixture."""
+"""SOL003–SOL005: bounded static LSP review, never execute the fixture."""
 import unittest
 
 from codeaudit.domain.models import Severity
@@ -155,9 +155,66 @@ class PositionalCapacityTest(unittest.TestCase):
     def test_async_methods(self):
         source = ("class Base:\n    async def run(self, value): return value\n"
                   "class Child(Base):\n    async def run(self): return None\n")
-        self.assertEqual([f.rule for f in analyze(source, "app.py", True)], ["SOL004"])
+        self.assertEqual([f.rule for f in analyze(source, "app.py", True)], ["SOL004", "SOL005"])
 
     def test_decorated_method_skipped(self):
         source = ("class Base:\n    def run(self, value): return value\n"
                   "class Child(Base):\n    @staticmethod\n    def run(): return None\n")
         self.assertNotIn("SOL004", [f.rule for f in analyze(source, "app.py", True)])
+
+
+class KeywordCapacityTest(unittest.TestCase):
+    def findings(self, base: str, child: str, *, path: str = "app.py",
+                 enabled: bool = True):
+        source = (f"class Base:\n    def run({base}): return None\n"
+                  f"class Child(Base):\n    def run({child}): return None\n")
+        return [item for item in analyze(source, path, enabled) if item.rule == "SOL005"]
+
+    def test_renamed_positional_or_keyword_parameter(self):
+        results = self.findings("self, value", "self, renamed")
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].line, 4)
+        self.assertEqual(results[0].severity, Severity.LOW)
+        self.assertNotIn("renamed", results[0].remediation)
+
+    def test_removed_optional_keyword_only_parameter(self):
+        self.assertEqual(len(self.findings("self, *, option=None", "self")), 1)
+
+    def test_positional_or_keyword_becomes_positional_only(self):
+        self.assertEqual(len(self.findings("self, value", "self, value, /")), 1)
+
+    def test_positional_only_names_not_counted(self):
+        self.assertEqual(self.findings("self, value, /", "self, renamed, /"), [])
+
+    def test_receiver_excluded_with_positional_only_receiver(self):
+        self.assertEqual(self.findings("self, /, value", "self, *, value"), [])
+        self.assertEqual(self.findings("self, value", "self, /, value"), [])
+        self.assertEqual(len(self.findings("self, /, value", "self, /, renamed")), 1)
+
+    def test_removed_variadic_keywords(self):
+        self.assertEqual(len(self.findings("self, **kwargs", "self, option=None")), 1)
+
+    def test_kwargs_preserve_keyword_name_capacity(self):
+        for base in ("self, **kwargs", "self, value, *, option"):
+            with self.subTest(base=base):
+                self.assertEqual(self.findings(base, "self, **kwargs"), [])
+
+    def test_varargs_do_not_preserve_keyword_capacity(self):
+        self.assertEqual(len(self.findings("self, value", "self, *args")), 1)
+
+    def test_equal_or_expanded_keyword_capacity(self):
+        for child in ("self, value", "self, value, *, option=None", "self, *, value"):
+            with self.subTest(child=child):
+                self.assertEqual(self.findings("self, value", child), [])
+
+    def test_multiple_missing_names_single_finding(self):
+        self.assertEqual(len(self.findings("self, first, *, second", "self")), 1)
+
+    def test_opt_in_and_test_exclusion(self):
+        self.assertEqual(self.findings("self, value", "self", enabled=False), [])
+        self.assertEqual(self.findings("self, value", "self", path="test_example.py"), [])
+
+    def test_decorated_method_skipped(self):
+        source = ("class Base:\n    def run(self, value): return value\n"
+                  "class Child(Base):\n    @classmethod\n    def run(cls): return None\n")
+        self.assertNotIn("SOL005", [f.rule for f in analyze(source, "app.py", True)])

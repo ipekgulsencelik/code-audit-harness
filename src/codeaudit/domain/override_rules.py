@@ -41,10 +41,24 @@ def _narrows_positional_capacity(original: Method, method: Method) -> bool:
             < len(original.args.posonlyargs) + len(original.args.args))
 
 
+def _keyword_names(method: Method) -> set[str]:
+    """Explicit keyword-capable names, excluding the bound receiver."""
+    positional = method.args.args if method.args.posonlyargs else method.args.args[1:]
+    return {arg.arg for arg in positional + method.args.kwonlyargs}
+
+
+def _narrows_keyword_capacity(original: Method, method: Method) -> bool:
+    if method.args.kwarg is not None:
+        return False
+    return original.args.kwarg is not None or bool(
+        _keyword_names(original) - _keyword_names(method)
+    )
+
+
 def override_violations(
     tree: ast.AST, path: str, is_test_file: bool,
 ) -> Iterator[tuple[str, int] | tuple[str, int, int]]:
-    """SOL003/SOL004: narrowed call shapes on a direct local override.
+    """SOL003–SOL005: narrowed call shapes on a direct local override.
 
     Only unique, undecorated top-level class definitions, one plain local base
     and unique direct undecorated instance methods are considered. No import,
@@ -71,4 +85,6 @@ def override_violations(
                     yield "override_required_keywords", method.lineno, len(extra)
                 if _narrows_positional_capacity(original, method):
                     yield "override_positional_capacity", method.lineno
+                if _narrows_keyword_capacity(original, method):
+                    yield "override_keyword_capacity", method.lineno
         seen[cls.name] = methods

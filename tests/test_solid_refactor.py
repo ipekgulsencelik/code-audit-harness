@@ -66,8 +66,8 @@ class InjectionTest(unittest.TestCase):
                    "class Child(Base):\n    def run(self, *, mode): return mode\n")
         context = RuleContext(ast.parse(source), "app/domain/m.py", {}, False)
         per_check = [{f.rule for f in strategy.evaluate(context)} for strategy in DESIGN_STRATEGIES]
-        self.assertEqual(per_check, [{"ARC001"}, {"DES002"}, {"DEBT001"}, {"SOL003", "SOL004"}, set()])
-        self.assertEqual({f.rule for f in DesignStrategy().evaluate(context)}, {"ARC001", "DES002", "DEBT001", "SOL003", "SOL004"})
+        self.assertEqual(per_check, [{"ARC001"}, {"DES002"}, {"DEBT001"}, {"SOL003", "SOL004", "SOL005"}, set()])
+        self.assertEqual({f.rule for f in DesignStrategy().evaluate(context)}, {"ARC001", "DES002", "DEBT001", "SOL003", "SOL004", "SOL005"})
 
     def test_composition_root_wires_all_engines(self):
         self.assertEqual(default_audit_service().engine_names, ("ruff", "bandit", "mypy"))

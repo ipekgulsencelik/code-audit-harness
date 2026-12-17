@@ -37,6 +37,8 @@ RULES = {
                                        "Review base-class call compatibility and preserve accepted calls."),
     "override_positional_capacity": Rule("SOL004", Severity.LOW, "Override accepts fewer positional arguments.",
                                          "Exercise the base method's longest valid positional call on the subtype; preserve positional capacity or use a separate interface."),
+    "override_keyword_capacity": Rule("SOL005", Severity.LOW, "Override accepts fewer keyword argument names.",
+                                      "Exercise base-method calls using named arguments on the subtype; preserve accepted names or use a separate interface."),
     "trivial_test": Rule("TST001", Severity.MEDIUM, "Constant assertion is always true.", "Assert an observable result or behavior instead."),
     "empty_test": Rule("TST002", Severity.HIGH, "Test body contains only placeholders or literal returns.", "Implement an independent behavioral check or explicitly mark the test skipped."),
     "tests": Rule("QA001", Severity.HIGH, "No conventionally named Python test files found.", "Add tests or configure an independent test gate."),

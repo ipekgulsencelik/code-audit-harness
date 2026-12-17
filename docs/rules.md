@@ -59,6 +59,7 @@ prove SOLID compliance or test adequacy.
 | SOL002 | low | A directly declared Protocol with more than seven distinct public method names |
 | SOL003 | low | Direct same-module override introduces required keyword-only parameters not required by the base method |
 | SOL004 | low | Direct same-module override removes positional argument capacity, including removal of variadic positional acceptance |
+| SOL005 | low | Direct same-module override loses accepted keyword argument names or variadic keyword acceptance |
 | TST001 | medium | Always-true assertion in a test (`assert True`, `assert 1 == 1`, `assertTrue(True)`, `assertEqual(1, 1)`) |
 | TST002 | high | Test function whose body is only `pass`, docstrings, constants or literal returns |
 
@@ -84,15 +85,24 @@ top-level classes with one earlier plain-name local base. It skips decorated
 methods, class keywords, multiple inheritance, duplicate definitions and
 sync/async mismatches. An optional keyword-only parameter made required is
 also flagged. It does not resolve imports, rebinding, indirect inheritance,
-other signature changes (except SOL004) or behavior. Review actual callers and type checks.
+other signature changes (except SOL004/SOL005) or behavior. Review actual callers and type checks.
 
 SOL004 uses the same scope restrictions. It compares the maximum number
 of positional arguments (excluding the receiver), treating a variadic
 positional argument as unbounded. It flags a decrease, including loss of
 variadic positional acceptance; additional keyword arguments do not
 restore positional capacity. It does not analyze minimum arity, keyword
-renames, types, defaults or behavior. A method can trigger both SOL003
-and SOL004. Neither rule establishes full substitutability.
+renames, types, defaults or behavior.
+
+SOL005 uses the same scope restrictions and checks accepted keyword names:
+explicit positional-or-keyword and keyword-only parameters, excluding the
+receiver. Loss of an accepted name or of variadic keyword acceptance is
+flagged unless the override has a variadic keyword parameter. Positional-only
+names are not counted; variadic positional arguments do not accept keywords.
+This is a capacity signal only, not a full call-binding analysis: collisions,
+required positional arguments, type changes and behavior remain out of scope.
+An override can trigger multiple SOL003–SOL005 findings. None proves full
+substitutability.
 
 Layer names can match by coincidence. Dynamic imports, alternate layouts, test
 helpers and mocks can escape detection. Thresholds are fixed.
