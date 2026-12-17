@@ -51,6 +51,8 @@ RULES = {
                                 "Review injecting a port or factory from the composition root instead of creating the concrete client here."),
     "unreachable_suffix": Rule("INT001", Severity.MEDIUM, "Statement follows an unconditional terminator in the same suite.",
                                "Review the intended control flow; move required work before the terminator or remove unreachable statements after testing."),
+    "overwritten_literal": Rule("INT002", Severity.LOW, "Consecutive literal assignments overwrite a local name before an intervening read.",
+                                "Review whether the first assignment is intended; remove a redundant store only after checking observable behavior and tests."),
     "trivial_test": Rule("TST001", Severity.MEDIUM, "Constant assertion is always true.", "Assert an observable result or behavior instead."),
     "empty_test": Rule("TST002", Severity.HIGH, "Test body contains only placeholders or literal returns.", "Implement an independent behavioral check or explicitly mark the test skipped."),
     "tests": Rule("QA001", Severity.HIGH, "No conventionally named Python test files found.", "Add tests or configure an independent test gate."),
