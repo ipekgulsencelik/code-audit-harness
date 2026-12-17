@@ -41,6 +41,8 @@ RULES = {
                                       "Exercise base-method calls using named arguments on the subtype; preserve accepted names or use a separate interface."),
     "override_required_arity": Rule("SOL006", Severity.LOW, "Override increases required positional call constraints.",
                                     "Exercise a minimal valid base-method call on the subtype; preserve required arity and positional-only compatibility."),
+    "override_parameter_types": Rule("SOL007", Severity.LOW, "Override narrows recognized input type annotations.",
+                                     "Review parameter contravariance and preserve the base method's accepted input types."),
     "trivial_test": Rule("TST001", Severity.MEDIUM, "Constant assertion is always true.", "Assert an observable result or behavior instead."),
     "empty_test": Rule("TST002", Severity.HIGH, "Test body contains only placeholders or literal returns.", "Implement an independent behavioral check or explicitly mark the test skipped."),
     "tests": Rule("QA001", Severity.HIGH, "No conventionally named Python test files found.", "Add tests or configure an independent test gate."),
