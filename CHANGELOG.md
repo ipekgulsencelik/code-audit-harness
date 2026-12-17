@@ -10,6 +10,8 @@ marked **Breaking**.
 
 ### Code Intelligence — deterministic foundation
 
+- Head d0abf9c passed all seven workflows, 675 regression tests and the gate (142 files); Codex reported no findings. Add opt-in medium-severity INT003 for direct mutable literal and comprehension defaults, numeric-only remediation, thirteen tests, independent strategy and docs. No name/call inference, automatic edits, model calls or gate change. Fresh CI pending.
+
 - Head e282bb5 passed all seven workflows, 661 regression tests and the gate (140 files); Codex reported no findings and the prior P1 thread was resolved. Add opt-in low-severity INT002 for consecutive literal overwrites in direct function bodies, fourteen tests, independent strategy and docs. No generalized liveness inference, model calls, runtime execution or gate change. Fresh CI pending.
 
 - Initial head df9ec9d: five workflows passed; both Harness self-tests failed on three existing no-execution fixtures that now correctly produce INT001. Update exact expected findings, preserving their top-level raise sentinels and existing SOL007/SOL008/REL002 checks. No rule suppression or threshold change. Fresh CI pending.

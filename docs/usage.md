@@ -15,7 +15,7 @@ mode it must be the repository root.
 | `--fail-on {low,medium,high,critical}` | all | Lowest severity that fails the run. Default: `high`. |
 | `--format {text,json,sarif}` | all | Output format. Default: `text`. |
 | `--require-tests` | directory | Add `QA001` (high) when no file named `test_*.py` or `*_test.py` was scanned. Tests are not executed. |
-| `--design-checks` | all | Enable the design and test-quality heuristics (`ARC001`, `DES*`, `DEBT001`, `SOL001`–`SOL010`, `INT001`–`INT002`, `TST*`). |
+| `--design-checks` | all | Enable the design and test-quality heuristics (`ARC001`, `DES*`, `DEBT001`, `SOL001`–`SOL010`, `INT001`–`INT003`, `TST*`). |
 | `--git-base REF` | Git | Audit only Python files added or modified between `REF` and committed `HEAD`. |
 | `--git-trust-owner` | Git | Accept a trusted checkout owned by another user (typical in container CI). |
 | `--allow-no-python-changes` | Git | PASS when the diff verifiably changes no Python file. Default: INCOMPLETE. |
@@ -313,3 +313,8 @@ or call a model. Findings use the existing report and gate contracts.
 INT002 additionally reviews consecutive literal overwrites of one simple
 local name in a function body. It is a low-severity signal, not full liveness
 analysis or an automatic removal recommendation.
+
+INT003 reviews direct mutable literal and comprehension defaults in
+functions and lambdas. Repeated calls may share the same mutable object;
+review whether that is intentional. No automatic edits or general type
+inference are performed.

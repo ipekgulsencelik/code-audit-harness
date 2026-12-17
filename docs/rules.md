@@ -67,6 +67,7 @@ prove SOLID compliance or test adequacy.
 | SOL010 | low | A conventional inner layer directly calls an explicitly imported, recognized infrastructure client constructor or factory |
 | INT001 | medium | First statement after a direct return, raise, break or continue in the same statement suite |
 | INT002 | low | Consecutive direct function-body assignments of literal constants to the same simple local name |
+| INT003 | medium | Direct list, dict, set or corresponding comprehension used as a function or lambda default argument |
 | TST001 | medium | Always-true assertion in a test (`assert True`, `assert 1 == 1`, `assertTrue(True)`, `assertEqual(1, 1)`) |
 | TST002 | high | Test function whose body is only `pass`, docstrings, constants or literal returns |
 
@@ -172,6 +173,16 @@ in that function's AST are skipped. It does not infer liveness across
 intervening statements, branches, calls or scopes. Debuggers, tracing and
 object-lifetime effects can observe stores; this is not a proof of safe removal.
 It runs only with `--design-checks` and excludes recognized test files.
+
+INT003 reviews direct list, dict and set literals and their comprehensions
+as positional-only, positional-or-keyword or keyword-only default expressions
+in functions, async functions and lambdas. Defaults are evaluated when the
+function is defined, not on each call. One finding per definition includes
+the count of matching defaults; no identifiers or literal values are copied.
+Names, calls (including list(), dict(), set()), tuples containing mutable
+objects and generator expressions are not resolved. Intentional shared
+state is possible; this rule does not prove mutation or a defect. It runs
+only with `--design-checks` and skips recognized test files.
 
 Layer names can match by coincidence. Dynamic imports, alternate layouts, test
 helpers and mocks can escape detection. Thresholds are fixed.

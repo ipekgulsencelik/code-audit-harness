@@ -7,6 +7,7 @@ from .data_flow import overwritten_assignment_violations
 from .dip_rules import client_construction_signals
 from .ocp_rules import type_dispatch_violations
 from .override_rules import override_violations
+from .semantic_rules import mutable_default_violations
 
 # Conventional layer names, not an inferred architecture.
 LAYER_RANK = {"domain": 0, "application": 1, "infrastructure": 2,
@@ -268,7 +269,8 @@ def dependency_construction_violations(tree, path, is_test_file):
 # Independent checks; each yields (rule key, line) with an optional measurement. Add new checks here.
 DESIGN_CHECKS = (layer_violations, size_violations, maintainability_violations,
                  override_violations, type_dispatch_violations, dependency_construction_violations,
-                 reachability_violations, overwritten_assignment_violations, test_quality_violations)
+                 reachability_violations, overwritten_assignment_violations, mutable_default_violations,
+                 test_quality_violations)
 
 
 def design_findings(tree, path, is_test_file):
