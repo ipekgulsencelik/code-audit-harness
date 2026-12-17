@@ -640,3 +640,29 @@ physical fence or actual out-of-band provider integration. No
 infrastructure operation, hold/release enforcement, client
 authentication or authorization is added. Independent deployment
 and production acceptance remain outstanding.
+
+
+## Phase 3.4B.6F.5E.5A — external hold read-back boundary
+
+Head 488fa4d passed all fifteen workflows, 888 regression tests,
+15 live TLS fence tests and the multi-engine gate. Codex reported no
+major issues. No actual infrastructure provider has been selected.
+This increment defines a read-only external hold port and strict
+snapshot contract. The application monitor requires the same active
+hold, exact resource and transition, all isolation controls and
+unchanged provider revision before and after the signed fence
+evidence verifier. Missing, conflicting, unavailable or changed
+state denies; no retries or fallback. Thirteen synthetic tests
+cover exact identity, read order, incomplete controls, revision
+changes, verifier failure and malformed state. Fresh CI pending.
+
+A real provider must supply authenticated linearizable bounded
+read-back with nonreused revision values advanced on every relevant
+change, including release and reacquisition. This is a contract,
+not proof that a provider satisfies it. The monitor accepts a
+trusted injected verifier; it cannot enforce dependency provisioning,
+bound a hung callback, prove freshness after the last read, or
+make the checks atomic. No acquire, release, power command, physical
+fence or production authorization is implemented. A concrete
+provider, durable hold lifecycle, actual isolation tests and
+independent production acceptance remain required.
