@@ -1,21 +1,30 @@
 """Live metadata CAS and permissions, not actual physical fencing."""
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 import os
 from pathlib import Path
 from threading import Barrier
 import unittest
+from unittest.mock import Mock
 
 import psycopg
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from codeaudit.domain.fence_evidence import FencePlan
+from codeaudit.application.fence_hold import FenceHoldMonitor
+from codeaudit.domain.fence_evidence import FenceObservation, FencePlan
 from codeaudit.domain.fence_hold import FenceHoldSnapshot
+from codeaudit.domain.trusted_time import TrustedTimeWindow
 from codeaudit.domain.writer_epoch import WriterEpoch, WriterEpochRecord
 from codeaudit.infrastructure.postgres_connection import PostgresConnectionConfig, connect_postgres
 from codeaudit.infrastructure.postgres_fence_hold import (
     PostgresFenceHoldPublisher, PostgresFenceHoldReader, fence_plan_pin,
 )
 from codeaudit.infrastructure.postgres_replay_authority import ReservationConnection
+from codeaudit.infrastructure.signed_fence_evidence import (
+    SignedFenceEvidence, SignedFenceVerifier, fence_evidence_message,
+)
 
 _ADVANCE = (
     "SELECT * FROM codeaudit_fence.advance("
@@ -34,6 +43,11 @@ def fixture_plan() -> FencePlan:
         WriterEpoch(namespace, 2, 2, "node-b", "node-c"), "sha256:" + "c" * 64,
     )
     return FencePlan(previous, proposed, "sha256:" + "d" * 64, "sha256:" + "e" * 64)
+
+
+def composed_plan() -> FencePlan:
+    return replace(fixture_plan(), resource_pin="sha256:" + "1" * 64,
+                   hold_id="sha256:" + "2" * 64)
 
 
 class FenceHoldLiveTest(unittest.TestCase):
@@ -104,7 +118,7 @@ class FenceHoldLiveTest(unittest.TestCase):
         finally:
             connection.close()
 
-    def assert_history(self, expected: tuple[str, ...]) -> None:
+    def assert_history(self, expected: tuple[str, ...], *, plan: FencePlan | None = None) -> None:
         connection = self.reader_connection()
         try:
             cursor = connection.cursor()
@@ -112,7 +126,7 @@ class FenceHoldLiveTest(unittest.TestCase):
                 cursor.execute(
                     "SELECT count(*)::text, min(revision)::text, max(revision)::text "
                     "FROM codeaudit_fence.hold_snapshots WHERE namespace = %s AND hold_id = %s",
-                    (self.namespace, self.plan.hold_id),
+                    (self.namespace, (self.plan if plan is None else plan).hold_id),
                 )
                 self.assertEqual(cursor.fetchone(), expected)
             finally:
@@ -206,6 +220,67 @@ class FenceHoldLiveTest(unittest.TestCase):
         self.assertFalse(self.publisher.append(self.initial, self.second))
         self.assertIsNone(self.raw_append(self.released, replace(self.initial, revision=4)))
         self.assertEqual(self.reader.read(self.plan), self.released)
+
+
+    def test_composed_hold_evidence_detects_intervening_revision(self) -> None:
+        plan = composed_plan()
+        initial = FenceHoldSnapshot(plan, 1, True, True, True, True)
+        changed = replace(initial, revision=2, write_access_revoked=False)
+        restored = replace(initial, revision=3)
+        observation = FenceObservation(plan, True, True, True, 100, 110)
+        controller_key = Ed25519PrivateKey.generate()
+        witness_key = Ed25519PrivateKey.generate()
+        clock = Mock()
+        clock.read.return_value = TrustedTimeWindow(104, 105)
+        events: list[str] = []
+
+        def signed(challenge: bytes, role: str, key: Ed25519PrivateKey) -> SignedFenceEvidence:
+            report = SignedFenceEvidence(observation, bytes(64))
+            return replace(report, signature=key.sign(
+                fence_evidence_message(report, role=role, challenge=challenge),
+            ))
+
+        def controller(challenge: bytes) -> SignedFenceEvidence:
+            return signed(challenge, "controller", controller_key)
+
+        def witness(challenge: bytes) -> SignedFenceEvidence:
+            return signed(challenge, "witness", witness_key)
+
+        def changing_witness(challenge: bytes) -> SignedFenceEvidence:
+            # Both commits occur inside the signed verification, not before it.
+            if self.publisher.append(initial, changed):
+                events.append("changed")
+            if self.publisher.append(changed, restored):
+                events.append("restored")
+            return witness(challenge)
+
+        def verifier(exchange: Callable[[bytes], SignedFenceEvidence]) -> SignedFenceVerifier:
+            return SignedFenceVerifier(
+                controller_key=controller_key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw),
+                witness_key=witness_key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw),
+                clock=clock, controller=controller, witness=exchange,
+            )
+
+        self.assertEqual(self.reader.read(plan), initial)
+        matched = FenceHoldMonitor(self.reader, verifier(witness)).assess(plan)
+        self.assertTrue(matched.evidence_matched)
+        self.assertEqual(matched.reason, "fence-hold-evidence-only")
+        denied = FenceHoldMonitor(self.reader, verifier(changing_witness)).assess(plan)
+        self.assertEqual(events, ["changed", "restored"])
+        self.assertFalse(denied.evidence_matched)
+        self.assertEqual(denied.reason, "fence-hold-changed")
+        for result in (matched, denied):
+            self.assertFalse(result.execution_authorized)
+            self.assertFalse(result.promotion_authorized)
+            self.assertFalse(result.admission_authorized)
+        self.assertEqual(self.reader.read(plan), restored)
+        self.assert_history(("3", "1", "3"), plan=plan)
+
+    def test_composed_hold_history_after_recovery(self) -> None:
+        plan = composed_plan()
+        restored = FenceHoldSnapshot(plan, 3, True, True, True, True)
+        self.assertEqual(self.reader.read(plan), restored)
+        self.assert_history(("3", "1", "3"), plan=plan)
 
 
 if __name__ == "__main__":

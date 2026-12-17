@@ -227,19 +227,25 @@ REVOKE ALL ON DATABASE codeaudit_fence_test FROM PUBLIC;
 GRANT CONNECT ON DATABASE codeaudit_fence_test TO codeaudit_fence_reader, codeaudit_fence_publisher;
 SQL
 plan_pin="$(PYTHONPATH=tests/integration python -c 'from test_postgres_fence_hold_live import fixture_plan, fence_plan_pin; print(fence_plan_pin(fixture_plan()))')"
+composed_pin="$(PYTHONPATH=tests/integration python -c 'from test_postgres_fence_hold_live import composed_plan, fence_plan_pin; print(fence_plan_pin(composed_plan()))')"
 "${witness_admin[@]}" -d codeaudit_fence_test \
     -c 'SET ROLE codeaudit_fence_owner' \
     -f deploy/fence-authority/001_hold_snapshots.sql \
     -f deploy/fence-authority/002_publish_snapshots.sql \
-    -v plan_pin="$plan_pin" -f - <<'SQL'
+    -v plan_pin="$plan_pin" -v composed_pin="$composed_pin" -f - <<'SQL'
 INSERT INTO codeaudit_fence.hold_snapshots VALUES (
     'sha256:' || repeat('a', 64), 'sha256:' || repeat('e', 64),
     'sha256:' || repeat('d', 64), :'plan_pin', 1, true, true, true, true
+);
+INSERT INTO codeaudit_fence.hold_snapshots VALUES (
+    'sha256:' || repeat('a', 64), 'sha256:' || repeat('2', 64),
+    'sha256:' || repeat('1', 64), :'composed_pin', 1, true, true, true, true
 );
 SQL
 python tests/integration/test_postgres_fence_hold_live.py FenceHoldLiveTest.test_privileges -v
 python tests/integration/test_postgres_fence_hold_live.py FenceHoldLiveTest.test_exact_predecessor_and_concurrent_successors -v
 python tests/integration/test_postgres_fence_hold_live.py FenceHoldLiveTest.test_terminal_hold -v
+python tests/integration/test_postgres_fence_hold_live.py FenceHoldLiveTest.test_composed_hold_evidence_detects_intervening_revision -v
 "$bindir/pg_ctl" -D "$fixture/witness" -m immediate -w -t 30 stop
 python tests/integration/test_postgres_writer_epoch_live.py WriterEpochLiveTest.test_during_outage -v
 python tests/integration/test_postgres_fence_hold_live.py FenceHoldLiveTest.test_during_outage -v
@@ -247,6 +253,7 @@ python tests/integration/test_postgres_fence_hold_live.py FenceHoldLiveTest.test
     -o "$witness_options" start
 python tests/integration/test_postgres_writer_epoch_live.py WriterEpochLiveTest.test_after_recovery -v
 python tests/integration/test_postgres_fence_hold_live.py FenceHoldLiveTest.test_after_recovery -v
+python tests/integration/test_postgres_fence_hold_live.py FenceHoldLiveTest.test_composed_hold_history_after_recovery -v
 unset CODEAUDIT_FENCE_READER_PASSWORD CODEAUDIT_FENCE_PUBLISHER_PASSWORD
 unset CODEAUDIT_WRITER_READER_PASSWORD CODEAUDIT_WRITER_PUBLISHER_PASSWORD
 "$bindir/pg_ctl" -D "$fixture/witness" -m fast -w -t 20 stop

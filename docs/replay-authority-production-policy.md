@@ -752,3 +752,27 @@ The same runner, witness cluster and synthetic controls do not
 establish independent failure domains, provider freshness, complete
 event publication or restore/failover rollback protection. No live
 infrastructure fencing, release operation or authorization added.
+
+
+## Phase 3.4B.6F.5E.5B.4 — composed hold evidence and revision ABA test
+
+Head b2983fe passed all fifteen workflows, 923 regression tests,
+five live fence metadata tests and the multi-engine gate. Codex
+reported no major issues. This increment adds two mandatory live
+tests using a separate synthetic hold: actual PostgreSQL read-back
+and publication plus real Ed25519 verification. A stable hold
+matches without authorizing anything. During a second verification,
+the witness callback publishes a lost control and then restores
+the identical controls at a higher revision. The monitor must deny
+with fence-hold-changed even though all final flags match the first
+read. Both commits and history counts are asserted; the restored
+revision and history are checked after the existing fixture crash.
+Fresh CI pending.
+
+These are same-runner database and signature tests, using synthetic
+clock and controls, not a real physical provider or a deployed
+signer service. The metadata adapter cannot establish physical
+state, completeness of publication or atomic admission. Phase
+5E.5C requires selection and provisioning of a real independent
+provider and controlled staging resources before actual physical
+fencing tests. No real resource operation or authorization added.
