@@ -691,3 +691,17 @@ A concrete provider, protected publication lifecycle, authenticated
 linearizable provider state, bounded I/O, actual fence and release
 enforcement, and independent acceptance remain blockers. No
 authorization is introduced.
+
+
+### Phase 3.4B.6F.5E.5B.1 — typed negative-test correction
+
+Head 988f2b2 passed 13 of 15 workflows, all 912 regression tests
+and the existing live fixture. Codex reported no major issues.
+Both Harness workflows failed their multi-engine quality gate on
+all three Python versions due to MYPY-assignment at line 78 of
+tests/test_postgres_fence_hold.py. The malformed-row fixture was
+inferred as list[str] while intentionally injecting None and bool.
+Declare that fixture as list[object], preserving the negative cases
+and all production logic. No suppression, audit configuration or
+threshold change. Fresh CI/review pending; live verification of the
+new fence metadata migration is still outstanding.

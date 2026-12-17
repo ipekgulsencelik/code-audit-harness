@@ -74,7 +74,7 @@ class PostgresFenceHoldTest(unittest.TestCase):
         for i, value in ((4, "07"), (4, "0"), (4, str(2**63)), (4, "invalid"),
                          (5, "t"), (6, "1"), (7, None), (8, True)):
             with self.subTest(field=i, value=value):
-                row = list(self.row)
+                row: list[object] = list(self.row)
                 row[i] = value
                 self.cursor.fetchone.return_value = tuple(row)
                 self.assertIsNone(self.reader.read(self.plan))
