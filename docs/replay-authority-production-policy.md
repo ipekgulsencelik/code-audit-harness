@@ -593,3 +593,27 @@ failure domains. Trusted plan/hold provisioning, protected key
 lifecycle, bounded authenticated transport and actual persistent
 fence enforcement remain outstanding. No provider operation, release,
 promotion, admission, reservation or execution authorization is added.
+
+
+## Phase 3.4B.6F.5E.3 — bounded TLS fence evidence transport
+
+Head de60229 passed all fifteen workflows, 877 regression tests,
+and the multi-engine gate. Codex reported no major issues.
+This increment adds a fixed 2048-byte fence frame containing a
+four-byte length, canonical ASCII JSON observation, detached 64-byte
+signature and zero padding. Decoding reconstructs strict fence plan,
+writer record and observation contracts and requires exact canonical
+re-encoding. The existing TLS challenge transport provides pinned
+CA/hostname verification, TLS 1.3, numeric IPv4 endpoint, 32-byte
+challenge and one 1.5-second exchange deadline. Eleven codec and
+mocked transport tests cover maximum bounded observations, malformed
+nested fields, duplicate fields, invalid controls, transition and
+validity, padding, fragmentation, truncation and deadline denial.
+Fresh CI pending.
+
+Use with SignedFenceVerifier; frame parsing does not authenticate
+signatures or prove physical isolation. The adapter reads one fixed
+frame without requiring EOF or rejecting subsequent wire bytes.
+Client authentication, real TLS signer integration, independent
+resource/hold provisioning and external persistent fencing remain
+outstanding. No infrastructure operation or authorization is added.
