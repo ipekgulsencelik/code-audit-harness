@@ -249,7 +249,7 @@ score.
 | PY001 | high | Syntax errors |
 | QA001 | high | No test file found (only with `--require-tests`) |
 
-Design (`ARC001`, `DES001`–`DES003`, `DEBT001`, `SOL001`, `SOL002`, `SOL003`, `SOL004`, `SOL005`, `SOL006`, `SOL007`, `SOL008`, `SOL009`, `TST001`, `TST002`), module-graph
+Design (`ARC001`, `DES001`–`DES003`, `DEBT001`, `SOL001`, `SOL002`, `SOL003`, `SOL004`, `SOL005`, `SOL006`, `SOL007`, `SOL008`, `SOL009`, `SOL010`, `TST001`, `TST002`), module-graph
 (`ARC002`, `ARC003`, `MOD001`), engine (`RUFF-*`, `BANDIT-*`, `MYPY-*`) and
 dependency (`DEP-*`) rules are opt-in. See the full
 [rule catalog](docs/rules.md).
@@ -259,7 +259,9 @@ potentially separate class responsibilities, wide Python protocols and direct
 local overrides adding required keyword-only arguments or reducing positional
 or keyword argument capacity, or increasing required positional call constraints, or narrowing recognized builtin
 input annotations or changing recognized return annotations incompatibly.
-Review explicit type-dispatch chains as potential Open/Closed design smells.
+Review explicit type-dispatch chains as potential Open/Closed design smells,
+and direct construction of selected infrastructure clients in inner layers
+as a Dependency Inversion review signal.
 These syntax-based signals guide review. They cannot certify SOLID compliance
 or estimate remediation hours. At the default high threshold, these additional
 signals affect the report and triage score without blocking a run.

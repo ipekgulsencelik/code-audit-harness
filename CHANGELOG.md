@@ -8,6 +8,10 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Advanced SOLID analysis — Dependency Inversion review
+
+- Head bc26949 passed all seven workflows, 611 tests and the gate (128 files); Codex reported no findings. Add opt-in SOL010 for explicit calls to selected infrastructure client factories in conventional inner layers, reusing lexical import bindings. Thirteen tests, independent strategy composition and docs. No target import, runtime execution or dependency guard change. Fresh CI pending.
+
 ### Advanced SOLID analysis — Open/Closed review
 
 - Head bb61d18 passed all seven workflows, 599 regression tests and the gate (126 files); Codex reported no findings. Add low-severity opt-in SOL009 for uniform explicit type-dispatch chains with at least three distinct simple type names, numeric-only guidance, twelve tests and independent strategy composition. Static review signal, not an OCP proof. Fresh CI pending.

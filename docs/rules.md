@@ -64,6 +64,7 @@ prove SOLID compliance or test adequacy.
 | SOL007 | low | Direct local override narrows recognized builtin input annotations on matched parameters |
 | SOL008 | low | Direct local override has a recognized builtin return annotation incompatible with the base return contract |
 | SOL009 | low | One uniform `if`/`elif` chain explicitly dispatches on at least three distinct simple type names for one subject |
+| SOL010 | low | A conventional inner layer directly calls an explicitly imported, recognized infrastructure client constructor or factory |
 | TST001 | medium | Always-true assertion in a test (`assert True`, `assert 1 == 1`, `assertTrue(True)`, `assertEqual(1, 1)`) |
 | TST002 | high | Test function whose body is only `pass`, docstrings, constants or literal returns |
 
@@ -138,6 +139,19 @@ combined. Mixed conditions, qualified names, tuple types and match statements
 are outside the rule. Names and shadowing are not resolved. Type dispatch
 can be appropriate for closed sets, parsers and boundary adapters; this
 finding is an invitation to review extension costs, not proof of a violation.
+
+SOL010 prompts a Dependency Inversion review. In conventional domain or
+application paths, it detects direct calls to requests.Session (including
+requests.sessions.Session), httpx.Client/AsyncClient, sqlite3.connect,
+psycopg.connect, sqlalchemy.create_engine, redis.Redis and boto3.client/resource.
+It reuses lexical absolute-import alias indexing; unresolved names, relative
+imports, star imports and indirect factories are not matched. Calls in module
+bodies, defaults and nested scopes can be reported. Same-scope reassignment
+and other alias-index limitations still apply. Outer layers, composition
+roots outside inner paths and recognized tests are skipped. Review whether
+a port or factory should be injected. This is not a complete DIP check:
+legitimate factories in inner paths and alternative architecture conventions
+can produce false positives. The existing ARC001/ARC002 gates are unchanged.
 
 Layer names can match by coincidence. Dynamic imports, alternate layouts, test
 helpers and mocks can escape detection. Thresholds are fixed.

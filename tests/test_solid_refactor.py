@@ -68,10 +68,11 @@ class InjectionTest(unittest.TestCase):
                    "    if isinstance(value, A): return 1\n"
                    "    elif isinstance(value, B): return 2\n"
                    "    elif isinstance(value, C): return 3\n")
+        source += "\nimport httpx\nclient = httpx.Client()\n"
         context = RuleContext(ast.parse(source), "app/domain/m.py", {}, False)
         per_check = [{f.rule for f in strategy.evaluate(context)} for strategy in DESIGN_STRATEGIES]
-        self.assertEqual(per_check, [{"ARC001"}, {"DES002"}, {"DEBT001"}, {"SOL003", "SOL004", "SOL005", "SOL006", "SOL007", "SOL008"}, {"SOL009"}, set()])
-        self.assertEqual({f.rule for f in DesignStrategy().evaluate(context)}, {"ARC001", "DES002", "DEBT001", "SOL003", "SOL004", "SOL005", "SOL006", "SOL007", "SOL008", "SOL009"})
+        self.assertEqual(per_check, [{"ARC001"}, {"DES002"}, {"DEBT001"}, {"SOL003", "SOL004", "SOL005", "SOL006", "SOL007", "SOL008"}, {"SOL009"}, {"SOL010"}, set()])
+        self.assertEqual({f.rule for f in DesignStrategy().evaluate(context)}, {"ARC001", "DES002", "DEBT001", "SOL003", "SOL004", "SOL005", "SOL006", "SOL007", "SOL008", "SOL009", "SOL010"})
 
     def test_composition_root_wires_all_engines(self):
         self.assertEqual(default_audit_service().engine_names, ("ruff", "bandit", "mypy"))
