@@ -233,6 +233,12 @@ with path as the tie-breaker. It is a review queue, not an effort estimate
 or overall risk ranking. All findings and fixes remain in the full report;
 partial evidence is marked and history filters leave the table unchanged.
 
+The technical debt review table groups the same design-rule occurrences by
+architecture, maintainability, parameter design and SOLID. For comparable
+complete directory runs it shows new, unchanged and no-longer-observed
+locations using the existing history comparison. Otherwise changes are N/A.
+These are observed signals, not monetary debt or confirmed fixes.
+
 The report uses the same findings and verdict as stdout. It includes paths
 and diagnostics, so review it before sharing. A requested write failure
 is reported on stderr and returns 2 on an otherwise passing audit.

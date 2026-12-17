@@ -3,13 +3,9 @@ from collections import Counter
 from dataclasses import dataclass
 
 from ..domain.models import Report, Severity
+from ..domain.review_categories import REVIEW_RULES
 from .html_text import visible_text
 
-_REVIEW_RULES = frozenset({
-    "ARC001", "ARC002", "ARC003", "DES001", "DES002", "DES003", "DEBT001",
-    "SOL001", "SOL002", "SOL003", "SOL004", "SOL005", "SOL006", "SOL007",
-    "SOL008", "SOL009", "SOL010",
-})
 _LEVELS = tuple(reversed(tuple(Severity)))
 _MAX_FILES = 10
 
@@ -26,7 +22,7 @@ def refactoring_priorities(report: Report) -> tuple[FilePriority, ...]:
     counts: dict[str, Counter[Severity]] = {}
     rules: dict[str, set[str]] = {}
     for item in report.findings:
-        if item.rule in _REVIEW_RULES:
+        if item.rule in REVIEW_RULES:
             counts.setdefault(item.path, Counter())[item.severity] += 1
             rules.setdefault(item.path, set()).add(item.rule)
     rows = [FilePriority(path, tuple(levels[level] for level in _LEVELS),

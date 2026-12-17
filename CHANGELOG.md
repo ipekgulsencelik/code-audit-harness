@@ -8,6 +8,10 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Technical debt review signals
+
+- Head 6ed140e passed all seven workflows, 640 regression tests and the gate (135 files); Codex reported no findings. Share exact design-rule categories between file priorities and a new technical debt observation table. Show current and comparable new/unchanged/no-longer-observed occurrences, N/A otherwise, with eight regression tests. No storage/schema/quality-gate changes or cost estimate. Fresh CI pending.
+
 ### Refactoring review priorities
 
 - Head e8aff66 passed all seven workflows, 632 regression tests and the gate (132 files); Codex reported no findings. Add a bounded HTML review queue grouped by file with severity-lexicographic ordering and exact design rule IDs, shared safe HTML text rendering, eight tests and explicit partial/zero semantics. No effort estimate, overall security ranking, automatic edits or verdict change. Fresh CI pending.

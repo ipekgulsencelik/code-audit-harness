@@ -290,3 +290,15 @@ and distinct rule IDs. Other findings stay in the full report. The table
 is not a remediation-hours estimate, compliance score or security priority
 ranking. Zero matching observations do not prove that checks ran or passed;
 partial evidence is marked. JSON, SARIF, history filters and verdicts are unchanged.
+
+### Technical debt review signals
+
+The HTML report groups the same exact design rule IDs as the refactoring
+queue into four categories and counts current occurrences. With local history,
+new, unchanged and no-longer-observed occurrences are shown only for comparable
+complete directory runs. Otherwise those columns show N/A. Comparison uses
+rule, severity, file and line; moving a finding or changing its severity can
+produce both a new and a no-longer-observed occurrence. Disappearance is not
+proof of remediation. Current partial counts are marked. No estimate of work
+hours, cost or code coverage is inferred. The existing JSON/SARIF and gate
+contracts remain unchanged.

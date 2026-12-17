@@ -6,6 +6,7 @@ from ..domain.models import Finding, Report, Severity
 from . import dashboard_controls as controls
 from .solid_summary import render_solid_summary
 from .refactoring_summary import render_refactoring_summary
+from .technical_debt_summary import render_technical_debt_summary
 from .html_text import visible_text as _text
 
 _STYLE = """
@@ -138,6 +139,7 @@ def render_html(report: Report, *, history: History | None = None) -> str:
     parts.append('</section>')
     parts.append(render_solid_summary(report))
     parts.append(render_refactoring_summary(report))
+    parts.append(render_technical_debt_summary(report, history))
     if report.engine_status or report.base_commit or report.head_commit:
         parts.append('<section><h2>Audit context</h2>')
         for label, value in (("Base", report.base_commit), ("Head", report.head_commit)):
