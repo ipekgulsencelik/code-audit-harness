@@ -55,10 +55,25 @@ def _narrows_keyword_capacity(original: Method, method: Method) -> bool:
     )
 
 
+def _required_counts(method: Method) -> tuple[int, int, int]:
+    """Required positional-only, positional and total arguments, excluding self."""
+    args = method.args
+    positional = max(0, len(args.posonlyargs) + len(args.args) - len(args.defaults) - 1)
+    positional_only = min(positional, max(0, len(args.posonlyargs) - 1))
+    return positional_only, positional, positional + len(_required_keywords(method))
+
+
+def _raises_required_arity(original: Method, method: Method) -> bool:
+    old_only, old_positional, old_total = _required_counts(original)
+    new_only, new_positional, new_total = _required_counts(method)
+    return (new_only > old_only
+            or (new_positional > old_positional and new_total > old_total))
+
+
 def override_violations(
     tree: ast.AST, path: str, is_test_file: bool,
 ) -> Iterator[tuple[str, int] | tuple[str, int, int]]:
-    """SOL003–SOL005: narrowed call shapes on a direct local override.
+    """SOL003–SOL006: narrowed call shapes on a direct local override.
 
     Only unique, undecorated top-level class definitions, one plain local base
     and unique direct undecorated instance methods are considered. No import,
@@ -87,4 +102,6 @@ def override_violations(
                     yield "override_positional_capacity", method.lineno
                 if _narrows_keyword_capacity(original, method):
                     yield "override_keyword_capacity", method.lineno
+                if _raises_required_arity(original, method):
+                    yield "override_required_arity", method.lineno
         seen[cls.name] = methods

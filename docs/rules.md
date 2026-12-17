@@ -60,6 +60,7 @@ prove SOLID compliance or test adequacy.
 | SOL003 | low | Direct same-module override introduces required keyword-only parameters not required by the base method |
 | SOL004 | low | Direct same-module override removes positional argument capacity, including removal of variadic positional acceptance |
 | SOL005 | low | Direct same-module override loses accepted keyword argument names or variadic keyword acceptance |
+| SOL006 | low | Direct same-module override increases required positional-only arity, or increases both required positional and total arity |
 | TST001 | medium | Always-true assertion in a test (`assert True`, `assert 1 == 1`, `assertTrue(True)`, `assertEqual(1, 1)`) |
 | TST002 | high | Test function whose body is only `pass`, docstrings, constants or literal returns |
 
@@ -85,7 +86,7 @@ top-level classes with one earlier plain-name local base. It skips decorated
 methods, class keywords, multiple inheritance, duplicate definitions and
 sync/async mismatches. An optional keyword-only parameter made required is
 also flagged. It does not resolve imports, rebinding, indirect inheritance,
-other signature changes (except SOL004/SOL005) or behavior. Review actual callers and type checks.
+other signature changes (except SOL004–SOL006) or behavior. Review actual callers and type checks.
 
 SOL004 uses the same scope restrictions. It compares the maximum number
 of positional arguments (excluding the receiver), treating a variadic
@@ -101,7 +102,14 @@ flagged unless the override has a variadic keyword parameter. Positional-only
 names are not counted; variadic positional arguments do not accept keywords.
 This is a capacity signal only, not a full call-binding analysis: collisions,
 required positional arguments, type changes and behavior remain out of scope.
-An override can trigger multiple SOL003–SOL005 findings. None proves full
+SOL006 compares required positional-only, required positional and total
+required argument counts, excluding the bound receiver and accounting for
+defaults. It flags an increase in required positional-only arguments or an
+increase in both required positional and total arguments. This avoids
+flagging a required keyword-only parameter merely becoming positional-or-keyword.
+Variadic arguments are never required. The rule does not exhaustively bind
+calls and can miss incompatible changes with unchanged or reduced counts.
+An override can trigger multiple SOL003–SOL006 findings. None proves full
 substitutability.
 
 Layer names can match by coincidence. Dynamic imports, alternate layouts, test

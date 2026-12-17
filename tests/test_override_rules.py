@@ -1,4 +1,4 @@
-"""SOL003–SOL005: bounded static LSP review, never execute the fixture."""
+"""SOL003–SOL006: bounded static LSP review, never execute the fixture."""
 import unittest
 
 from codeaudit.domain.models import Severity
@@ -218,3 +218,60 @@ class KeywordCapacityTest(unittest.TestCase):
         source = ("class Base:\n    def run(self, value): return value\n"
                   "class Child(Base):\n    @classmethod\n    def run(cls): return None\n")
         self.assertNotIn("SOL005", [f.rule for f in analyze(source, "app.py", True)])
+
+
+class RequiredArityTest(unittest.TestCase):
+    def findings(self, base: str, child: str, *, path: str = "app.py",
+                 enabled: bool = True):
+        source = (f"class Base:\n    def run({base}): return None\n"
+                  f"class Child(Base):\n    def run({child}): return None\n")
+        return [item for item in analyze(source, path, enabled) if item.rule == "SOL006"]
+
+    def test_added_required_parameter(self):
+        results = self.findings("self, value", "self, value, extra")
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].line, 4)
+        self.assertEqual(results[0].severity, Severity.LOW)
+        self.assertNotIn("extra", results[0].remediation)
+
+    def test_optional_becomes_required(self):
+        self.assertEqual(len(self.findings("self, value=None", "self, value")), 1)
+
+    def test_required_positional_only_increase(self):
+        self.assertEqual(len(self.findings("self, value", "self, value, /")), 1)
+        self.assertEqual(len(self.findings("self, value=None, /", "self, value, /")), 1)
+
+    def test_receiver_not_counted(self):
+        self.assertEqual(self.findings("self", "self, /"), [])
+        self.assertEqual(self.findings("self, /, value", "self, value"), [])
+
+    def test_compatible_keyword_only_to_positional_or_keyword(self):
+        self.assertEqual(self.findings("self, *, value", "self, value"), [])
+
+    def test_required_keyword_only_addition_not_double_counted(self):
+        self.assertEqual(self.findings("self, value", "self, value, *, mode"), [])
+
+    def test_required_arity_does_not_increase_for_optional_extension(self):
+        self.assertEqual(self.findings("self, value", "self, value, extra=None"), [])
+
+    def test_defaults_reduce_required_arity(self):
+        self.assertEqual(self.findings("self, value", "self, value=None"), [])
+
+    def test_variadics_do_not_satisfy_new_required_parameter(self):
+        self.assertEqual(len(self.findings("self, *args, **kwargs",
+                                           "self, value, *args, **kwargs")), 1)
+
+    def test_mixed_positional_only_defaults(self):
+        self.assertEqual(self.findings("self, value, /, extra=None",
+                                       "self, value, /, extra=None, other=None"), [])
+        self.assertEqual(len(self.findings("self, value=None, /, extra=None",
+                                           "self, value, /, extra=None")), 1)
+
+    def test_opt_in_and_test_exclusion(self):
+        self.assertEqual(self.findings("self", "self, value", enabled=False), [])
+        self.assertEqual(self.findings("self", "self, value", path="test_example.py"), [])
+
+    def test_async_methods(self):
+        source = ("class Base:\n    async def run(self): return None\n"
+                  "class Child(Base):\n    async def run(self, value): return value\n")
+        self.assertEqual([f.rule for f in analyze(source, "app.py", True)], ["SOL006"])

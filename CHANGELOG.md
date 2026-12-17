@@ -10,6 +10,8 @@ marked **Breaking**.
 
 ### Advanced SOLID analysis — local override contracts
 
+- Head 2d1bca5 passed all seven workflows, 563 tests and the quality gate (124 files); Codex reported no findings. Add low-severity opt-in SOL006 for increased required positional-only arity or simultaneous growth of required positional and total arity. Twelve regression tests, strategy composition and docs; no full call-binding or behavioral proof. Fresh CI pending.
+
 - Head 4c98d0c passed all seven workflows, 551 tests and the quality gate (124 files); Codex found no major issues. Add opt-in low-severity SOL005 for loss of named keyword or variadic keyword capacity, with twelve regression tests. This is not full signature binding or behavioral LSP verification. Fresh CI pending.
 
 - Corrected head 1e69d6f passed all seven workflows, 541 tests and the quality gate (124 files); Codex found no major issues. Add opt-in SOL004 to detect reduced positional capacity, including loss of variadic positional acceptance, with ten regression tests. Preserve the existing strategy composition, dependency allowlist and SOL003 meaning. Fresh CI pending.
