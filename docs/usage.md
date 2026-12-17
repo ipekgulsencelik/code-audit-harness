@@ -15,7 +15,7 @@ mode it must be the repository root.
 | `--fail-on {low,medium,high,critical}` | all | Lowest severity that fails the run. Default: `high`. |
 | `--format {text,json,sarif}` | all | Output format. Default: `text`. |
 | `--require-tests` | directory | Add `QA001` (high) when no file named `test_*.py` or `*_test.py` was scanned. Tests are not executed. |
-| `--design-checks` | all | Enable the design and test-quality heuristics (`ARC001`, `DES*`, `DEBT001`, `SOL001`–`SOL010`, `TST*`). |
+| `--design-checks` | all | Enable the design and test-quality heuristics (`ARC001`, `DES*`, `DEBT001`, `SOL001`–`SOL010`, `INT001`, `TST*`). |
 | `--git-base REF` | Git | Audit only Python files added or modified between `REF` and committed `HEAD`. |
 | `--git-trust-owner` | Git | Accept a trusted checkout owned by another user (typical in container CI). |
 | `--allow-no-python-changes` | Git | PASS when the diff verifiably changes no Python file. Default: INCOMPLETE. |
@@ -302,3 +302,10 @@ produce both a new and a no-longer-observed occurrence. Disappearance is not
 proof of remediation. Current partial counts are marked. No estimate of work
 hours, cost or code coverage is inferred. The existing JSON/SARIF and gate
 contracts remain unchanged.
+
+### Deterministic code intelligence
+
+`--design-checks` also enables INT001, a bounded same-suite reachability
+review. It reports the first unreachable statement following an unconditional
+return, raise, break or continue. It does not infer arbitrary control flow
+or call a model. Findings use the existing report and gate contracts.

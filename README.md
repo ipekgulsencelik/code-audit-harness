@@ -270,7 +270,7 @@ score.
 | PY001 | high | Syntax errors |
 | QA001 | high | No test file found (only with `--require-tests`) |
 
-Design (`ARC001`, `DES001`–`DES003`, `DEBT001`, `SOL001`, `SOL002`, `SOL003`, `SOL004`, `SOL005`, `SOL006`, `SOL007`, `SOL008`, `SOL009`, `SOL010`, `TST001`, `TST002`), module-graph
+Design (`ARC001`, `DES001`–`DES003`, `DEBT001`, `SOL001`, `SOL002`, `SOL003`, `SOL004`, `SOL005`, `SOL006`, `SOL007`, `SOL008`, `SOL009`, `SOL010`, `INT001`, `TST001`, `TST002`), module-graph
 (`ARC002`, `ARC003`, `MOD001`), engine (`RUFF-*`, `BANDIT-*`, `MYPY-*`) and
 dependency (`DEP-*`) rules are opt-in. See the full
 [rule catalog](docs/rules.md).
@@ -282,7 +282,10 @@ or keyword argument capacity, or increasing required positional call constraints
 input annotations or changing recognized return annotations incompatibly.
 Review explicit type-dispatch chains as potential Open/Closed design smells,
 and direct construction of selected infrastructure clients in inner layers
-as a Dependency Inversion review signal.
+as a Dependency Inversion review signal. INT001 is the first deterministic
+Code Intelligence rule: a statement following an unconditional return,
+raise, break or continue in the same suite. It uses no model or network
+and does not infer termination across compound statements.
 These syntax-based signals guide review. They cannot certify SOLID compliance
 or estimate remediation hours. At the default high threshold, these additional
 signals affect the report and triage score without blocking a run.

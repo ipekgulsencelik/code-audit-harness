@@ -18,7 +18,7 @@ internal; the code is the public, stable rule ID.
 Guidelines:
 
 - **ID:** use the next free number in the family (`SEC`, `REL`, `PY`, `QA`,
-  `ARC`, `DES`, `TST`). Never reuse or renumber an ID that has been released.
+  `ARC`, `DES`, `DEBT`, `SOL`, `INT`, `TST`). Never reuse or renumber an ID that has been released.
 - **Severity:** `high` for likely security or correctness defects, `medium`
   for review signals. Remember that `high` fails the default gate.
 - **Message:** describe the pattern, not the specific code. Never include

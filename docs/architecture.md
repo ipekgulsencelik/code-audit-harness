@@ -26,6 +26,7 @@ cli.py ──► bootstrap.py (composition root)
 | `domain/rule_catalog.py` | Rule IDs, severities, messages and remediation for built-in rules |
 | `domain/ast_rules.py` | `RuleStrategy` protocol, the `@node_rule` registry that builds `DEFAULT_STRATEGIES`, built-in rule predicates and the shared `analyze_ast` analyzer |
 | `domain/design_rules.py` | Opt-in design checks (`DESIGN_CHECKS`): layer, size and test-quality heuristics, each independent |
+| `domain/control_flow.py` | Bounded statement-suite reachability (INT001); pure AST, no model or target execution |
 | `domain/module_graph.py` | Graph policy model and validation, module indexing, import resolution and cycle detection over in-memory sources |
 | `domain/limits.py` | Shared size limits |
 | `application/audit.py` | `AuditRequest` (all CLI options) with table-driven checks per mode; the narrow `DirectoryAuditRequest` and `GitAuditRequest` each adapter receives; and `AuditService`, which validates, splits the request and routes it |

@@ -65,6 +65,7 @@ prove SOLID compliance or test adequacy.
 | SOL008 | low | Direct local override has a recognized builtin return annotation incompatible with the base return contract |
 | SOL009 | low | One uniform `if`/`elif` chain explicitly dispatches on at least three distinct simple type names for one subject |
 | SOL010 | low | A conventional inner layer directly calls an explicitly imported, recognized infrastructure client constructor or factory |
+| INT001 | medium | First statement after a direct return, raise, break or continue in the same statement suite |
 | TST001 | medium | Always-true assertion in a test (`assert True`, `assert 1 == 1`, `assertTrue(True)`, `assertEqual(1, 1)`) |
 | TST002 | high | Test function whose body is only `pass`, docstrings, constants or literal returns |
 
@@ -152,6 +153,14 @@ roots outside inner paths and recognized tests are skipped. Review whether
 a port or factory should be injected. This is not a complete DIP check:
 legitimate factories in inner paths and alternative architecture conventions
 can produce false positives. The existing ARC001/ARC002 gates are unchanged.
+
+INT001 is a bounded control-flow signal. It reports the first unreachable
+sibling after a direct unconditional terminator in a module, function,
+branch, loop, exception handler, match case or finally suite. Each suite
+is independent; nested suites may also have their own finding. It does not
+infer conditions, exceptional edges, calls that never return or termination
+of compound statements. Recognized test files are skipped. It runs only
+with `--design-checks`, with no model, network or target execution.
 
 Layer names can match by coincidence. Dynamic imports, alternate layouts, test
 helpers and mocks can escape detection. Thresholds are fixed.
