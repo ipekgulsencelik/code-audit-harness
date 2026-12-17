@@ -776,3 +776,76 @@ state, completeness of publication or atomic admission. Phase
 5E.5C requires selection and provisioning of a real independent
 provider and controlled staging resources before actual physical
 fencing tests. No real resource operation or authorization added.
+
+
+## Phase 3.4B.6F.5E.5C — physical provider acceptance gate (blocked)
+
+Verified head 1e89edc: all fifteen CI workflows passed, with 923
+regression tests, seven mandatory live fence metadata tests, and
+the multi-engine quality gate (215 scanned files). Codex completed
+with no reported findings. These are repository CI results, not
+independent production security acceptance.
+
+No physical provider, independently administered staging resources
+or provider credentials have been provisioned. Do not treat the
+PostgreSQL hold reader/publisher, loopback TLS signers or simulated
+control flags as a production fencing mechanism. Do not bind them
+to runtime admission as substitutes for actual isolation.
+
+### Provider selection and deployment inputs
+
+The deployment owner must supply an explicitly approved staging
+environment and select a provider capable of enforcing the three
+controls together: old writer power-off, persistent restart
+inhibition, and revocation of every write-capable access path.
+Examples of candidate environments are a cloud control plane or
+an independently administered hypervisor with storage/network
+access controls. A candidate is not accepted merely because it
+can stop a VM or disconnect a network interface.
+
+Record the provider and account/project scope, canonical immutable
+resource identities, old primary and replacement mapping, isolation
+and revision semantics, authenticated endpoints, separate controller
+and witness trust roots, bounded operation timeouts, and the
+operator-controlled recovery procedure. Credentials belong in the
+protected deployment, never in the repository, PR or test logs.
+Confirm the staging targets are disposable and have no production
+dependencies before any isolation operation.
+
+### Mandatory acceptance evidence
+
+All of the following are unverified against a real provider.
+Store sanitized results with exact tested commit, provider scope,
+staging resource identities, hold identity, observed revisions and
+independent reviewer approval. Missing or ambiguous evidence denies.
+
+| Requirement | Minimum staging evidence |
+| --- | --- |
+| Resource binding | Wrong account, resource, hold or transition is rejected without acting on an unintended target. |
+| Actual isolation | Independent observation confirms the old writer cannot run or write; connectivity loss alone is insufficient. |
+| Persistent restart inhibition | Restart/autorecovery attempts while the hold is active do not re-enable the old writer. |
+| Complete write revocation | Existing and new write paths, including alternate credentials and direct storage access in scope, cannot bypass isolation. |
+| Durable hold identity | Provider restart, controller loss and repeated requests do not clear or silently replace an active hold. |
+| Fresh independent read-back | Authenticated provider state is current; stale, replayed, unavailable or conflicting views deny. |
+| Monotonic revision | Control loss/restoration and release cannot reuse an earlier revision; rollback or restore uncertainty denies. |
+| Concurrent requests | Competing requests cannot admit two writers or release another hold; ambiguous outcomes require reconciliation. |
+| Partition and timeout | Lost acknowledgements, partial completion, witness outage and partition fail closed without automatic release or unsafe retries. |
+| Protected release | Only an independently reviewed operator process may release a terminal hold after confirming safe topology and no old writer access. |
+| Independent failure domains | Actual separation of provider controls, witness and database recovery authority is demonstrated, not inferred from distinct local processes. |
+
+The owner of the staging environment must approve the scope before
+tests that change resource state. Never perform these tests on
+production systems or unrelated resources. A failed test leaves
+admission disabled; recovery is an explicit reviewed operation.
+
+### Exit criteria and subsequent work
+
+Do not close 5E.5C until a concrete adapter and the above staging
+evidence have been independently reviewed. A metadata-only adapter
+or an additional synthetic fixture cannot satisfy this exit gate.
+Phase 5F must subsequently bind admission and writer epoch to
+atomic enforcement rather than a sequence of successful observations;
+phase 6 must demonstrate acknowledged claim durability, exclusive
+writer safety and recovery across real independent failure domains.
+The independent security review and production acceptance remain
+required. Until then no execution, promotion or admission is authorized.
