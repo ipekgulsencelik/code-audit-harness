@@ -705,3 +705,29 @@ Declare that fixture as list[object], preserving the negative cases
 and all production logic. No suppression, audit configuration or
 threshold change. Fresh CI/review pending; live verification of the
 new fence metadata migration is still outstanding.
+
+
+## Phase 3.4B.6F.5E.5B.2 — controlled metadata publication
+
+Head fdf2b5b passed all fifteen workflows, 912 regression tests
+and the multi-engine gate. Codex reported no major issues.
+The second migration grants a separate publisher role only execution
+of a fixed SECURITY DEFINER append function, with explicit search
+path and exact latest predecessor comparison (identity, revision
+and all control flags). The next revision must be exactly +1; the
+existing primary key prevents two competing successors from both
+committing. An inactive hold is terminal under this conservative
+policy; a fresh hold requires reviewed owner bootstrap and a distinct
+identity. The Python adapter validates the complete receipt before
+commit, uses bounded server settings and synchronous_commit on,
+and denies unconfirmed commit without retry. Eleven mocked tests
+exercise successor, receipt, release metadata and failures.
+Fresh CI pending; live SQL and privilege/concurrency tests outstanding.
+
+This is publication of observations, not physical fencing or release.
+The publisher is trusted and can append for any bootstrapped hold
+in the dedicated database. The privileged owner can rewrite history;
+restore/failover, durable external provider revision and publication
+freshness are not established by this migration. An acknowledged
+append is not proof of isolation; a false result does not prove
+rollback. No authorization or production provider integration added.
