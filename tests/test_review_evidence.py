@@ -109,9 +109,12 @@ class ReviewEvidenceTest(unittest.TestCase):
     def test_strict_response_shape_and_version(self):
         request = build_review_request(report(item("SEC001")))
         valid = response(request, "SEC001")
-        for invalid in (None, [], {}, {**valid, "schema_version": True},
-                        {**valid, "schema_version": 2}, {**valid, "rule_order": "SEC001"},
-                        {**valid, "request_digest": 1}):
+        invalid_responses: tuple[object, ...] = (
+            None, [], {}, {**valid, "schema_version": True},
+            {**valid, "schema_version": 2}, {**valid, "rule_order": "SEC001"},
+            {**valid, "request_digest": 1},
+        )
+        for invalid in invalid_responses:
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 validate_review_order(request, invalid)
 

@@ -10,6 +10,8 @@ marked **Breaking**.
 
 ### LLM-assisted review — offline contract
 
+- Initial head b3a7d66: all 713 regression tests passed, but both Harness self-test workflows failed the multi-engine gate on one MYPY-var-annotated finding in the heterogeneous malformed-response test fixture (SARIF at tests/test_review_evidence.py:112). Explicitly type the invalid-response cases as tuple[object, ...], preserving every negative case and gate threshold. Fresh CI pending.
+
 - Base PR #66 head 2363737 passed all seven workflows, 699 regression tests and the gate (146 files); Codex reported no findings. Add metadata-only aggregate review request and strict severity-preserving advisory response validation, content digest and fourteen regression tests. No source/path transmission, provider, CLI integration, autonomous edits or gate changes. Fresh CI pending.
 
 ### Code Intelligence — deterministic foundation
