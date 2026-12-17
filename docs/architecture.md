@@ -31,6 +31,7 @@ cli.py ──► bootstrap.py (composition root)
 | `domain/control_flow.py` | Bounded statement-suite reachability (INT001); pure AST, no model or target execution |
 | `domain/graph_intelligence.py` | Optional cross-file fan-out review (INT004), reusing explicit local module graph edges |
 | `domain/module_graph.py` | Graph policy model and validation, module indexing, import resolution and cycle detection over in-memory sources |
+| `domain/review_evidence.py` | Offline metadata-only advisory request and response validation; no provider or gate authority |
 | `domain/limits.py` | Shared size limits |
 | `application/audit.py` | `AuditRequest` (all CLI options) with table-driven checks per mode; the narrow `DirectoryAuditRequest` and `GitAuditRequest` each adapter receives; and `AuditService`, which validates, splits the request and routes it |
 | `application/source_audit.py` | Validates typed source records from any `SourceProvider` and analyzes them; `analyze_bytes` is shared with Git mode |

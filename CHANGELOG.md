@@ -8,6 +8,10 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### LLM-assisted review — offline contract
+
+- Base PR #66 head 2363737 passed all seven workflows, 699 regression tests and the gate (146 files); Codex reported no findings. Add metadata-only aggregate review request and strict severity-preserving advisory response validation, content digest and fourteen regression tests. No source/path transmission, provider, CLI integration, autonomous edits or gate changes. Fresh CI pending.
+
 ### Code Intelligence — deterministic foundation
 
 - Head c4a058c passed all seven workflows, 688 regression tests and the gate (144 files); Codex reported no findings. Add low-severity INT004 for direct local import fan-out of at least eight edges, requiring both graph policy and design checks, reusing the existing graph and snapshot evidence. Eleven regression tests and docs. No model, runtime import, default graph or gate change. Fresh CI pending.

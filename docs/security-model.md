@@ -166,3 +166,12 @@ publisher configuration is unchanged. The initial Python and pip bootstrap,
 editable test installation's build backend, composite action installation,
 other platforms, live advisory checks and cross-host reproducibility are
 still outside this guarantee.
+
+## LLM advisory boundary (offline only)
+
+The review contract aggregates exact allowlisted rule IDs, severities and
+counts; it rejects incomplete evidence and validates advisory ordering only.
+No provider or network transport is implemented. Aggregate metadata may still
+be sensitive. Any future transmission requires explicit approval and protected
+configuration. The deterministic verdict remains authoritative. See
+[LLM review model](llm-review-model.md).
