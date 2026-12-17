@@ -29,6 +29,7 @@ cli.py ──► bootstrap.py (composition root)
 | `domain/semantic_rules.py` | Bounded Python evaluation-semantics review (INT003); direct mutable default expressions |
 | `domain/data_flow.py` | Bounded consecutive local literal-store review (INT002); no general liveness inference |
 | `domain/control_flow.py` | Bounded statement-suite reachability (INT001); pure AST, no model or target execution |
+| `domain/graph_intelligence.py` | Optional cross-file fan-out review (INT004), reusing explicit local module graph edges |
 | `domain/module_graph.py` | Graph policy model and validation, module indexing, import resolution and cycle detection over in-memory sources |
 | `domain/limits.py` | Shared size limits |
 | `application/audit.py` | `AuditRequest` (all CLI options) with table-driven checks per mode; the narrow `DirectoryAuditRequest` and `GitAuditRequest` each adapter receives; and `AuditService`, which validates, splits the request and routes it |

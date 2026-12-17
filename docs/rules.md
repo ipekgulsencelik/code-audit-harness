@@ -193,6 +193,7 @@ helpers and mocks can escape detection. Thresholds are fixed.
 | --- | --- | --- |
 | ARC002 | high | An import that matches a forbidden `from → to` prefix pair in the policy |
 | ARC003 | medium | A cycle (strongly connected component) in the static local import graph |
+| INT004 | low | At least eight distinct outgoing explicit local module edges (requires both graph policy and design checks) |
 | MOD001 | high | An import inside the declared package that resolves to no module, or a relative import that climbs above the package |
 
 The graph covers explicit `import` statements only. It does not resolve
@@ -200,6 +201,15 @@ third-party APIs, attributes, dynamic imports, compiled extensions or import
 hooks. Conditional and `TYPE_CHECKING` imports can form cycles that are
 harmless at runtime. Edges from a package's `__init__` are approximate, and
 self-edges are ignored.
+
+INT004 reuses these same distinct edges for a direct fan-out review. It
+reports one finding at line 1 with a numeric dependency count. It excludes
+package initializer and conventionally named test source files. External,
+unresolved, duplicate and self edges do not count; explicit edges to indexed
+package initializers may count. Conditional and type-only imports still count.
+The fixed threshold is a review heuristic, not a coupling or defect proof.
+No transitive dependencies or runtime behavior are inferred. INT004 is only
+enabled with both `--graph-policy` and `--design-checks` in directory mode.
 
 ## Engine rules (`--engine`)
 

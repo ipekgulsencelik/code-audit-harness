@@ -10,6 +10,8 @@ marked **Breaking**.
 
 ### Code Intelligence — deterministic foundation
 
+- Head c4a058c passed all seven workflows, 688 regression tests and the gate (144 files); Codex reported no findings. Add low-severity INT004 for direct local import fan-out of at least eight edges, requiring both graph policy and design checks, reusing the existing graph and snapshot evidence. Eleven regression tests and docs. No model, runtime import, default graph or gate change. Fresh CI pending.
+
 - Head d0abf9c passed all seven workflows, 675 regression tests and the gate (142 files); Codex reported no findings. Add opt-in medium-severity INT003 for direct mutable literal and comprehension defaults, numeric-only remediation, thirteen tests, independent strategy and docs. No name/call inference, automatic edits, model calls or gate change. Fresh CI pending.
 
 - Head e282bb5 passed all seven workflows, 661 regression tests and the gate (140 files); Codex reported no findings and the prior P1 thread was resolved. Add opt-in low-severity INT002 for consecutive literal overwrites in direct function bodies, fourteen tests, independent strategy and docs. No generalized liveness inference, model calls, runtime execution or gate change. Fresh CI pending.

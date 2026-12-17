@@ -318,3 +318,9 @@ INT003 reviews direct mutable literal and comprehension defaults in
 functions and lambdas. Repeated calls may share the same mutable object;
 review whether that is intentional. No automatic edits or general type
 inference are performed.
+
+INT004 is a cross-file review signal enabled only when `--design-checks`
+and `--graph-policy` are both selected. It reports modules with at least
+eight distinct explicit outgoing local graph edges, excluding package
+initializer and conventionally named test source files. Existing graph
+rules and default gate thresholds are unchanged.
