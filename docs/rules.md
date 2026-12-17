@@ -65,6 +65,9 @@ prove SOLID compliance or test adequacy.
 | SOL008 | low | Direct local override has a recognized builtin return annotation incompatible with the base return contract |
 | SOL009 | low | One uniform `if`/`elif` chain explicitly dispatches on at least three distinct simple type names for one subject |
 | SOL010 | low | A conventional inner layer directly calls an explicitly imported, recognized infrastructure client constructor or factory |
+| INT001 | medium | First statement after a direct return, raise, break or continue in the same statement suite |
+| INT002 | low | Consecutive direct function-body assignments of literal constants to the same simple local name |
+| INT003 | medium | Direct list, dict, set or corresponding comprehension used as a function or lambda default argument |
 | TST001 | medium | Always-true assertion in a test (`assert True`, `assert 1 == 1`, `assertTrue(True)`, `assertEqual(1, 1)`) |
 | TST002 | high | Test function whose body is only `pass`, docstrings, constants or literal returns |
 
@@ -153,6 +156,34 @@ a port or factory should be injected. This is not a complete DIP check:
 legitimate factories in inner paths and alternative architecture conventions
 can produce false positives. The existing ARC001/ARC002 gates are unchanged.
 
+INT001 is a bounded control-flow signal. It reports the first unreachable
+sibling after a direct unconditional terminator in a module, function,
+branch, loop, exception handler, match case or finally suite. Each suite
+is independent; nested suites may also have their own finding. It does not
+infer conditions, exceptional edges, calls that never return or termination
+of compound statements. Recognized test files are skipped. It runs only
+with `--design-checks`, with no model, network or target execution.
+
+INT002 reviews consecutive single-target assignments of AST constants to
+one simple name in a direct function body (including async functions).
+The first store is reported. Module/class bodies, compound statement suites,
+nonliteral expressions, annotated, chained, unpacking and attribute/subscript
+assignments, the discard name `_`, and names declared global/nonlocal anywhere
+in that function's AST are skipped. It does not infer liveness across
+intervening statements, branches, calls or scopes. Debuggers, tracing and
+object-lifetime effects can observe stores; this is not a proof of safe removal.
+It runs only with `--design-checks` and excludes recognized test files.
+
+INT003 reviews direct list, dict and set literals and their comprehensions
+as positional-only, positional-or-keyword or keyword-only default expressions
+in functions, async functions and lambdas. Defaults are evaluated when the
+function is defined, not on each call. One finding per definition includes
+the count of matching defaults; no identifiers or literal values are copied.
+Names, calls (including list(), dict(), set()), tuples containing mutable
+objects and generator expressions are not resolved. Intentional shared
+state is possible; this rule does not prove mutation or a defect. It runs
+only with `--design-checks` and skips recognized test files.
+
 Layer names can match by coincidence. Dynamic imports, alternate layouts, test
 helpers and mocks can escape detection. Thresholds are fixed.
 
@@ -162,6 +193,7 @@ helpers and mocks can escape detection. Thresholds are fixed.
 | --- | --- | --- |
 | ARC002 | high | An import that matches a forbidden `from → to` prefix pair in the policy |
 | ARC003 | medium | A cycle (strongly connected component) in the static local import graph |
+| INT004 | low | At least eight distinct outgoing explicit local module edges (requires both graph policy and design checks) |
 | MOD001 | high | An import inside the declared package that resolves to no module, or a relative import that climbs above the package |
 
 The graph covers explicit `import` statements only. It does not resolve
@@ -169,6 +201,15 @@ third-party APIs, attributes, dynamic imports, compiled extensions or import
 hooks. Conditional and `TYPE_CHECKING` imports can form cycles that are
 harmless at runtime. Edges from a package's `__init__` are approximate, and
 self-edges are ignored.
+
+INT004 reuses these same distinct edges for a direct fan-out review. It
+reports one finding at line 1 with a numeric dependency count. It excludes
+package initializer and conventionally named test source files. External,
+unresolved, duplicate and self edges do not count; explicit edges to indexed
+package initializers may count. Conditional and type-only imports still count.
+The fixed threshold is a review heuristic, not a coupling or defect proof.
+No transitive dependencies or runtime behavior are inferred. INT004 is only
+enabled with both `--graph-policy` and `--design-checks` in directory mode.
 
 ## Engine rules (`--engine`)
 
