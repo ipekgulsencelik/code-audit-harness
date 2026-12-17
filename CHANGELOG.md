@@ -11,6 +11,7 @@ marked **Breaking**.
 ### Advanced SOLID analysis — local override contracts
 
 - Add opt-in low-severity SOL003 for direct local overrides introducing required keyword-only arguments, with numeric-only remediation and twelve regression tests. Static heuristic only; no runtime inspection or target execution. CI pending.
+- Initial CI and Codex found two P1 regressions: disallowed core collections imports and outdated strategy-composition expectation. Use typing and a linear dictionary count within the existing allowlist; exercise SOL003 in the composition fixture. No dependency guard or threshold change. Fresh CI pending.
 
 ### Phase 3.4B.3 — pinned run approval
 

@@ -1,16 +1,22 @@
 """Conservative, same-module override signature review signals."""
 import ast
-from collections import Counter
-from collections.abc import Iterator
+from typing import Iterable, Iterator
 
 Method = ast.FunctionDef | ast.AsyncFunctionDef
+
+
+def _counts(names: Iterable[str]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for name in names:
+        counts[name] = counts.get(name, 0) + 1
+    return counts
 
 
 def _methods(cls: ast.ClassDef) -> dict[str, Method]:
     """Unique direct public instance methods with conventional receivers."""
     declared = [item for item in cls.body
                 if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))]
-    counts = Counter(item.name for item in declared)
+    counts = _counts(item.name for item in declared)
     result: dict[str, Method] = {}
     for method in declared:
         positional = method.args.posonlyargs + method.args.args
@@ -39,7 +45,7 @@ def override_violations(
     if is_test_file or not isinstance(tree, ast.Module):
         return
     classes = [node for node in tree.body if isinstance(node, ast.ClassDef)]
-    counts = Counter(node.name for node in classes)
+    counts = _counts(node.name for node in classes)
     seen: dict[str, dict[str, Method]] = {}
     for cls in classes:
         if counts[cls.name] != 1 or cls.decorator_list or cls.keywords:
