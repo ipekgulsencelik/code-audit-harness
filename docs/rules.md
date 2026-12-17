@@ -58,6 +58,7 @@ prove SOLID compliance or test adequacy.
 | SOL001 | low | At least two disconnected groups of two or more public methods using separate sets of self members |
 | SOL002 | low | A directly declared Protocol with more than seven distinct public method names |
 | SOL003 | low | Direct same-module override introduces required keyword-only parameters not required by the base method |
+| SOL004 | low | Direct same-module override removes positional argument capacity, including removal of variadic positional acceptance |
 | TST001 | medium | Always-true assertion in a test (`assert True`, `assert 1 == 1`, `assertTrue(True)`, `assertEqual(1, 1)`) |
 | TST002 | high | Test function whose body is only `pass`, docstrings, constants or literal returns |
 
@@ -83,7 +84,15 @@ top-level classes with one earlier plain-name local base. It skips decorated
 methods, class keywords, multiple inheritance, duplicate definitions and
 sync/async mismatches. An optional keyword-only parameter made required is
 also flagged. It does not resolve imports, rebinding, indirect inheritance,
-other signature changes or behavior. Review actual callers and type checks.
+other signature changes (except SOL004) or behavior. Review actual callers and type checks.
+
+SOL004 uses the same scope restrictions. It compares the maximum number
+of positional arguments (excluding the receiver), treating a variadic
+positional argument as unbounded. It flags a decrease, including loss of
+variadic positional acceptance; additional keyword arguments do not
+restore positional capacity. It does not analyze minimum arity, keyword
+renames, types, defaults or behavior. A method can trigger both SOL003
+and SOL004. Neither rule establishes full substitutability.
 
 Layer names can match by coincidence. Dynamic imports, alternate layouts, test
 helpers and mocks can escape detection. Thresholds are fixed.

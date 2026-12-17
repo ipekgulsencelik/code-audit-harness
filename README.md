@@ -249,14 +249,15 @@ score.
 | PY001 | high | Syntax errors |
 | QA001 | high | No test file found (only with `--require-tests`) |
 
-Design (`ARC001`, `DES001`–`DES003`, `DEBT001`, `SOL001`, `SOL002`, `SOL003`, `TST001`, `TST002`), module-graph
+Design (`ARC001`, `DES001`–`DES003`, `DEBT001`, `SOL001`, `SOL002`, `SOL003`, `SOL004`, `TST001`, `TST002`), module-graph
 (`ARC002`, `ARC003`, `MOD001`), engine (`RUFF-*`, `BANDIT-*`, `MYPY-*`) and
 dependency (`DEP-*`) rules are opt-in. See the full
 [rule catalog](docs/rules.md).
 
 Use `codeaudit . --design-checks` to review deep nesting, long signatures,
 potentially separate class responsibilities, wide Python protocols and direct
-local overrides adding required keyword-only arguments.
+local overrides adding required keyword-only arguments or reducing positional
+argument capacity.
 These syntax-based signals guide review. They cannot certify SOLID compliance
 or estimate remediation hours. At the default high threshold, these additional
 signals affect the report and triage score without blocking a run.

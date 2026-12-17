@@ -1,4 +1,4 @@
-"""SOL003: bounded static LSP signature review, never execute the fixture."""
+"""SOL003/SOL004: bounded static LSP review, never execute the fixture."""
 import unittest
 
 from codeaudit.domain.models import Severity
@@ -110,3 +110,54 @@ class Child(Intermediate):
             "class Child(Base):\n    def run(self, *, mode): return mode\n"
         )
         self.assertEqual(len(self.findings(source)), 1)
+
+
+class PositionalCapacityTest(unittest.TestCase):
+    def findings(self, base: str, child: str, *, path: str = "app.py",
+                 enabled: bool = True):
+        source = (f"class Base:\n    def run({base}): return None\n"
+                  f"class Child(Base):\n    def run({child}): return None\n")
+        return [item for item in analyze(source, path, enabled) if item.rule == "SOL004"]
+
+    def test_removed_optional_positional_parameter(self):
+        results = self.findings("self, value, option=None", "self, value")
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].line, 4)
+        self.assertEqual(results[0].severity, Severity.LOW)
+        self.assertNotIn("option", results[0].remediation)
+
+    def test_positional_converted_to_keyword_only(self):
+        self.assertEqual(len(self.findings("self, value", "self, *, value")), 1)
+
+    def test_positional_only_parameter_removed(self):
+        self.assertEqual(len(self.findings("self, first, /, second", "self, /, second")), 1)
+
+    def test_removed_varargs(self):
+        self.assertEqual(len(self.findings("self, *args", "self, value=None")), 1)
+
+    def test_varargs_preserve_capacity(self):
+        for base in ("self, *args", "self, first, second"):
+            with self.subTest(base=base):
+                self.assertEqual(self.findings(base, "self, *args"), [])
+
+    def test_equal_or_expanded_capacity(self):
+        for child in ("self, renamed", "self, value, extra=None"):
+            with self.subTest(child=child):
+                self.assertEqual(self.findings("self, value", child), [])
+
+    def test_kwargs_do_not_preserve_positional_capacity(self):
+        self.assertEqual(len(self.findings("self, value", "self, **kwargs")), 1)
+
+    def test_opt_in_and_test_exclusion(self):
+        self.assertEqual(self.findings("self, value", "self", enabled=False), [])
+        self.assertEqual(self.findings("self, value", "self", path="test_example.py"), [])
+
+    def test_async_methods(self):
+        source = ("class Base:\n    async def run(self, value): return value\n"
+                  "class Child(Base):\n    async def run(self): return None\n")
+        self.assertEqual([f.rule for f in analyze(source, "app.py", True)], ["SOL004"])
+
+    def test_decorated_method_skipped(self):
+        source = ("class Base:\n    def run(self, value): return value\n"
+                  "class Child(Base):\n    @staticmethod\n    def run(): return None\n")
+        self.assertNotIn("SOL004", [f.rule for f in analyze(source, "app.py", True)])
