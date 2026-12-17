@@ -731,3 +731,24 @@ restore/failover, durable external provider revision and publication
 freshness are not established by this migration. An acknowledged
 append is not proof of isolation; a false result does not prove
 rollback. No authorization or production provider integration added.
+
+
+## Phase 3.4B.6F.5E.5B.3 — live fence metadata integration
+
+Head 87781ed passed all fifteen workflows, 923 regression tests
+and the multi-engine gate. Codex reported no major issues.
+The disposable witness PostgreSQL fixture now creates a separate
+fence database and least-privilege login roles, applies both
+migrations, and seeds a reviewed synthetic hold. Five mandatory
+live tests exercise actual TLS driver connections, reader/publisher
+privilege denials, direct SQL invalid predecessor/identity/isolation
+checks, eight concurrent successor attempts with exactly one winner,
+terminal inactive state, outage and crash recovery. History counts
+and revision bounds verify that rejected operations did not append
+extra records. Fresh CI pending.
+
+This tests the metadata database, not the external physical provider.
+The same runner, witness cluster and synthetic controls do not
+establish independent failure domains, provider freshness, complete
+event publication or restore/failover rollback protection. No live
+infrastructure fencing, release operation or authorization added.

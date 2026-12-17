@@ -121,6 +121,8 @@ SQL
     --auth-local=trust --auth-host=scram-sha-256 > "$fixture/witness-initdb.log"
 cat > "$fixture/witness/pg_hba.conf" <<'HBA'
 local all fixture_witness_admin trust
+hostssl codeaudit_fence_test codeaudit_fence_reader 127.0.0.1/32 scram-sha-256
+hostssl codeaudit_fence_test codeaudit_fence_publisher 127.0.0.1/32 scram-sha-256
 hostssl codeaudit_writer_test codeaudit_writer_reader 127.0.0.1/32 scram-sha-256
 hostssl codeaudit_writer_test codeaudit_writer_publisher 127.0.0.1/32 scram-sha-256
 hostssl codeaudit_trust_test codeaudit_trust_reader 127.0.0.1/32 scram-sha-256
@@ -210,11 +212,42 @@ SQL
     -c "INSERT INTO codeaudit_writer.epochs VALUES ('sha256:' || repeat('a', 64), 1, 1, 'node-a', 'node-b', 'sha256:' || repeat('b', 64))"
 python tests/integration/test_postgres_writer_epoch_live.py WriterEpochLiveTest.test_privileges -v
 python tests/integration/test_postgres_writer_epoch_live.py WriterEpochLiveTest.test_predecessor_and_concurrent_successors -v
+
+# Fence metadata is a separate protected database; controls are synthetic.
+export CODEAUDIT_FENCE_READER_PASSWORD="$(openssl rand -hex 32)"
+export CODEAUDIT_FENCE_PUBLISHER_PASSWORD="$(openssl rand -hex 32)"
+"${witness_admin[@]}" -d postgres <<'SQL'
+\getenv reader_password CODEAUDIT_FENCE_READER_PASSWORD
+\getenv publisher_password CODEAUDIT_FENCE_PUBLISHER_PASSWORD
+CREATE ROLE codeaudit_fence_owner NOLOGIN;
+CREATE ROLE codeaudit_fence_reader LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'reader_password';
+CREATE ROLE codeaudit_fence_publisher LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'publisher_password';
+CREATE DATABASE codeaudit_fence_test OWNER codeaudit_fence_owner;
+REVOKE ALL ON DATABASE codeaudit_fence_test FROM PUBLIC;
+GRANT CONNECT ON DATABASE codeaudit_fence_test TO codeaudit_fence_reader, codeaudit_fence_publisher;
+SQL
+plan_pin="$(PYTHONPATH=tests/integration python -c 'from test_postgres_fence_hold_live import fixture_plan, fence_plan_pin; print(fence_plan_pin(fixture_plan()))')"
+"${witness_admin[@]}" -d codeaudit_fence_test \
+    -c 'SET ROLE codeaudit_fence_owner' \
+    -f deploy/fence-authority/001_hold_snapshots.sql \
+    -f deploy/fence-authority/002_publish_snapshots.sql \
+    -v plan_pin="$plan_pin" -f - <<'SQL'
+INSERT INTO codeaudit_fence.hold_snapshots VALUES (
+    'sha256:' || repeat('a', 64), 'sha256:' || repeat('e', 64),
+    'sha256:' || repeat('d', 64), :'plan_pin', 1, true, true, true, true
+);
+SQL
+python tests/integration/test_postgres_fence_hold_live.py FenceHoldLiveTest.test_privileges -v
+python tests/integration/test_postgres_fence_hold_live.py FenceHoldLiveTest.test_exact_predecessor_and_concurrent_successors -v
+python tests/integration/test_postgres_fence_hold_live.py FenceHoldLiveTest.test_terminal_hold -v
 "$bindir/pg_ctl" -D "$fixture/witness" -m immediate -w -t 30 stop
 python tests/integration/test_postgres_writer_epoch_live.py WriterEpochLiveTest.test_during_outage -v
+python tests/integration/test_postgres_fence_hold_live.py FenceHoldLiveTest.test_during_outage -v
 "$bindir/pg_ctl" -D "$fixture/witness" -l "$fixture/witness.log" -w -t 30 \
     -o "$witness_options" start
 python tests/integration/test_postgres_writer_epoch_live.py WriterEpochLiveTest.test_after_recovery -v
+python tests/integration/test_postgres_fence_hold_live.py FenceHoldLiveTest.test_after_recovery -v
+unset CODEAUDIT_FENCE_READER_PASSWORD CODEAUDIT_FENCE_PUBLISHER_PASSWORD
 unset CODEAUDIT_WRITER_READER_PASSWORD CODEAUDIT_WRITER_PUBLISHER_PASSWORD
 "$bindir/pg_ctl" -D "$fixture/witness" -m fast -w -t 20 stop
 unset CODEAUDIT_WITNESS_READER_PASSWORD CODEAUDIT_WITNESS_PUBLISHER_PASSWORD
