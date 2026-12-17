@@ -2,7 +2,7 @@
 import ast
 from typing import Iterable, Iterator
 
-from .override_types import narrowed_parameter_types
+from .override_types import incompatible_return_type, narrowed_parameter_types
 
 Method = ast.FunctionDef | ast.AsyncFunctionDef
 
@@ -75,7 +75,7 @@ def _raises_required_arity(original: Method, method: Method) -> bool:
 def override_violations(
     tree: ast.AST, path: str, is_test_file: bool,
 ) -> Iterator[tuple[str, int] | tuple[str, int, int]]:
-    """SOL003–SOL007: narrowed call shapes and input annotations on a direct local override.
+    """SOL003–SOL008: narrowed call shapes and annotation compatibility on a direct local override.
 
     Only unique, undecorated top-level class definitions, one plain local base
     and unique direct undecorated instance methods are considered. No import,
@@ -109,4 +109,6 @@ def override_violations(
                 narrowed = narrowed_parameter_types(original, method)
                 if narrowed:
                     yield "override_parameter_types", method.lineno, narrowed
+                if incompatible_return_type(original, method):
+                    yield "override_return_type", method.lineno
         seen[cls.name] = methods

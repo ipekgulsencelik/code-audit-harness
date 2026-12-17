@@ -62,12 +62,12 @@ class InjectionTest(unittest.TestCase):
 
     def test_design_checks_are_independent_strategies(self):
         source = "import fastapi\ndef f(a,b,c,d,e,f,g,h):\n" + "\n".join("    pass" for _ in range(81))
-        source += ("\nclass Base:\n    def run(self, value=None, option=None): return value\n    def typed(self, value: object): return value\n"
-                   "class Child(Base):\n    def run(self, mode, /, *, extra): return mode\n    def typed(self, value: str): return value\n")
+        source += ("\nclass Base:\n    def run(self, value=None, option=None): return value\n    def typed(self, value: object) -> str: return 'a'\n"
+                   "class Child(Base):\n    def run(self, mode, /, *, extra): return mode\n    def typed(self, value: str) -> object: return value\n")
         context = RuleContext(ast.parse(source), "app/domain/m.py", {}, False)
         per_check = [{f.rule for f in strategy.evaluate(context)} for strategy in DESIGN_STRATEGIES]
-        self.assertEqual(per_check, [{"ARC001"}, {"DES002"}, {"DEBT001"}, {"SOL003", "SOL004", "SOL005", "SOL006", "SOL007"}, set()])
-        self.assertEqual({f.rule for f in DesignStrategy().evaluate(context)}, {"ARC001", "DES002", "DEBT001", "SOL003", "SOL004", "SOL005", "SOL006", "SOL007"})
+        self.assertEqual(per_check, [{"ARC001"}, {"DES002"}, {"DEBT001"}, {"SOL003", "SOL004", "SOL005", "SOL006", "SOL007", "SOL008"}, set()])
+        self.assertEqual({f.rule for f in DesignStrategy().evaluate(context)}, {"ARC001", "DES002", "DEBT001", "SOL003", "SOL004", "SOL005", "SOL006", "SOL007", "SOL008"})
 
     def test_composition_root_wires_all_engines(self):
         self.assertEqual(default_audit_service().engine_names, ("ruff", "bandit", "mypy"))

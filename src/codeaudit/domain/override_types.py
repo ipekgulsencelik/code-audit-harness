@@ -59,3 +59,8 @@ def narrowed_parameter_types(original: Method, proposed: Method) -> int:
     """Count explicitly incompatible recognized input annotations."""
     return sum(accepts_type(old.annotation, new.annotation) is False
                for old, new in _matched_parameters(original, proposed))
+
+
+def incompatible_return_type(original: Method, proposed: Method) -> bool:
+    """Covariance: the base return contract must accept the subtype's output."""
+    return accepts_type(proposed.returns, original.returns) is False

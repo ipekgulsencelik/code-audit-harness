@@ -62,6 +62,7 @@ prove SOLID compliance or test adequacy.
 | SOL005 | low | Direct same-module override loses accepted keyword argument names or variadic keyword acceptance |
 | SOL006 | low | Direct same-module override increases required positional-only arity, or increases both required positional and total arity |
 | SOL007 | low | Direct local override narrows recognized builtin input annotations on matched parameters |
+| SOL008 | low | Direct local override has a recognized builtin return annotation incompatible with the base return contract |
 | TST001 | medium | Always-true assertion in a test (`assert True`, `assert 1 == 1`, `assertTrue(True)`, `assertEqual(1, 1)`) |
 | TST002 | high | Test function whose body is only `pass`, docstrings, constants or literal returns |
 
@@ -87,7 +88,7 @@ top-level classes with one earlier plain-name local base. It skips decorated
 methods, class keywords, multiple inheritance, duplicate definitions and
 sync/async mismatches. An optional keyword-only parameter made required is
 also flagged. It does not resolve imports, rebinding, indirect inheritance,
-other signature changes (except SOL004–SOL007) or behavior. Review actual callers and type checks.
+other signature changes (except SOL004–SOL008) or behavior. Review actual callers and type checks.
 
 SOL004 uses the same scope restrictions. It compares the maximum number
 of positional arguments (excluding the receiver), treating a variadic
@@ -119,7 +120,13 @@ variadic annotations are excluded. Unrecognized, missing, string, generic,
 union and qualified annotations are skipped. Bare names may be shadowed;
 no binding or type inference is performed. This is not a replacement for
 mypy or behavioral tests.
-An override can trigger multiple SOL003–SOL007 findings. None proves full
+SOL008 uses the same recognized annotation model as SOL007 in the reverse
+variance direction: the base return annotation must accept the subtype's
+return annotation. Narrower compatible return types are allowed, including
+numeric-tower compatibility. Missing and unrecognized annotations are skipped.
+It does not inspect returned expressions, infer types, resolve shadowed names
+or validate runtime values. Only same-kind direct methods are compared.
+An override can trigger multiple SOL003–SOL008 findings. None proves full
 substitutability.
 
 Layer names can match by coincidence. Dynamic imports, alternate layouts, test

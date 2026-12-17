@@ -10,6 +10,8 @@ marked **Breaking**.
 
 ### Advanced SOLID analysis — local override contracts
 
+- Head 1d02485 passed all seven workflows, 587 regression tests and the gate (126 files); Codex reported no findings. Add opt-in SOL008 for builtin return annotation covariance using the shared model in reverse variance direction, twelve tests and updated strategy composition. Unknown annotations skipped; no runtime return inference. Fresh CI pending.
+
 - Head f384108 passed all seven workflows, 575 regression tests and the gate (124 files); Codex reported no findings. Add opt-in SOL007 for narrow recognized builtin parameter annotations with explicit numeric-tower compatibility, numeric-only remediation, twelve tests and strategy composition. Unknown or changed layouts are skipped; no runtime type resolution or full LSP proof. Fresh CI pending.
 
 - Head 2d1bca5 passed all seven workflows, 563 tests and the quality gate (124 files); Codex reported no findings. Add low-severity opt-in SOL006 for increased required positional-only arity or simultaneous growth of required positional and total arity. Twelve regression tests, strategy composition and docs; no full call-binding or behavioral proof. Fresh CI pending.
