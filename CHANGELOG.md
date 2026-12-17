@@ -8,6 +8,10 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Advanced SOLID analysis — Open/Closed review
+
+- Head bb61d18 passed all seven workflows, 599 regression tests and the gate (126 files); Codex reported no findings. Add low-severity opt-in SOL009 for uniform explicit type-dispatch chains with at least three distinct simple type names, numeric-only guidance, twelve tests and independent strategy composition. Static review signal, not an OCP proof. Fresh CI pending.
+
 ### Advanced SOLID analysis — local override contracts
 
 - Head 1d02485 passed all seven workflows, 587 regression tests and the gate (126 files); Codex reported no findings. Add opt-in SOL008 for builtin return annotation covariance using the shared model in reverse variance direction, twelve tests and updated strategy composition. Unknown annotations skipped; no runtime return inference. Fresh CI pending.

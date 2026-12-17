@@ -63,6 +63,7 @@ prove SOLID compliance or test adequacy.
 | SOL006 | low | Direct same-module override increases required positional-only arity, or increases both required positional and total arity |
 | SOL007 | low | Direct local override narrows recognized builtin input annotations on matched parameters |
 | SOL008 | low | Direct local override has a recognized builtin return annotation incompatible with the base return contract |
+| SOL009 | low | One uniform `if`/`elif` chain explicitly dispatches on at least three distinct simple type names for one subject |
 | TST001 | medium | Always-true assertion in a test (`assert True`, `assert 1 == 1`, `assertTrue(True)`, `assertEqual(1, 1)`) |
 | TST002 | high | Test function whose body is only `pass`, docstrings, constants or literal returns |
 
@@ -128,6 +129,15 @@ It does not inspect returned expressions, infer types, resolve shadowed names
 or validate runtime values. Only same-kind direct methods are compared.
 An override can trigger multiple SOL003–SOL008 findings. None proves full
 substitutability.
+
+SOL009 prompts an Open/Closed review when an entire if/elif chain uses
+bare `isinstance(subject, Type)` calls for the same simple subject name and
+at least three distinct simple type names. A final else is allowed. Each
+chain is reported once at its head; separate nested if statements are not
+combined. Mixed conditions, qualified names, tuple types and match statements
+are outside the rule. Names and shadowing are not resolved. Type dispatch
+can be appropriate for closed sets, parsers and boundary adapters; this
+finding is an invitation to review extension costs, not proof of a violation.
 
 Layer names can match by coincidence. Dynamic imports, alternate layouts, test
 helpers and mocks can escape detection. Thresholds are fixed.

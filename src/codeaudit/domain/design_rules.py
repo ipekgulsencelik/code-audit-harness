@@ -2,6 +2,7 @@
 import ast
 from pathlib import PurePosixPath
 
+from .ocp_rules import type_dispatch_violations
 from .override_rules import override_violations
 
 # Conventional layer names, not an inferred architecture.
@@ -257,7 +258,7 @@ def maintainability_violations(tree, path, is_test_file):
 
 # Independent checks; each yields (rule key, line) with an optional measurement. Add new checks here.
 DESIGN_CHECKS = (layer_violations, size_violations, maintainability_violations,
-                 override_violations, test_quality_violations)
+                 override_violations, type_dispatch_violations, test_quality_violations)
 
 
 def design_findings(tree, path, is_test_file):

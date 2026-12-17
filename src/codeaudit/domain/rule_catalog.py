@@ -45,6 +45,8 @@ RULES = {
                                      "Review parameter contravariance and preserve the base method's accepted input types."),
     "override_return_type": Rule("SOL008", Severity.LOW, "Override changes return annotation incompatibly.",
                                  "Review return covariance; preserve the base return contract and rerun type checks."),
+    "type_dispatch": Rule("SOL009", Severity.LOW, "Type-dispatch chain branches on at least three distinct type names.",
+                          "Review whether new types require edits to this dispatcher; consider an extensible registry or polymorphic interface."),
     "trivial_test": Rule("TST001", Severity.MEDIUM, "Constant assertion is always true.", "Assert an observable result or behavior instead."),
     "empty_test": Rule("TST002", Severity.HIGH, "Test body contains only placeholders or literal returns.", "Implement an independent behavioral check or explicitly mark the test skipped."),
     "tests": Rule("QA001", Severity.HIGH, "No conventionally named Python test files found.", "Add tests or configure an independent test gate."),
