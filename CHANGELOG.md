@@ -8,6 +8,10 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### SOLID dashboard — observed findings
+
+- Head 31c4f71 passed all seven workflows, 624 tests and the gate (130 files); Codex reported no findings. Add script-free SOLID principle/severity count table to HTML reports and history dashboards, exact rule mapping, explicit zero/partial-evidence semantics, eight regression tests including real CLI output. No compliance percentage, coverage inference or verdict/JSON changes. Fresh CI pending.
+
 ### Advanced SOLID analysis — Dependency Inversion review
 
 - Head bc26949 passed all seven workflows, 611 tests and the gate (128 files); Codex reported no findings. Add opt-in SOL010 for explicit calls to selected infrastructure client factories in conventional inner layers, reusing lexical import bindings. Thirteen tests, independent strategy composition and docs. No target import, runtime execution or dependency guard change. Fresh CI pending.

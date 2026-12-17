@@ -15,7 +15,7 @@ mode it must be the repository root.
 | `--fail-on {low,medium,high,critical}` | all | Lowest severity that fails the run. Default: `high`. |
 | `--format {text,json,sarif}` | all | Output format. Default: `text`. |
 | `--require-tests` | directory | Add `QA001` (high) when no file named `test_*.py` or `*_test.py` was scanned. Tests are not executed. |
-| `--design-checks` | all | Enable the design and test-quality heuristics (`ARC001`, `DES*`, `TST*`). |
+| `--design-checks` | all | Enable the design and test-quality heuristics (`ARC001`, `DES*`, `DEBT001`, `SOL001`–`SOL010`, `TST*`). |
 | `--git-base REF` | Git | Audit only Python files added or modified between `REF` and committed `HEAD`. |
 | `--git-trust-owner` | Git | Accept a trusted checkout owned by another user (typical in container CI). |
 | `--allow-no-python-changes` | Git | PASS when the diff verifiably changes no Python file. Default: INCOMPLETE. |
@@ -268,3 +268,14 @@ For SARIF upload on pull requests from forks, the token is read-only, so
 `upload-sarif` fails there; upload the `report-file` as an artifact instead.
 The hardening notes in [Running in CI](#running-in-ci) apply to the action
 too.
+
+
+### SOLID findings in HTML reports
+
+Use `codeaudit . --design-checks --html-report audit.html` (choose a new
+file in a trusted directory). The HTML summary groups observed SOL001–SOL010
+findings by principle and severity, including zero counts. Zero does not
+establish that a check ran or passed. Incomplete reports show partial evidence;
+ARC rules are excluded from the SOLID table. History dashboard filters do not
+alter this full-report summary. JSON, SARIF, exit codes and risk scores retain
+the existing semantics.

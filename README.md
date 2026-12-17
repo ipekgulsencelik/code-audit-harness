@@ -218,6 +218,14 @@ For a single named file, use `codeaudit . --html-report audit.html`.
 This option takes precedence over the environment variable and requires a
 new path in a trusted directory. Existing files are never overwritten.
 
+The HTML report includes a **SOLID findings by principle** table with
+observed SOL001–SOL010 counts by severity. It is also shown in history
+dashboards and does not change with filters. Zero means none observed,
+not that the principle passed or was checked. Incomplete evidence is
+marked; architecture rules are counted separately from this summary.
+Use `--design-checks` to enable the SOLID heuristics. No compliance score
+is inferred and the CLI verdict is unchanged.
+
 The report uses the same findings and verdict as stdout. It includes paths
 and diagnostics, so review it before sharing. A requested write failure
 is reported on stderr and returns 2 on an otherwise passing audit.
