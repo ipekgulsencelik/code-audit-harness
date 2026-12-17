@@ -617,3 +617,26 @@ frame without requiring EOF or rejecting subsequent wire bytes.
 Client authentication, real TLS signer integration, independent
 resource/hold provisioning and external persistent fencing remain
 outstanding. No infrastructure operation or authorization is added.
+
+
+## Phase 3.4B.6F.5E.4 — live TLS fence observation integration
+
+Head 9ff61a0 passed all fifteen workflows, 888 regression tests,
+and the multi-engine gate. Codex reported no major issues.
+The next increment composes SignedFenceVerifier with TlsFenceTransport
+over actual ephemeral loopback TCP/TLS sockets and distinct Ed25519
+signer keys. 15 mandatory live tests cover valid evidence without
+authorization, refused connections, disconnect, truncation, invalid
+padding, wrong signer/role, replay, expiry, incomplete signed controls,
+substituted resource/hold/checkpoint, and wrong CA/hostname. The
+stalled witness test records an actual timeout while the peer is still
+held open and bounds its duration; a negative control extends the
+deadline to ten seconds and requires detection of fixture hold expiry.
+Fresh CI pending.
+
+The test uses one runner, process and certificate/CA, with synthetic
+time, fence plan and control observations. It is not an independent
+physical fence or actual out-of-band provider integration. No
+infrastructure operation, hold/release enforcement, client
+authentication or authorization is added. Independent deployment
+and production acceptance remain outstanding.
