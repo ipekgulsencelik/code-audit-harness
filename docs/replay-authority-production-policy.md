@@ -666,3 +666,28 @@ make the checks atomic. No acquire, release, power command, physical
 fence or production authorization is implemented. A concrete
 provider, durable hold lifecycle, actual isolation tests and
 independent production acceptance remain required.
+
+
+## Phase 3.4B.6F.5E.5B.1 — PostgreSQL hold metadata reader
+
+Head f9c1e58 passed all fifteen workflows, 901 regression tests,
+and the multi-engine gate. Codex reported no major issues.
+The provider-neutral staging increment adds a versioned canonical
+full-plan digest, a namespace-pinned read-only PostgreSQL adapter,
+and a metadata schema with a dedicated SELECT-only reader role.
+The query reads the latest revision for the exact namespace/hold,
+including inactive rows; mismatched resource/plan and malformed
+state deny without fallback. Standby reads are rejected by the query.
+Eleven mocked driver tests cover identity, latest-state semantics,
+strict row types, revision bounds, unavailable state and cleanup.
+Fresh CI pending; live migration and role tests are outstanding.
+
+This is only a database read-back of published metadata, NOT a
+production external hold reader satisfying the provider contract.
+The schema owner can rewrite rows; no controlled publication,
+monotonic append enforcement, provider freshness or independent
+physical isolation is established. No runtime publisher is granted.
+A concrete provider, protected publication lifecycle, authenticated
+linearizable provider state, bounded I/O, actual fence and release
+enforcement, and independent acceptance remain blockers. No
+authorization is introduced.
