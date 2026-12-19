@@ -311,8 +311,10 @@ free-form model findings, patches or verdict overrides. An explicitly opt-in,
 provider-neutral library boundary accepts bounded strict JSON responses and
 returns an advisory-only status. The offline multi-provider review requires
 unanimous, individually validated ordering from two to four configured
-adapters, with a bounded call plan and cooperative time budgets. No concrete
-model or external service is connected. See [LLM review model](docs/llm-review-model.md).
+adapters, with a bounded call plan and cooperative time budgets. An offline
+transport boundary requires an independently approved digest/route/cap,
+reserves configured token and cost maxima, and reads bounded chunks from
+an injected transport. No concrete model or external service is connected. See [LLM review model](docs/llm-review-model.md).
 
 ## Documentation
 

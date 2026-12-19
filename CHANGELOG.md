@@ -8,6 +8,10 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### LLM-assisted review — offline permit and transport reservation
+
+- Base PR #69 head 98bcb88 passed all seven workflows, 747 regression tests and the gate (155 files); Codex reported no findings. Add exact canonical egress revalidation, trusted digest/route/token-cap permit, atomic run quota with conservative integer micro-US dollar reservations, and bounded context-managed response reads with deadline and EOF checks. Twenty-three offline regression tests including concurrent reservations and a shared multi-provider quota. No concrete provider/endpoint, credentials, network I/O, forced cancellation, persistent approval, actual billing measurement, CLI or gate changes. Fresh CI/review pending.
+
 ### LLM-assisted review — offline multi-provider consensus
 
 - Base PR #68 head bfcc9d5 passed all seven workflows, 729 regression tests and the gate (152 files); Codex reported no findings. Add a timed provider port, bounded immutable request budget, injected monotonic clock, sequential unanimous advisory consensus and eighteen offline regression tests. Reuse single-provider response validation. Reject disagreement, malformed responses, failures, clock anomalies and late results without returning an advisory order or changing the static report. No live provider, forced cancellation, token/cost accounting, network transport, CLI or gate changes. Fresh CI/review pending.
