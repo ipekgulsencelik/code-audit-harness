@@ -31,17 +31,20 @@ cli.py ──► bootstrap.py (composition root)
 | `domain/control_flow.py` | Bounded statement-suite reachability (INT001); pure AST, no model or target execution |
 | `domain/graph_intelligence.py` | Optional cross-file fan-out review (INT004), reusing explicit local module graph edges |
 | `domain/module_graph.py` | Graph policy model and validation, module indexing, import resolution and cycle detection over in-memory sources |
-| `domain/review_evidence.py` | Offline metadata-only advisory request and response validation; no provider or gate authority |
+| `domain/review_evidence.py` | Offline metadata-only advisory request and response validation; no gate authority |
+| `domain/review_ports.py` | Narrow provider protocol and raw response byte bound |
 | `domain/limits.py` | Shared size limits |
 | `application/audit.py` | `AuditRequest` (all CLI options) with table-driven checks per mode; the narrow `DirectoryAuditRequest` and `GitAuditRequest` each adapter receives; and `AuditService`, which validates, splits the request and routes it |
 | `application/source_audit.py` | Validates typed source records from any `SourceProvider` and analyzes them; `analyze_bytes` is shared with Git mode |
 | `application/git_audit.py` | Compares two committed trees through a `GitSnapshotReader` and reads bounded, regular blobs |
 | `application/snapshot_audit.py` | Snapshot audit: built-in rules, selected engines and the module graph over one snapshot |
 | `application/graph_audit.py` | Merges module-graph evidence into a report |
+| `application/llm_review.py` | Opt-in advisory orchestration with injected provider/decoder and separate immutable outcome |
 | `application/verification.py` | `EngineRegistry`, reserved evidence names and engine orchestration with evidence validation |
 | `application/dependency_audit.py` | Merges advisory evidence into a report |
 | `infrastructure/source_provider.py` | `FilesystemSourceProvider`: bounded, symlink-safe directory reading |
 | `infrastructure/snapshot.py` | `temporary_snapshot`: Python-only temporary copy used by engines and the module graph; unreadable entries are skipped and replayed as errors |
+| `infrastructure/review_response.py` | Bounded strict JSON decoding for advisory data; no transport |
 | `infrastructure/graph_policy.py` | Reads a trusted policy file |
 | `infrastructure/git_reader.py` | `GitReader`: hardened `git` subprocess adapter |
 | `infrastructure/process.py` | `LocalProcessRunner`: `python -I -m <tool>` with timeout and filtered environment |
