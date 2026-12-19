@@ -8,6 +8,10 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### LLM-assisted review — provider-neutral boundary
+
+- Base PR #67 head e0cd14d passed all seven workflows, 713 regression tests and the gate (148 files). Add an opt-in provider protocol, separate advisory status, 8 KiB response bound, strict UTF-8/JSON with duplicate-key and nesting rejection, and sixteen offline regression tests. Incomplete recorded engine statuses also prevent provider calls. No live provider, credentials, network transport, CLI or gate changes. Fresh CI/review pending.
+
 ### LLM-assisted review — offline contract
 
 - Initial head b3a7d66: all 713 regression tests passed, but both Harness self-test workflows failed the multi-engine gate on one MYPY-var-annotated finding in the heterogeneous malformed-response test fixture (SARIF at tests/test_review_evidence.py:112). Explicitly type the invalid-response cases as tuple[object, ...], preserving every negative case and gate threshold. Fresh CI pending.

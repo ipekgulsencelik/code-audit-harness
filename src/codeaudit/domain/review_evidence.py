@@ -49,7 +49,8 @@ class ReviewRequest:
 
 def build_review_request(report: Report) -> ReviewRequest:
     """Reject incomplete or oversized reports; omit all noncatalog evidence."""
-    if report.errors or len(report.findings) > MAX_REVIEW_FINDINGS:
+    if (report.errors or len(report.findings) > MAX_REVIEW_FINDINGS
+            or any(status != "completed" for _, status in report.engine_status)):
         raise ValueError("Review evidence unavailable.")
     counts: dict[str, int] = {}
     excluded = 0

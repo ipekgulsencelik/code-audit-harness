@@ -171,7 +171,11 @@ still outside this guarantee.
 
 The review contract aggregates exact allowlisted rule IDs, severities and
 counts; it rejects incomplete evidence and validates advisory ordering only.
-No provider or network transport is implemented. Aggregate metadata may still
-be sensitive. Any future transmission requires explicit approval and protected
+A narrow provider interface is disabled by default; only synthetic in-memory
+providers are used in tests. No concrete provider or network transport is
+implemented. Raw response bytes, nesting, JSON fields and semantic ordering
+are checked; failures disclose no provider strings and never replace static
+evidence. The byte bound is post-return, not a transport-level read limit.
+Aggregate metadata may still be sensitive. Any future transmission requires explicit approval and protected
 configuration. The deterministic verdict remains authoritative. See
 [LLM review model](llm-review-model.md).
