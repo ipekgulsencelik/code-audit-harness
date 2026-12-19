@@ -176,6 +176,12 @@ providers are used in tests. No concrete provider or network transport is
 implemented. Raw response bytes, nesting, JSON fields and semantic ordering
 are checked; failures disclose no provider strings and never replace static
 evidence. The byte bound is post-return, not a transport-level read limit.
+Multi-provider review additionally requires explicit opt-in, unique local adapter
+labels and distinct adapter objects, bounded sequential calls and individually
+validated unanimous ordering. Disagreement and failures stop the sequence.
+An injected monotonic clock limits accepted results and subsequent calls,
+but cannot cancel synchronous I/O. Adapter labels are not model provenance;
+consensus is not correctness, authorization or a static gate override.
 Aggregate metadata may still be sensitive. Any future transmission requires explicit approval and protected
 configuration. The deterministic verdict remains authoritative. See
 [LLM review model](llm-review-model.md).

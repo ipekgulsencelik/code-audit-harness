@@ -8,6 +8,10 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### LLM-assisted review — offline multi-provider consensus
+
+- Base PR #68 head bfcc9d5 passed all seven workflows, 729 regression tests and the gate (152 files); Codex reported no findings. Add a timed provider port, bounded immutable request budget, injected monotonic clock, sequential unanimous advisory consensus and eighteen offline regression tests. Reuse single-provider response validation. Reject disagreement, malformed responses, failures, clock anomalies and late results without returning an advisory order or changing the static report. No live provider, forced cancellation, token/cost accounting, network transport, CLI or gate changes. Fresh CI/review pending.
+
 ### LLM-assisted review — provider-neutral boundary
 
 - Base PR #67 head e0cd14d passed all seven workflows, 713 regression tests and the gate (148 files). Add an opt-in provider protocol, separate advisory status, 8 KiB response bound, strict UTF-8/JSON with duplicate-key and nesting rejection, and sixteen offline regression tests. Incomplete recorded engine statuses also prevent provider calls. No live provider, credentials, network transport, CLI or gate changes. Fresh CI/review pending.

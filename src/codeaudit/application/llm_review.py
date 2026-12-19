@@ -4,7 +4,7 @@ from enum import Enum
 from typing import Callable
 
 from ..domain.models import Report
-from ..domain.review_evidence import ReviewEvidence, build_review_request, validate_review_order
+from ..domain.review_evidence import ReviewEvidence, ReviewRequest, build_review_request, validate_review_order
 from ..domain.review_ports import ReviewProvider, require_review_response_bytes
 
 
@@ -38,8 +38,17 @@ def review_report(report: Report, provider: ReviewProvider,
         request = build_review_request(report)
     except ValueError:
         return AdvisoryReview(ReviewStatus.EVIDENCE_UNAVAILABLE)
+    return _evaluate_review_request(request, lambda evidence: provider.review(evidence), decode)
+
+
+def _evaluate_review_request(request: ReviewRequest, invoke: Callable[[ReviewRequest], bytes],
+                            decode: Callable[[bytes], object]) -> AdvisoryReview:
+    """Shared response handling for a trusted locally built request.
+
+    Callers must establish opt-in and applicable budgets before invoking.
+    """
     try:
-        raw = provider.review(request)
+        raw = invoke(request)
     except Exception:
         return AdvisoryReview(ReviewStatus.PROVIDER_FAILED)
     try:
