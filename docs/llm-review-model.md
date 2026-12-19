@@ -112,6 +112,78 @@ reading. The call budget limits invocations, not provider tokens, cost or
 hidden transport retries. No model provenance, live provider, API credential,
 external egress, billing integration or CLI wiring is implemented.
 
+## Offline protected egress and reservation boundary
+
+`BoundedReviewAdapter` implements the timed-provider port over an injected
+`ReviewTransport` and is disabled by default. No concrete network
+implementation, endpoint, API key or CLI is configured. A trusted operator
+must separately approve the exact canonical request digest, a local
+configured route identifier, and a `ReviewCallCap`; these form an immutable
+`ReviewEgressPermit`. Route identifiers are not URL strings, authenticated
+endpoints, or evidence of independent models. A permit created from the
+candidate itself does not independently establish approval. The caller
+must supply protected configuration and a shared run-scoped
+`ReviewQuota`. No persistent approval, identity verification, expiry or
+cross-run replay protection is provided.
+
+Before opening the transport, the adapter rechecks every canonical
+evidence row (exact rule ID, fixed severity, sorted unique IDs, integer
+count and aggregate finding bound), rejects digest mismatch, and
+serializes only the minimized canonical metadata (at most 8,192 request
+bytes). Neither a matching digest nor a valid shape proves report
+provenance or grants consent independently.
+
+### Resource reservation
+
+The configured call ceilings are 1–32,768 input tokens and 1–4,096 output
+tokens. Input and output rates are nonnegative integer micro-US dollars
+per million tokens, at most 1,000,000,000 in each direction. These are
+trusted configuration values, not current provider prices. Worst-case
+configured cost is the sum of the two individually rounded-up products
+of token ceiling and rate divided by one million. Integer arithmetic
+avoids floating-point rounding down.
+
+The run quota atomically reserves the full input ceiling, output ceiling,
+rounded cost, one call and one unique local route before opening
+transport. Run limits are 1–4 calls, input/output totals at most the
+respective call ceilings times the call limit, and cost at most
+1,000,000,000 micro-US dollars. Every failed or completed call consumes
+its reservation; no refund, retry or alternate route is automatic.
+Rejected reservations do not modify the ledger. The lock prevents
+concurrent callers sharing that instance from overspending its
+configured reservation limits. The ledger is in memory only and
+does not persist across processes or independently created runs.
+
+This is a conservative reservation of configured maxima, not billing
+measurement or enforcement of a provider's actual tokenization, fees,
+hidden retries or price changes. A future trusted transport must
+independently verify input tokens including all fixed prompt overhead
+before transmission, enforce output and cost limits through supported
+provider controls, and use separately verified current rates.
+
+### Bounded transport contract
+
+An injected transport opens a context-managed stream with the approved
+route, canonical bytes, token/cost cap and absolute monotonic deadline.
+Each read is requested with a decreasing remaining-time allowance and a
+maximum of 1,024 bytes (or less near the limit). Explicit EOF is required;
+empty chunks, incorrect types, oversized chunks and more than 8,192
+response bytes reject the call. One final byte is permitted to be requested
+when the response reaches the exact limit to distinguish EOF from overflow.
+Clock validity and deadlines are checked around opening, individual reads,
+and context exit. No partial body or provider exception is returned.
+The existing application continues to require strict JSON and semantic
+validation after transport; bytes alone are no advisory result.
+
+A real implementation must honor deadlines and abort blocked I/O, enforce
+read limits before allocating bytes, close or cancel the stream even on
+failure, bind the opaque route to a protected approved HTTPS endpoint,
+isolate credentials, forbid redirects/hidden retries/fallback and cap
+provider tokens/cost. Local checks cannot force a blocking trusted
+implementation to return, prevent it from allocating too much internally,
+or attest its actual destination. Only synthetic in-memory transport
+and clocks are tested. The static gate is not modified.
+
 ## Before live integration
 
 Require explicit data-egress policy and consent, bounded timeouts and

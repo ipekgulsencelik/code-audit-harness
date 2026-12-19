@@ -34,6 +34,7 @@ cli.py ──► bootstrap.py (composition root)
 | `domain/review_evidence.py` | Offline metadata-only advisory request and response validation; no gate authority |
 | `domain/review_ports.py` | Narrow single/timed provider protocols and raw response byte bound |
 | `domain/review_budget.py` | Immutable call-count and time-budget policy for advisory consensus |
+| `domain/review_egress.py` | Immutable operator permit, configured token caps, integer cost reservation and run limits |
 | `domain/limits.py` | Shared size limits |
 | `application/audit.py` | `AuditRequest` (all CLI options) with table-driven checks per mode; the narrow `DirectoryAuditRequest` and `GitAuditRequest` each adapter receives; and `AuditService`, which validates, splits the request and routes it |
 | `application/source_audit.py` | Validates typed source records from any `SourceProvider` and analyzes them; `analyze_bytes` is shared with Git mode |
@@ -46,7 +47,9 @@ cli.py ──► bootstrap.py (composition root)
 | `application/dependency_audit.py` | Merges advisory evidence into a report |
 | `infrastructure/source_provider.py` | `FilesystemSourceProvider`: bounded, symlink-safe directory reading |
 | `infrastructure/snapshot.py` | `temporary_snapshot`: Python-only temporary copy used by engines and the module graph; unreadable entries are skipped and replayed as errors |
-| `infrastructure/review_response.py` | Bounded strict JSON decoding for advisory data; no transport |
+| `infrastructure/review_response.py` | Bounded strict JSON decoding for advisory data |
+| `infrastructure/review_quota.py` | Atomic run-local call/token/cost reservations; no refunds or persistence |
+| `infrastructure/review_transport.py` | Opt-in canonical egress check and bounded stream reading over an injected transport; no actual network |
 | `infrastructure/graph_policy.py` | Reads a trusted policy file |
 | `infrastructure/git_reader.py` | `GitReader`: hardened `git` subprocess adapter |
 | `infrastructure/process.py` | `LocalProcessRunner`: `python -I -m <tool>` with timeout and filtered environment |
