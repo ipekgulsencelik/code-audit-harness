@@ -1,10 +1,13 @@
 """Render a self-contained audit with optional local history controls."""
 from collections import Counter
-from html import escape
 
 from ..domain.history import History
 from ..domain.models import Finding, Report, Severity
 from . import dashboard_controls as controls
+from .solid_summary import render_solid_summary
+from .refactoring_summary import render_refactoring_summary
+from .technical_debt_summary import render_technical_debt_summary
+from .html_text import visible_text as _text
 
 _STYLE = """
 *{box-sizing:border-box}
@@ -17,15 +20,14 @@ h1,h2,h3,p{margin:.4rem 0}h2{font-size:1.2rem}h3{font-size:1rem}
 small{letter-spacing:.08em}code{white-space:pre-wrap}
 .row{display:grid;grid-template-columns:6rem 1fr 3rem;gap:.6rem;align-items:center}
 meter{width:100%;height:1.6rem;accent-color:#087870}
+.solid-scroll{overflow-x:auto}.solid-table{width:100%;border-collapse:collapse;
+font-variant-numeric:tabular-nums}.solid-table th,.solid-table td{padding:.55rem;
+border-bottom:1px solid #dbe4ec;text-align:right}.solid-table th:first-child{text-align:left}
+@media print{.solid-scroll{overflow:visible}.solid-table th,.solid-table td{padding:.25rem}}
 article{border-left:5px solid #7286a1}article.high,article.critical{border-color:#b73c30}
 article.medium{border-color:#ac6900}aside{color:#80260c;background:#fff0e8;padding:1rem}
 @media print{body{background:white;padding:0}article{break-inside:avoid}header{color:black}}
 """
-
-
-def _text(value: str) -> str:
-    """Show control characters and unpaired surrogates as visible escapes."""
-    return escape("".join(c if c.isprintable() else ascii(c)[1:-1] for c in value))
 
 
 def _finding(item: Finding) -> str:
@@ -135,6 +137,9 @@ def render_html(report: Report, *, history: History | None = None) -> str:
             f'max="{max(1, total)}" value="{count}"></meter><b>{count}</b></div>'
         )
     parts.append('</section>')
+    parts.append(render_solid_summary(report))
+    parts.append(render_refactoring_summary(report))
+    parts.append(render_technical_debt_summary(report, history))
     if report.engine_status or report.base_commit or report.head_commit:
         parts.append('<section><h2>Audit context</h2>')
         for label, value in (("Base", report.base_commit), ("Head", report.head_commit)):

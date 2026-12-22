@@ -8,6 +8,41 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Technical debt review signals
+
+- Head 6ed140e passed all seven workflows, 640 regression tests and the gate (135 files); Codex reported no findings. Share exact design-rule categories between file priorities and a new technical debt observation table. Show current and comparable new/unchanged/no-longer-observed occurrences, N/A otherwise, with eight regression tests. No storage/schema/quality-gate changes or cost estimate. Fresh CI pending.
+
+### Refactoring review priorities
+
+- Head e8aff66 passed all seven workflows, 632 regression tests and the gate (132 files); Codex reported no findings. Add a bounded HTML review queue grouped by file with severity-lexicographic ordering and exact design rule IDs, shared safe HTML text rendering, eight tests and explicit partial/zero semantics. No effort estimate, overall security ranking, automatic edits or verdict change. Fresh CI pending.
+
+### SOLID dashboard — observed findings
+
+- Head 31c4f71 passed all seven workflows, 624 tests and the gate (130 files); Codex reported no findings. Add script-free SOLID principle/severity count table to HTML reports and history dashboards, exact rule mapping, explicit zero/partial-evidence semantics, eight regression tests including real CLI output. No compliance percentage, coverage inference or verdict/JSON changes. Fresh CI pending.
+
+### Advanced SOLID analysis — Dependency Inversion review
+
+- Head bc26949 passed all seven workflows, 611 tests and the gate (128 files); Codex reported no findings. Add opt-in SOL010 for explicit calls to selected infrastructure client factories in conventional inner layers, reusing lexical import bindings. Thirteen tests, independent strategy composition and docs. No target import, runtime execution or dependency guard change. Fresh CI pending.
+
+### Advanced SOLID analysis — Open/Closed review
+
+- Head bb61d18 passed all seven workflows, 599 regression tests and the gate (126 files); Codex reported no findings. Add low-severity opt-in SOL009 for uniform explicit type-dispatch chains with at least three distinct simple type names, numeric-only guidance, twelve tests and independent strategy composition. Static review signal, not an OCP proof. Fresh CI pending.
+
+### Advanced SOLID analysis — local override contracts
+
+- Head 1d02485 passed all seven workflows, 587 regression tests and the gate (126 files); Codex reported no findings. Add opt-in SOL008 for builtin return annotation covariance using the shared model in reverse variance direction, twelve tests and updated strategy composition. Unknown annotations skipped; no runtime return inference. Fresh CI pending.
+
+- Head f384108 passed all seven workflows, 575 regression tests and the gate (124 files); Codex reported no findings. Add opt-in SOL007 for narrow recognized builtin parameter annotations with explicit numeric-tower compatibility, numeric-only remediation, twelve tests and strategy composition. Unknown or changed layouts are skipped; no runtime type resolution or full LSP proof. Fresh CI pending.
+
+- Head 2d1bca5 passed all seven workflows, 563 tests and the quality gate (124 files); Codex reported no findings. Add low-severity opt-in SOL006 for increased required positional-only arity or simultaneous growth of required positional and total arity. Twelve regression tests, strategy composition and docs; no full call-binding or behavioral proof. Fresh CI pending.
+
+- Head 4c98d0c passed all seven workflows, 551 tests and the quality gate (124 files); Codex found no major issues. Add opt-in low-severity SOL005 for loss of named keyword or variadic keyword capacity, with twelve regression tests. This is not full signature binding or behavioral LSP verification. Fresh CI pending.
+
+- Corrected head 1e69d6f passed all seven workflows, 541 tests and the quality gate (124 files); Codex found no major issues. Add opt-in SOL004 to detect reduced positional capacity, including loss of variadic positional acceptance, with ten regression tests. Preserve the existing strategy composition, dependency allowlist and SOL003 meaning. Fresh CI pending.
+
+- Add opt-in low-severity SOL003 for direct local overrides introducing required keyword-only arguments, with numeric-only remediation and twelve regression tests. Static heuristic only; no runtime inspection or target execution. CI pending.
+- Initial CI and Codex found two P1 regressions: disallowed core collections imports and outdated strategy-composition expectation. Use typing and a linear dictionary count within the existing allowlist; exercise SOL003 in the composition fixture. No dependency guard or threshold change. Fresh CI pending.
+
 ### Phase 3.4B.3 — pinned run approval
 
 - Record PR #48's 466 passing tests across Python 3.11–3.13 and all 18 push/PR CI jobs. Add bounded strict JSON manifest verification against an independent protected SHA-256 pin, exact policy/request binding and actual bundle digest comparison. No implicit approval or execution authorization.

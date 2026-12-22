@@ -2,6 +2,10 @@
 import ast
 from pathlib import PurePosixPath
 
+from .dip_rules import client_construction_signals
+from .ocp_rules import type_dispatch_violations
+from .override_rules import override_violations
+
 # Conventional layer names, not an inferred architecture.
 LAYER_RANK = {"domain": 0, "application": 1, "infrastructure": 2,
               "presentation": 2, "adapters": 2, "api": 2}
@@ -253,8 +257,16 @@ def maintainability_violations(tree, path, is_test_file):
                 yield "parameters", node.lineno, count
 
 
+def dependency_construction_violations(tree, path, is_test_file):
+    """SOL010: direct construction of selected clients inside conventional inner layers."""
+    if not is_test_file and layer(PurePosixPath(path).parts[:-1]) in INNER_LAYERS:
+        yield from client_construction_signals(tree)
+
+
 # Independent checks; each yields (rule key, line) with an optional measurement. Add new checks here.
-DESIGN_CHECKS = (layer_violations, size_violations, maintainability_violations, test_quality_violations)
+DESIGN_CHECKS = (layer_violations, size_violations, maintainability_violations,
+                 override_violations, type_dispatch_violations, dependency_construction_violations,
+                 test_quality_violations)
 
 
 def design_findings(tree, path, is_test_file):

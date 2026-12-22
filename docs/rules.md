@@ -57,10 +57,18 @@ prove SOLID compliance or test adequacy.
 | DEBT001 | low | More than seven named parameters, including positional-only and keyword-only arguments |
 | SOL001 | low | At least two disconnected groups of two or more public methods using separate sets of self members |
 | SOL002 | low | A directly declared Protocol with more than seven distinct public method names |
+| SOL003 | low | Direct same-module override introduces required keyword-only parameters not required by the base method |
+| SOL004 | low | Direct same-module override removes positional argument capacity, including removal of variadic positional acceptance |
+| SOL005 | low | Direct same-module override loses accepted keyword argument names or variadic keyword acceptance |
+| SOL006 | low | Direct same-module override increases required positional-only arity, or increases both required positional and total arity |
+| SOL007 | low | Direct local override narrows recognized builtin input annotations on matched parameters |
+| SOL008 | low | Direct local override has a recognized builtin return annotation incompatible with the base return contract |
+| SOL009 | low | One uniform `if`/`elif` chain explicitly dispatches on at least three distinct simple type names for one subject |
+| SOL010 | low | A conventional inner layer directly calls an explicitly imported, recognized infrastructure client constructor or factory |
 | TST001 | medium | Always-true assertion in a test (`assert True`, `assert 1 == 1`, `assertTrue(True)`, `assertEqual(1, 1)`) |
 | TST002 | high | Test function whose body is only `pass`, docstrings, constants or literal returns |
 
-These four production checks skip recognized test files. DES003 counts
+The maintainability checks skip recognized test files. DES003 counts
 if, loops, with, try and match blocks, including async forms. An elif chain
 shares one depth. Nested definitions start a new scope. DEBT001 excludes
 variadic arguments and a leading self or cls on direct methods unless marked
@@ -75,6 +83,75 @@ SOL002 prompts an interface-segregation review for Protocol, typing.Protocol
 and typing_extensions.Protocol, including generic forms. It does not resolve
 aliases, inheritance or actual client usage. Check callers before splitting
 a class or interface. The names alone cannot establish the imported type.
+
+SOL003 prompts a Liskov-substitution review. It compares unique direct public
+instance methods with a conventional self receiver in unique undecorated
+top-level classes with one earlier plain-name local base. It skips decorated
+methods, class keywords, multiple inheritance, duplicate definitions and
+sync/async mismatches. An optional keyword-only parameter made required is
+also flagged. It does not resolve imports, rebinding, indirect inheritance,
+other signature changes (except SOL004–SOL008) or behavior. Review actual callers and type checks.
+
+SOL004 uses the same scope restrictions. It compares the maximum number
+of positional arguments (excluding the receiver), treating a variadic
+positional argument as unbounded. It flags a decrease, including loss of
+variadic positional acceptance; additional keyword arguments do not
+restore positional capacity. It does not analyze minimum arity, keyword
+renames, types, defaults or behavior.
+
+SOL005 uses the same scope restrictions and checks accepted keyword names:
+explicit positional-or-keyword and keyword-only parameters, excluding the
+receiver. Loss of an accepted name or of variadic keyword acceptance is
+flagged unless the override has a variadic keyword parameter. Positional-only
+names are not counted; variadic positional arguments do not accept keywords.
+This is a capacity signal only, not a full call-binding analysis: collisions,
+required positional arguments, type changes and behavior remain out of scope.
+SOL006 compares required positional-only, required positional and total
+required argument counts, excluding the bound receiver and accounting for
+defaults. It flags an increase in required positional-only arguments or an
+increase in both required positional and total arguments. This avoids
+flagging a required keyword-only parameter merely becoming positional-or-keyword.
+Variadic arguments are never required. The rule does not exhaustively bind
+calls and can miss incompatible changes with unchanged or reduced counts.
+SOL007 checks parameter contravariance using a small explicit model of bare
+builtin annotations: object, str, bytes, bool, int, float, complex and literal
+None. It accounts for the conventional numeric tower and object as a wider
+input. It compares explicit positional parameters only when their names and
+kinds match in order, and keyword-only parameters by name. Receivers and
+variadic annotations are excluded. Unrecognized, missing, string, generic,
+union and qualified annotations are skipped. Bare names may be shadowed;
+no binding or type inference is performed. This is not a replacement for
+mypy or behavioral tests.
+SOL008 uses the same recognized annotation model as SOL007 in the reverse
+variance direction: the base return annotation must accept the subtype's
+return annotation. Narrower compatible return types are allowed, including
+numeric-tower compatibility. Missing and unrecognized annotations are skipped.
+It does not inspect returned expressions, infer types, resolve shadowed names
+or validate runtime values. Only same-kind direct methods are compared.
+An override can trigger multiple SOL003–SOL008 findings. None proves full
+substitutability.
+
+SOL009 prompts an Open/Closed review when an entire if/elif chain uses
+bare `isinstance(subject, Type)` calls for the same simple subject name and
+at least three distinct simple type names. A final else is allowed. Each
+chain is reported once at its head; separate nested if statements are not
+combined. Mixed conditions, qualified names, tuple types and match statements
+are outside the rule. Names and shadowing are not resolved. Type dispatch
+can be appropriate for closed sets, parsers and boundary adapters; this
+finding is an invitation to review extension costs, not proof of a violation.
+
+SOL010 prompts a Dependency Inversion review. In conventional domain or
+application paths, it detects direct calls to requests.Session (including
+requests.sessions.Session), httpx.Client/AsyncClient, sqlite3.connect,
+psycopg.connect, sqlalchemy.create_engine, redis.Redis and boto3.client/resource.
+It reuses lexical absolute-import alias indexing; unresolved names, relative
+imports, star imports and indirect factories are not matched. Calls in module
+bodies, defaults and nested scopes can be reported. Same-scope reassignment
+and other alias-index limitations still apply. Outer layers, composition
+roots outside inner paths and recognized tests are skipped. Review whether
+a port or factory should be injected. This is not a complete DIP check:
+legitimate factories in inner paths and alternative architecture conventions
+can produce false positives. The existing ARC001/ARC002 gates are unchanged.
 
 Layer names can match by coincidence. Dynamic imports, alternate layouts, test
 helpers and mocks can escape detection. Thresholds are fixed.
