@@ -132,15 +132,10 @@ class ExtendedEvaluationTest(unittest.TestCase):
         self.assertEqual(report["extension"]["fp"], 1)
         self.assertEqual(report["exact_pairs"], 214)
 
-    def test_current_engine_with_known_loop_boundary(self):
+    def test_full_suite_has_no_remaining_loop_misses(self):
         rows = bench.scan(bench.FULL)
-        result = bench.evaluate(rows, bench.FULL)
-        self.assertEqual(result["micro"]["fp"], 0)
-        for mismatch in result["mismatches"]:
-            path = bench.FULL[mismatch["case"] - 1][0]
-            self.assertIn("status", Path(path).stem.split("_"))
-            self.assertEqual(set(mismatch["expected"]) - set(mismatch["actual"]), {"INT002"})
-        self.assertGreaterEqual(bench.breakdown(rows)["exact_pairs"], 205)
+        self.assertEqual(bench.evaluate(rows, bench.FULL)["mismatches"], [])
+        self.assertEqual(bench.breakdown(rows)["exact_pairs"], 215)
 
     def test_full_cli_and_baseline_compatibility(self):
         expected = [sorted(labels) for _, _, labels in bench.FULL]
