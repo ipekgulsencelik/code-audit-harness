@@ -1,0 +1,50 @@
+name: Local GGUF integration check
+on:
+  push:
+    branches: [verify/local-llama-72]
+    paths: [.github/workflows/verify-local-llama.yml]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install CPU runtime
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --only-binary=:all: --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu llama-cpp-python==0.3.16
+      - name: Verify model bytes
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --location --proto '=https' --max-time 180 --max-filesize 510000000 -o model.gguf https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf
+          echo '74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db  model.gguf' | sha256sum --check
+      - name: Run actual local inference with synthetic metadata
+        working-directory: ${{ runner.temp }}
+        run: |
+          cat > verify.py <<'PY'
+          from pathlib import Path
+          from codeaudit.application.llm_review import review_report, ReviewStatus
+          from codeaudit.domain.models import Report, Finding, Severity
+          from codeaudit.domain.review_evidence import build_review_request
+          from codeaudit.domain.review_egress import ReviewCallCap, ReviewEgressPermit, ReviewRunLimit
+          from codeaudit.infrastructure.local_llama import LocalLlamaProvider
+          from codeaudit.infrastructure.review_quota import ReviewQuota
+          from codeaudit.infrastructure.review_response import decode_review_response
+
+          if __name__ == "__main__":
+              report = Report(tuple(Finding(rule, Severity.HIGH, "example.py", 1, "test", "test")
+                                    for rule in ("SEC001","SEC002")), (), 1, Severity.HIGH)
+              digest = build_review_request(report).digest
+              cap = ReviewCallCap(2048,512,0,0)
+              permit = ReviewEgressPermit("local-llama",digest,cap)
+              quota = ReviewQuota(digest,ReviewRunLimit(1,2048,512,0))
+              provider = LocalLlamaProvider(Path.cwd() / "model.gguf",permit,quota,enabled=True)
+              result = review_report(report,provider,decode_review_response,enabled=True)
+              print("Real GGUF result",result.status.value,"rules",len(result.ordered_evidence),"gate",report.exit_code)
+              assert result.status == ReviewStatus.COMPLETED and len(result.ordered_evidence)==2 and report.exit_code==1
+          PY
+          env -i HOME="$RUNNER_TEMP" PATH=/usr/bin:/bin PYTHONPATH="$GITHUB_WORKSPACE/src" "$RUNNER_TEMP/venv/bin/python" verify.py
