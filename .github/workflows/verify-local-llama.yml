@@ -16,7 +16,7 @@ jobs:
       - name: Install CPU runtime
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --only-binary=:all: --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu llama-cpp-python==0.3.16
+          "$RUNNER_TEMP/venv/bin/pip" install --only-binary=:all: --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu llama-cpp-python==0.3.38
       - name: Verify model bytes
         working-directory: ${{ runner.temp }}
         run: |
