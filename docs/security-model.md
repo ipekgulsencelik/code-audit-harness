@@ -182,6 +182,14 @@ validated unanimous ordering. Disagreement and failures stop the sequence.
 An injected monotonic clock limits accepted results and subsequent calls,
 but cannot cancel synchronous I/O. Adapter labels are not model provenance;
 consensus is not correctness, authorization or a static gate override.
+The offline transport boundary revalidates canonical evidence against a
+trusted exact digest/route/cap permit and reserves configured call/token/cost
+maxima in a shared in-memory ledger before opening the injected transport.
+The route label and permit do not authenticate the operator or destination.
+Response chunks, EOF, size and deadlines are checked, but enforceable
+network cancellation, pre-allocation limits, provider tokenization/costs,
+protected approval provisioning and endpoint/credential binding remain
+prerequisites for live transport.
 Aggregate metadata may still be sensitive. Any future transmission requires explicit approval and protected
 configuration. The deterministic verdict remains authoritative. See
 [LLM review model](llm-review-model.md).

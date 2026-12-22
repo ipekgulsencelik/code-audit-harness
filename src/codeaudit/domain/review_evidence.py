@@ -69,6 +69,32 @@ def build_review_request(report: Report) -> ReviewRequest:
     return ReviewRequest(rows, excluded)
 
 
+def validate_review_request(request: object) -> ReviewRequest:
+    """Recheck canonical minimized evidence at the outbound boundary.
+
+    A digest alone is not approval or proof of report provenance.
+    """
+    if type(request) is not ReviewRequest or type(request.evidence) is not tuple:
+        raise ValueError("Invalid review request.")
+    if (not 1 <= len(request.evidence) <= len(_REVIEW_SEVERITIES)
+            or type(request.excluded) is not int
+            or not 0 <= request.excluded <= MAX_REVIEW_FINDINGS):
+        raise ValueError("Invalid review request bounds.")
+    total = request.excluded
+    previous = ""
+    for row in request.evidence:
+        if (type(row) is not ReviewEvidence or type(row.rule) is not str
+                or len(row.rule) > 8 or row.rule not in _REVIEW_SEVERITIES or row.rule <= previous
+                or row.severity is not _REVIEW_SEVERITIES[row.rule]
+                or type(row.count) is not int or not 1 <= row.count <= MAX_REVIEW_FINDINGS):
+            raise ValueError("Invalid review evidence.")
+        previous = row.rule
+        total += row.count
+    if total > MAX_REVIEW_FINDINGS:
+        raise ValueError("Review evidence exceeds bounds.")
+    return request
+
+
 def validate_review_order(request: ReviewRequest, response: object) -> tuple[ReviewEvidence, ...]:
     """Accept only a complete permutation of observed rule IDs, severity first.
 
