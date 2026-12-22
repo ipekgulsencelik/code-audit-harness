@@ -38,13 +38,6 @@ jobs:
           if __name__ == "__main__":
               report = Report(tuple(Finding(rule, Severity.HIGH, "example.py", 1, "test", "test")
                                     for rule in ("SEC001","SEC002")), (), 1, Severity.HIGH)
-              import json, llama_cpp
-              from codeaudit.infrastructure.local_llama import _complete, TransportCall, _clock
-              print(llama_cpp.__version__)
-              from contextlib import closing
-              with closing(llama_cpp.Llama(model_path=str(Path.cwd()/"model.gguf"),n_ctx=2560,verbose=False)) as llm:
-                  payload=json.dumps(build_review_request(report).to_dict(),sort_keys=True,separators=(",",":")).encode()
-                  print(_complete(llm,TransportCall("local-llama",payload,ReviewCallCap(2048,512,0,0),_clock()+30000))[:300])
               digest = build_review_request(report).digest
               cap = ReviewCallCap(2048,512,0,0)
               permit = ReviewEgressPermit("local-llama",digest,cap)
