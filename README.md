@@ -303,6 +303,13 @@ sites. Only numeric measurements enter the recommendation templates. Review
 suggestions in text, HTML, JSON (`remediation`) or SARIF
 (`results[].properties.remediation`). The harness never edits audited files.
 
+### LLM-assisted review foundation
+
+The offline review contract aggregates allowlisted rule IDs, severity and counts
+only. It validates a complete advisory ordering without accepting source text,
+free-form model findings, patches or verdict overrides. No model or external
+service is connected. See [LLM review model](docs/llm-review-model.md).
+
 ## Documentation
 
 | Guide | Contents |
