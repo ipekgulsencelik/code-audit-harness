@@ -99,3 +99,57 @@ class EvaluationTest(unittest.TestCase):
         for value in (0, 101, True):
             with self.assertRaises(ValueError):
                 bench.measure(value)
+
+
+class ExtendedEvaluationTest(unittest.TestCase):
+    def test_distinct_paired_modules(self):
+        import ast
+        self.assertEqual(len(bench.FULL), 500)
+        modules = {ast.dump(ast.parse(source)) for _, source, _ in bench.EXTENDED}
+        self.assertEqual(len(modules), 430)
+        self.assertEqual(len({path for path, _, _ in bench.EXTENDED}), 215)
+        for positive, control in zip(bench.EXTENDED[::2], bench.EXTENDED[1::2]):
+            self.assertEqual(positive[0], control[0])
+            self.assertEqual(len(positive[2]), 2)
+            self.assertFalse(control[2])
+
+    def test_every_edit_has_ten_distinct_partners(self):
+        partners: dict[str, set[str]] = {}
+        for path, _, _ in bench.EXTENDED[::2]:
+            a, b = Path(path).stem.split("_")
+            self.assertNotEqual(a, b)
+            partners.setdefault(a, set()).add(b)
+            partners.setdefault(b, set()).add(a)
+        self.assertEqual(len(partners), 43)
+        self.assertEqual({len(values) for values in partners.values()}, {10})
+
+    def test_control_false_alarm_breaks_one_pair(self):
+        rows = [sorted(labels) for _, _, labels in bench.FULL]
+        self.assertEqual(bench.breakdown(rows)["exact_pairs"], 215)
+        rows[len(bench.CASES) + 1] = ["REL002"]
+        report = bench.breakdown(rows)
+        self.assertEqual(report["core"]["fp"], 0)
+        self.assertEqual(report["extension"]["fp"], 1)
+        self.assertEqual(report["exact_pairs"], 214)
+
+    def test_current_engine_with_known_loop_boundary(self):
+        rows = bench.scan(bench.FULL)
+        result = bench.evaluate(rows, bench.FULL)
+        self.assertEqual(result["micro"]["fp"], 0)
+        for mismatch in result["mismatches"]:
+            path = bench.FULL[mismatch["case"] - 1][0]
+            self.assertIn("status", Path(path).stem.split("_"))
+            self.assertEqual(set(mismatch["expected"]) - set(mismatch["actual"]), {"INT002"})
+        self.assertGreaterEqual(bench.breakdown(rows)["exact_pairs"], 205)
+
+    def test_full_cli_and_baseline_compatibility(self):
+        expected = [sorted(labels) for _, _, labels in bench.FULL]
+        expected[len(bench.CASES)] = []
+        with patch.object(bench, "scan", return_value=expected), redirect_stdout(StringIO()) as output:
+            self.assertEqual(bench.main(["--suite", "full", "--repeats", "1"]), 1)
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["cases"], 500)
+        self.assertEqual(report["mismatches"][0]["path"], bench.EXTENDED[0][0])
+        self.assertEqual(bench.compare(report, report)["changed_cases"], [])
+        with self.assertRaises(ValueError):
+            bench.compare(report, {"schema": report["schema"], "corpus_sha256": "core"})
