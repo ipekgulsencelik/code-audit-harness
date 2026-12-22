@@ -1,7 +1,8 @@
 """Optional local GGUF inference. No downloads, network client or CLI registration."""
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from importlib import import_module
 from io import BytesIO
+import json
 import multiprocessing
 from multiprocessing.sharedctypes import RawArray
 from pathlib import Path
@@ -26,12 +27,23 @@ def _clock() -> int:
     return monotonic_ns() // 1_000_000
 
 
-def _complete(model: Any, call: TransportCall) -> bytes:
+def _grammar(payload: bytes) -> str:
+    """Bind fixed metadata and array length. The model chooses rule IDs."""
+    data = json.loads(payload)
+    prefix = json.dumps({"schema_version": 1, "request_digest": data["request_digest"]},
+                        separators=(",", ":"))[:-1] + ',"rule_order":['
+    ids = [row["rule"] for row in data["evidence"]]
+    choices = " | ".join(json.dumps(json.dumps(code)) for code in ids)
+    slots = ' "," '.join("rule" for _ in ids)
+    return f'root ::= {json.dumps(prefix)} {slots} "]}}"\nrule ::= {choices}\n'
+
+
+def _complete(model: Any, call: TransportCall, grammar: Any) -> bytes:
     tokens = model.tokenize(_PROMPT + call.payload + b"\nJSON: ", add_bos=True, special=False)
     if not 0 < len(tokens) <= call.cap.input_tokens:
         raise ValueError("Prompt exceeds local reservation.")
     chunks = model.create_completion(prompt=tokens, max_tokens=call.cap.output_tokens,
-                                     temperature=0.0, stream=True, echo=False)
+                                     temperature=0.0, stream=True, echo=False, grammar=grammar)
     body = bytearray()
     for chunk in chunks:
         choice, = chunk["choices"]
@@ -53,10 +65,11 @@ def _complete(model: Any, call: TransportCall) -> bytes:
 def _worker(path: str, call: TransportCall, buffer: Any) -> None:
     # Only the spawned process loads the optional native runtime.
     try:
-        llama = import_module("llama_cpp").Llama
-        with llama(model_path=path, verbose=False,
-                   n_ctx=call.cap.input_tokens + call.cap.output_tokens) as model:
-            raw = _complete(model, call)
+        runtime = import_module("llama_cpp")
+        grammar = runtime.LlamaGrammar.from_string(_grammar(call.payload), verbose=False)
+        context_size = call.cap.input_tokens + call.cap.output_tokens
+        with closing(runtime.Llama(model_path=path, verbose=False, n_ctx=context_size)) as model:
+            raw = _complete(model, call, grammar)
     except Exception:
         # Empty shared buffer signals failure without exporting a traceback.
         return
