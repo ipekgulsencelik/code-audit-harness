@@ -311,7 +311,8 @@ return, raise, break or continue. It does not infer arbitrary control flow
 or call a model. Findings use the existing report and gate contracts.
 
 INT002 additionally reviews consecutive literal overwrites of one simple
-local name directly in a function or a loop body within that function.\nIt is a low-severity signal, not full liveness
+local name directly in a function or a loop body within that function.
+It is a low-severity signal, not full liveness
 analysis or an automatic removal recommendation.
 
 INT003 reviews direct mutable literal and comprehension defaults in
