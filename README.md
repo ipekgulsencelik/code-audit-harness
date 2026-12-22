@@ -314,7 +314,7 @@ unanimous, individually validated ordering from two to four configured
 adapters, with a bounded call plan and cooperative time budgets. An offline
 transport boundary requires an independently approved digest/route/cap,
 reserves configured token and cost maxima, and reads bounded chunks from
-an injected transport. No concrete model or external service is connected. See [LLM review model](docs/llm-review-model.md).
+an injected transport. An optional local llama.cpp provider can rank metadata using a trusted GGUF model. It is disabled by default and has no cloud fallback. See [LLM review model](docs/llm-review-model.md).
 
 ## Documentation
 
