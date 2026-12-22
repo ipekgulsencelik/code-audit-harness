@@ -1,5 +1,6 @@
 """CLI composition and argument parsing; auditing is an application use case."""
 import argparse
+from dataclasses import replace
 import os
 import sqlite3
 import sys
@@ -8,10 +9,18 @@ from pathlib import Path
 
 from .application.audit import AuditRequest, AuditService, InvalidAuditRequest
 from .bootstrap import default_audit_service
-from .domain.models import Severity
+from .domain.models import Report, Severity
 from .infrastructure.history import record
 from .presentation.html_report import render_html
 from .presentation.formatters import FORMATTERS, render_report
+
+
+def _publish(report: Report, format_name: str, error: str | None = None) -> int:
+    """Emit one verdict after the requested output operations have finished."""
+    if error:
+        report = replace(report, errors=(*report.errors, error))
+    print(render_report(report, format_name))
+    return report.exit_code
 
 
 def main(argv: list[str] | None = None, *, service: AuditService | None = None) -> int:
@@ -55,7 +64,6 @@ def main(argv: list[str] | None = None, *, service: AuditService | None = None) 
         report = service.execute(request)
     except InvalidAuditRequest as exc:
         parser.error(str(exc))
-    print(render_report(report, args.format))
     directory = os.environ.get("CODEAUDIT_HTML_DIR")
     if args.history_dir is not None:
         try:
@@ -66,7 +74,7 @@ def main(argv: list[str] | None = None, *, service: AuditService | None = None) 
             print(f"Audit dashboard: {ascii(page.name)}", file=sys.stderr)
         except (OSError, sqlite3.Error, ValueError, RuntimeError) as exc:
             print(f"Cannot save history: {ascii(str(exc))}", file=sys.stderr)
-            return report.exit_code or 2
+            return _publish(report, args.format, "Cannot save history")
     if args.html_report is not None or directory:
         try:
             document = render_html(report)
@@ -81,8 +89,8 @@ def main(argv: list[str] | None = None, *, service: AuditService | None = None) 
                 print(f"HTML report: {ascii(saved)}", file=sys.stderr)
         except (OSError, ValueError) as exc:
             print(f"Cannot save HTML report: {ascii(str(exc))}", file=sys.stderr)
-            return report.exit_code or 2
-    return report.exit_code
+            return _publish(report, args.format, "Cannot save HTML report")
+    return _publish(report, args.format)
 
 
 if __name__ == "__main__":
