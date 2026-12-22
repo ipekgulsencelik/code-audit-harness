@@ -12,7 +12,9 @@ import tracemalloc
 
 from codeaudit.domain.ast_rules import analyze_ast, default_strategies
 
-if __package__:
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING or __package__:
     from .test_ast_benchmark import BASELINE, CODEX, paired_cases, score
 else:
     from test_ast_benchmark import BASELINE, CODEX, paired_cases, score
@@ -53,6 +55,8 @@ def scan():
 def metrics(expected, detected, size):
     result = score(expected, detected, size)
     tp, fp, fn = (result[key] for key in ("tp", "fp", "fn"))
+    if not (isinstance(tp, int) and isinstance(fp, int) and isinstance(fn, int)):
+        raise ValueError("Invalid classification counts")
     denominator = 2 * tp + fp + fn
     result["f1"] = 2 * tp / denominator if denominator else None
     result["false_negative_rate"] = fn / (fn + tp) if fn + tp else None
@@ -127,7 +131,7 @@ def compare(current, previous):
         performance = {}
         for key in ("median_ms", "peak_python_bytes"):
             before = previous.get(key)
-            if type(before) not in (float, int) or not 0 <= before < math.inf:
+            if isinstance(before, bool) or not isinstance(before, (int, float)) or not 0 <= before < math.inf:
                 raise ValueError("Invalid baseline measurement")
             performance[key] = current[key] - before
     return {"micro": delta, "performance": performance,
