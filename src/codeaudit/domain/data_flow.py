@@ -1,6 +1,5 @@
 """Bounded straight-line local assignment review; no target execution."""
 import ast
-from itertools import pairwise
 from typing import Iterator
 
 _FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -57,7 +56,7 @@ def overwritten_assignment_violations(
             continue
         excluded = _external_names(function)
         for body in _local_bodies(function):
-            for first, second in pairwise(body):
+            for first, second in zip(body, body[1:]):
                 name = _literal_assignment(first)
                 if name is not None and name not in excluded and name == _literal_assignment(second):
                     yield "overwritten_literal", first.lineno
