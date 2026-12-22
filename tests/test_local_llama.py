@@ -40,7 +40,8 @@ class LocalTest(unittest.TestCase):
         self.path = Path(__file__).resolve().with_suffix(".gguf")
         self.cap = ReviewCallCap(512, 128, 0, 0)
         self.permit = ReviewEgressPermit("local-llama", self.request.digest, self.cap)
-        self.call = TransportCall(self.permit.route, b"{}", self.cap, local._clock() + 10000)
+        self.call = TransportCall(self.permit.route, json.dumps(self.request.to_dict()).encode(),
+                                  self.cap, local._clock() + 10000)
 
     def provider(self, permit=None, path=None, **options):
         quota = ReviewQuota(self.request.digest, ReviewRunLimit(1, 512, 128, 1))
@@ -81,16 +82,16 @@ class LocalTest(unittest.TestCase):
         model = Mock()
         model.tokenize.return_value = [1, 2]
         model.create_completion.return_value = [chunk("{"), chunk("}", "stop")]
-        self.assertEqual(local._complete(model, self.call), b"{}")
+        self.assertEqual(local._complete(model, self.call, "grammar"), b"{}")
         self.assertIn(self.call.payload, model.tokenize.call_args.args[0])
         model.create_completion.assert_called_once_with(prompt=[1, 2], max_tokens=128,
-                                                        temperature=0.0, stream=True, echo=False)
+                                                        temperature=0.0, stream=True, echo=False, grammar="grammar")
 
     def test_overlong_prompt(self):
         model = Mock()
         model.tokenize.return_value = [1] * 513
         with self.assertRaises(ValueError):
-            local._complete(model, self.call)
+            local._complete(model, self.call, "grammar")
         model.create_completion.assert_not_called()
 
     def test_reject_truncation_overflow_or_no_stop(self):
@@ -100,7 +101,7 @@ class LocalTest(unittest.TestCase):
                        [chunk("", "stop")], [chunk("x"*8192), chunk("y", "stop")]):
             model.create_completion.return_value = chunks
             with self.assertRaises(ValueError):
-                local._complete(model, self.call)
+                local._complete(model, self.call, "grammar")
 
     def test_runtime_error_sanitized(self):
         buffer = bytearray(8194)
@@ -112,10 +113,31 @@ class LocalTest(unittest.TestCase):
         buffer = bytearray(8194)
         with patch.object(local, "import_module") as module:
             factory = module.return_value.Llama
-            model = factory.return_value.__enter__.return_value
+            model = factory.return_value
             model.tokenize.return_value = [1]
             model.create_completion.return_value = [chunk("{}", "stop")]
             local._worker(str(self.path), self.call, buffer)
             module.assert_called_once_with("llama_cpp")
             factory.assert_called_once_with(model_path=str(self.path), verbose=False, n_ctx=640)
+            model.close.assert_called_once_with()
             self.assertEqual(buffer[:4], b"\x00\x02{}")
+
+    def test_grammar_binds_digest_and_permits_ordering(self):
+        data = self.request.to_dict()
+        data["evidence"].append({"rule": "SEC002", "severity": "high", "count": 1})
+        grammar = local._grammar(json.dumps(data).encode())
+        self.assertIn(self.request.digest, grammar)
+        self.assertIn('rule "," rule', grammar)
+        self.assertIn(' | ', grammar)
+        for code in ("SEC001", "SEC002"):
+            self.assertIn(json.dumps(json.dumps(code)), grammar)
+        self.assertNotIn("private.py", grammar)
+
+    def test_model_closed_even_on_inference_failure(self):
+        buffer = bytearray(8194)
+        with patch.object(local, "import_module") as module:
+            model = module.return_value.Llama.return_value
+            model.tokenize.side_effect = RuntimeError("private")
+            local._worker(str(self.path), self.call, buffer)
+            model.close.assert_called_once_with()
+        self.assertFalse(any(buffer))
