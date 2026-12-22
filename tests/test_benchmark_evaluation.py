@@ -7,13 +7,17 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-if __package__:
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING or __package__:
     from . import benchmark_evaluation as bench
 else:
     import benchmark_evaluation as bench
 
 
 class EvaluationTest(unittest.TestCase):
+    current: dict
+
     @classmethod
     def setUpClass(cls):
         cls.current = bench.measure(1)
@@ -59,6 +63,7 @@ class EvaluationTest(unittest.TestCase):
             self.assertIsNone(bench.compare(self.current, before)["performance"])
 
     def test_incompatible_reports(self):
+        edit: dict
         for edit in ({"corpus_sha256": "other"}, {"schema": "other"}, {"predictions": []},
                      {"predictions": [["X", "X"]] + bench.EXPECTED[1:]},
                      {"predictions": [["EXTRA"]] + bench.EXPECTED[1:]},
@@ -67,6 +72,7 @@ class EvaluationTest(unittest.TestCase):
                 bench.compare(self.current, {**self.current, **edit})
 
     def test_unstable_passes_and_tracer_cleanup(self):
+        rows: tuple[list, ...]
         for rows in ((bench.EXPECTED, []), (bench.EXPECTED, bench.EXPECTED, [])):
             with patch.object(bench, "scan", side_effect=rows), self.assertRaises(ValueError):
                 bench.measure(1)
