@@ -73,7 +73,7 @@ class ParameterTypeTest(unittest.TestCase):
         source = ("raise RuntimeError('not executed')\n"
                   "class Base:\n    async def run(self, x: object): return x\n"
                   "class Child(Base):\n    async def run(self, x: str): return x\n")
-        self.assertEqual([f.rule for f in analyze(source, "app.py", True)], ["SOL007"])
+        self.assertEqual([f.rule for f in analyze(source, "app.py", True)], ["INT001", "SOL007"])
 
 
 class ReturnTypeTest(unittest.TestCase):
@@ -145,4 +145,4 @@ class ReturnTypeTest(unittest.TestCase):
         source = ("raise RuntimeError('not executed')\n"
                   "class Base:\n    def run(self) -> str: return 'a'\n"
                   "class Child(Base):\n    def run(self) -> object: return 'a'\n")
-        self.assertEqual([f.rule for f in analyze(source, "app.py", True)], ["SOL008"])
+        self.assertEqual([f.rule for f in analyze(source, "app.py", True)], ["INT001", "SOL008"])

@@ -449,6 +449,8 @@ _GUIDANCE = {
                                 "and exercise valid base-method inputs on the subtype; rerun type checks.",
     "type_dispatch": "{n} distinct type names in one dispatch chain. Review how another type would be added; "
                      "consider a registry or polymorphic interface if extension is frequent.",
+    "mutable_default": "{n} mutable default arguments evaluated when the function is defined. "
+                       "Exercise repeated calls; if shared state is unintended, initialize fresh values inside the function.",
     "wide_protocol": "{n} public methods. List methods used by each caller. "
                      "Try a smaller protocol for the narrowest caller and rerun type checks.",
 }
