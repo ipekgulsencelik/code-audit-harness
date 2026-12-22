@@ -423,6 +423,31 @@ machine architecture or repeat count differs. Use the same idle machine for
 performance comparisons. No timing threshold affects the audit gate.
 For unlabeled package throughput, see [benchmark_projects.py](scripts/benchmark_projects.py).
 
+### Extended benchmark (500 cases)
+
+Use `PYTHONPATH=src python tests/benchmark_evaluation.py --suite full` to
+retain the original 70 cases and add 215 paired Python modules. The default
+`core` suite keeps the original digest. Use the same suite for both sides of
+a baseline comparison. Mismatches include the 1-based case number and path.
+
+[Scenario definitions](tests/benchmark_scenarios.py) specify 43 named
+edits independently of scanner output. Five cyclic offsets pair each edit
+with ten distinct partners. Each positive module contains two labeled
+behaviors with different rule IDs. Its matching control replaces both.
+The 430 additional modules have distinct syntax trees but reuse edits.
+The corpus is synthetic. Labels have no independent human adjudication.
+Do not treat reused patterns as independent observations or split pairs
+between training and evaluation.
+
+The full report includes core and extension micro scores, each using its
+own rule universe. The combined score uses the full universe. An exact
+pair requires correct classification of both modules. At the initial
+revision the scanner misses the same INT002 overwrite inside a loop in
+ten combinations. Its current scope is direct function-body assignments.
+Expect exit 1 until these disagreements are resolved. The regression
+test permits only this documented gap and allows future improvements.
+No benchmark result changes the scanner's production verdict.
+
 ## Roadmap
 
 - Isolated test execution with restricted network, resource limits, hidden
