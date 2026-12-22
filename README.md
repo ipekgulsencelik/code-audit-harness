@@ -307,8 +307,10 @@ suggestions in text, HTML, JSON (`remediation`) or SARIF
 
 The offline review contract aggregates allowlisted rule IDs, severity and counts
 only. It validates a complete advisory ordering without accepting source text,
-free-form model findings, patches or verdict overrides. No model or external
-service is connected. See [LLM review model](docs/llm-review-model.md).
+free-form model findings, patches or verdict overrides. An explicitly opt-in,
+provider-neutral library boundary accepts bounded strict JSON responses and
+returns an advisory-only status. No concrete model or external service is
+connected. See [LLM review model](docs/llm-review-model.md).
 
 ## Documentation
 
