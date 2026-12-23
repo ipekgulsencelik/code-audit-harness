@@ -166,7 +166,9 @@ class MissingExceptionTest(unittest.TestCase):
         for check in ("assert False, 'unexpected exception'", "assert 0", "assert None",
                       "assert ''", "assert []", "assert ()", "assert {}", "assert not True",
                       "self.assertTrue(False)", "self.assertFalse(True)",
-                      "self.assertTrue([], msg='unexpected exception')"):
+                      "self.assertTrue([], msg='unexpected exception')",
+                      "self.assertTrue(expr=False)", "self.assertFalse(expr=True)",
+                      "self.assertTrue(msg='unexpected exception', expr=0)"):
             with self.subTest(check=check):
                 source = ("def test_valid(self):\n    try:\n        parse('valid')\n"
                           f"    except ValueError:\n        {check}\n")
@@ -175,7 +177,8 @@ class MissingExceptionTest(unittest.TestCase):
     def test_handler_nonfailure_assertions_are_still_detected(self):
         for check in ("assert True", "assert error.code", "assert [value]",
                       "self.assertTrue(error.ready)", "self.assertTrue(True)",
-                      "self.assertFalse(False)"):
+                      "self.assertFalse(False)", "self.assertTrue(expr=True)",
+                      "self.assertFalse(expr=False)", "self.assertTrue(expr=error.ready)"):
             with self.subTest(check=check):
                 source = ("def test_input(self):\n    try:\n        parse(data)\n"
                           f"    except ValueError as error:\n        {check}\n")

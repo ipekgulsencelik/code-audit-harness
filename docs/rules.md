@@ -95,7 +95,8 @@ call and one typed handler containing only assertions, selected unittest
 checks, pass or an empty return. There must be no else or finally clause.
 Direct literal-false assertions (including empty collection literals and
 negated truthy constants) and literal failures in `self.assertTrue` or
-`self.assertFalse` are excluded, like explicit `self.fail()` calls.
+`self.assertFalse` (positional or named `expr`) are excluded, like explicit
+`self.fail()` calls.
 If the operation returns normally, the handler checks never run. For example,
 replace a final `try: parse(data)` / `except ValueError: pass` with
 
