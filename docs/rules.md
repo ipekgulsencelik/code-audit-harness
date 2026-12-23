@@ -70,6 +70,19 @@ prove SOLID compliance or test adequacy.
 | INT003 | medium | Direct list, dict, set or corresponding comprehension used as a function or lambda default argument |
 | TST001 | medium | Always-true assertion in a test (`assert True`, `assert 1 == 1`, `assertTrue(True)`, `assertEqual(1, 1)`) |
 | TST002 | high | Test function whose body is only `pass`, docstrings, constants or literal returns |
+| TST003 | medium | A recognized assertion method appears alone or directly as the condition of a Python assert |
+
+TST003 runs under `--design-checks` inside sync or async `test_*` functions
+in recognized test files. Examples include `sender.assert_called_once`,
+`assert client.send.assert_awaited` and `self.assertEqual`. A bound method
+can be truthy even when the expected call never happened. Invoke the method
+with its intended arguments. For example, use `sender.assert_called_once()`.
+
+The rule recognizes selected unittest methods directly on `self` and mock
+assertion names on a simple name or attribute chain. It does not resolve
+receiver types. Custom attributes sharing these names may produce false
+positives. Calls, callbacks, assigned references and computed receivers are
+outside this check. A clean result cannot prove that a test covers its target.
 
 The maintainability checks skip recognized test files. DES003 counts
 if, loops, with, try and match blocks, including async forms. An elif chain
