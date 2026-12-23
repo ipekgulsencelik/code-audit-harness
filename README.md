@@ -270,7 +270,7 @@ score.
 | PY001 | high | Syntax errors |
 | QA001 | high | No test file found (only with `--require-tests`) |
 
-Design (`ARC001`, `DES001`–`DES003`, `DEBT001`, `SOL001`, `SOL002`, `SOL003`, `SOL004`, `SOL005`, `SOL006`, `SOL007`, `SOL008`, `SOL009`, `SOL010`, `INT001`, `INT002`, `INT003`, `TST001`, `TST002`), module-graph
+Design (`ARC001`, `DES001`–`DES003`, `DEBT001`, `SOL001`, `SOL002`, `SOL003`, `SOL004`, `SOL005`, `SOL006`, `SOL007`, `SOL008`, `SOL009`, `SOL010`, `INT001`, `INT002`, `INT003`, `TST001`, `TST002`, `TST003`), module-graph
 (`ARC002`, `ARC003`, `MOD001`; `INT004` with design checks), engine (`RUFF-*`, `BANDIT-*`, `MYPY-*`) and
 dependency (`DEP-*`) rules are opt-in. See the full
 [rule catalog](docs/rules.md).
@@ -288,6 +288,8 @@ raise, break or continue in the same suite. It uses no model or network
 and does not infer termination across compound statements. INT002 reviews
 consecutive single-name literal assignments to the same local name in a
 function or local loop body, without comparing across iterations or branches.
+TST003 flags uncalled assertion methods such as `sender.assert_called_once`
+inside recognized tests. Use `sender.assert_called_once()` to perform the check.
 INT003 reviews direct mutable literal and comprehension defaults that can
 share state across function calls. It does not infer whether sharing is intended.
 With both `--design-checks` and `--graph-policy`, INT004 reviews modules with
