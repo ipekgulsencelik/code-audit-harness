@@ -388,7 +388,7 @@ def _contains_reference(node: ast.AST) -> bool:
     return any(isinstance(part, ast.Name) for part in ast.walk(node))
 
 
-def _conditional_method_call(call: ast.Call, guard: ast.AST) -> bool:
+def _direct_assertion_call(call: ast.Call) -> bool:
     """Recognize direct conventional assertions, not failure or context factories."""
     func = call.func
     if not isinstance(func, ast.Attribute) or _reference_path(func.value) is None:
@@ -400,8 +400,15 @@ def _conditional_method_call(call: ast.Call, guard: ast.AST) -> bool:
     arity = _CONDITIONAL_ASSERTION_ARITIES.get(func.attr)
     if arity is None or not _assertion_arguments(call, arity):
         return False
-    return (any(_contains_reference(arg) for arg in call.args[:arity])
-            and not _truth_failure_guard(func.attr, call.args[0], guard))
+    return any(_contains_reference(arg) for arg in call.args[:arity])
+
+
+def _conditional_method_call(call: ast.Call, guard: ast.AST) -> bool:
+    if not _direct_assertion_call(call):
+        return False
+    func = call.func
+    return not (isinstance(func, ast.Attribute) and func.attr in {"assertTrue", "assertFalse"}
+                and call.args and _truth_failure_guard(func.attr, call.args[0], guard))
 
 
 def _truth_failure_guard(method: str, operand: ast.AST, guard: ast.AST) -> bool:
@@ -453,6 +460,113 @@ def _conditional_only_test(function) -> bool:
             and all(_conditional_check(stmt, last.test) for stmt in last.body))
 
 
+_EARLY_RETURN_COMPARISONS: dict[str, type[ast.cmpop]] = {
+    "assertEqual": ast.Eq, "assertNotEqual": ast.NotEq,
+    "assertIs": ast.Is, "assertIsNot": ast.IsNot,
+    "assertLess": ast.Lt, "assertLessEqual": ast.LtE,
+    "assertGreater": ast.Gt, "assertGreaterEqual": ast.GtE,
+    "assertIn": ast.In, "assertNotIn": ast.NotIn,
+}
+
+
+def _early_return_guard(node: ast.If) -> bool:
+    if node.orelse or len(node.body) != 1:
+        return False
+    statement = node.body[0]
+    if not isinstance(statement, ast.Return):
+        return False
+    if statement.value is not None and not (isinstance(statement.value, ast.Constant)
+                                            and statement.value.value is None):
+        return False
+    truth = _literal_truth(node.test)
+    return truth if truth is not None else _conditional_guard(node.test)
+
+
+def _named_truth_arguments(call: ast.Call) -> bool:
+    keywords = [kw.arg for kw in call.keywords]
+    return (not call.args and len(keywords) == len(set(keywords))
+            and set(keywords) in ({"expr"}, {"expr", "msg"}))
+
+
+def _named_truth_assertion(call: ast.Call) -> bool:
+    """Also recognize unittest truth checks with an unambiguous named expr."""
+    func = call.func
+    if not isinstance(func, ast.Attribute) or not isinstance(func.value, ast.Name):
+        return False
+    if func.value.id != "self" or func.attr not in {"assertTrue", "assertFalse"}:
+        return False
+    operand = _truth_operand(call)
+    return (_named_truth_arguments(call) and operand is not None
+            and _contains_reference(operand))
+
+
+def _early_test_check(statement: ast.stmt) -> bool:
+    if isinstance(statement, ast.Assert):
+        return _contains_reference(statement.test)
+    return (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call)
+            and (_direct_assertion_call(statement.value) or _named_truth_assertion(statement.value)))
+
+
+def _unittest_comparison(method: str, args: list[ast.expr]) -> ast.Compare | None:
+    """Represent only the conventional direct comparable-operand method shapes."""
+    if method in {"assertIsNone", "assertIsNotNone"} and args:
+        operator: ast.cmpop = ast.Is() if method == "assertIsNone" else ast.IsNot()
+        return ast.Compare(left=args[0], ops=[operator], comparators=[ast.Constant(value=None)])
+    operator_type = _EARLY_RETURN_COMPARISONS.get(method)
+    if operator_type is not None and len(args) >= 2:
+        return ast.Compare(left=args[0], ops=[operator_type()], comparators=[args[1]])
+    return None
+
+
+def _same_unittest_guard(guard: ast.expr, call: ast.Call) -> bool:
+    func = call.func
+    if not isinstance(func, ast.Attribute) or not isinstance(func.value, ast.Name):
+        return False
+    if func.value.id != "self":
+        return False
+    if func.attr in {"assertTrue", "assertFalse"}:
+        operand = _truth_operand(call)
+        return operand is not None and _same_truth_guard(guard, func.attr, operand)
+    comparison = _unittest_comparison(func.attr, call.args)
+    return comparison is not None and ast.dump(guard) == ast.dump(comparison)
+
+
+def _same_truth_guard(guard: ast.expr, method: str, operand: ast.AST) -> bool:
+    if method == "assertTrue":
+        return ast.dump(guard) == ast.dump(operand)
+    return _opposite_condition(guard, operand)
+
+
+def _check_repeats_guard(guard: ast.expr, statement: ast.stmt) -> bool:
+    """Avoid flagging an early-success branch followed by the same requirement."""
+    if isinstance(statement, ast.Assert):
+        return ast.dump(guard) == ast.dump(statement.test)
+    return (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call)
+            and _same_unittest_guard(guard, statement.value))
+
+
+def _early_return_suffix(guard: ast.expr, statements: list[ast.stmt]) -> bool:
+    checks = []
+    for stmt in statements:
+        if _early_test_check(stmt):
+            checks.append(stmt)
+        elif not _conditional_setup(stmt):
+            return False
+    return bool(checks) and not (len(statements) == 1 and _check_repeats_guard(guard, checks[0]))
+
+
+def _conditional_early_return(function) -> int | None:
+    """TST007: first non-setup statement can silently exit before direct checks."""
+    for index, statement in enumerate(function.body):
+        if _conditional_setup(statement):
+            continue
+        if isinstance(statement, ast.If) and _early_return_guard(statement):
+            if _early_return_suffix(statement.test, function.body[index + 1:]):
+                return statement.lineno
+        break
+    return None
+
+
 _TEST_NODE_CHECKS = (
     ("trivial_test", constant_assertion),
     ("uncalled_assertion", _uncalled_assertion),
@@ -462,18 +576,25 @@ _TEST_NODE_CHECKS = (
 
 
 def test_function_violations(function):
-    """TST001–TST006 findings for one test function."""
+    """TST001–TST007 findings for one test function."""
     body = list(local_nodes(function))
     for item in body:
         for key, check in _TEST_NODE_CHECKS:
             if check(item):
                 yield key, item.lineno
                 break
+    yield from _test_suite_violations(function, body)
+
+
+def _test_suite_violations(function, body):
     last = function.body[-1]
     if _unguarded_exception_test(last):
         yield "missing_exception", last.lineno
     if _conditional_only_test(function):
         yield "conditional_test", last.lineno
+    early_return_line = _conditional_early_return(function)
+    if early_return_line is not None:
+        yield "early_return_test", early_return_line
     meaningful = any(isinstance(item, ast.Assert) and not constant_assertion(item) for item in body)
     if placeholder_body(function) and not meaningful:
         yield "empty_test", function.lineno

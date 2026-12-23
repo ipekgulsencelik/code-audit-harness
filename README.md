@@ -270,7 +270,7 @@ score.
 | PY001 | high | Syntax errors |
 | QA001 | high | No test file found (only with `--require-tests`) |
 
-Design (`ARC001`, `DES001`–`DES003`, `DEBT001`, `SOL001`, `SOL002`, `SOL003`, `SOL004`, `SOL005`, `SOL006`, `SOL007`, `SOL008`, `SOL009`, `SOL010`, `INT001`, `INT002`, `INT003`, `TST001`, `TST002`, `TST003`, `TST004`, `TST005`, `TST006`), module-graph
+Design (`ARC001`, `DES001`–`DES003`, `DEBT001`, `SOL001`, `SOL002`, `SOL003`, `SOL004`, `SOL005`, `SOL006`, `SOL007`, `SOL008`, `SOL009`, `SOL010`, `INT001`, `INT002`, `INT003`, `TST001`, `TST002`, `TST003`, `TST004`, `TST005`, `TST006`, `TST007`), module-graph
 (`ARC002`, `ARC003`, `MOD001`; `INT004` with design checks), engine (`RUFF-*`, `BANDIT-*`, `MYPY-*`) and
 dependency (`DEP-*`) rules are opt-in. See the full
 [rule catalog](docs/rules.md).
@@ -298,6 +298,8 @@ TST005 reviews self-comparisons such as `assert result == result` or
 intentional reflexivity tests may be valid.
 TST006 reviews tests whose recognized checks are confined to a final conditional
 branch after simple setup; confirm the precondition or verify both outcomes.
+TST007 reviews simple early-return guards that may bypass later assertions;
+require the precondition, verify the alternative outcome or explicitly skip.
 INT003 reviews direct mutable literal and comprehension defaults that can
 share state across function calls. It does not infer whether sharing is intended.
 With both `--design-checks` and `--graph-policy`, INT004 reviews modules with

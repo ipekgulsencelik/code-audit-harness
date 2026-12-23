@@ -8,6 +8,10 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Test Intelligence — early return verification
+
+- Add opt-in medium-severity TST007 for a simple early-return guard that may bypass all recognized later assertions. Preserve explicit skips, prior checks, the narrower conditional-return scope and recognized early-success/failure contracts. No default gate change or runtime inference.
+
 ### Test Intelligence — conditional verification
 
 - Add opt-in medium-severity TST006 for a terminal conditional which may bypass all recognized assertions after simple local setup. Require a narrow syntactic guard and direct checks; preserve explicit alternatives and document limitations. No default gate change or runtime inference.
