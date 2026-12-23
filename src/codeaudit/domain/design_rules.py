@@ -231,16 +231,76 @@ def _unguarded_exception_test(node: ast.stmt) -> bool:
     return handler.type is not None and all(_handler_check(stmt) for stmt in handler.body)
 
 
+_SELF_COMPARISON_METHODS = frozenset({
+    "assertEqual", "assertIs", "assertGreaterEqual", "assertLessEqual",
+})
+
+
+def _reference_path(node: ast.AST) -> tuple[str, ...] | None:
+    """A name or dotted attribute chain; never evaluate computed operands."""
+    parts: list[str] = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if not isinstance(node, ast.Name):
+        return None
+    return (node.id, *reversed(parts))
+
+
+def _same_reference(left: ast.AST, right: ast.AST) -> bool:
+    path = _reference_path(left)
+    return path is not None and path == _reference_path(right)
+
+
+def _self_comparison(expression: ast.AST) -> bool:
+    return (isinstance(expression, ast.Compare) and len(expression.ops) == 1
+            and isinstance(expression.ops[0], (ast.Eq, ast.Is, ast.LtE, ast.GtE))
+            and _same_reference(expression.left, expression.comparators[0]))
+
+
+def _assertion_arguments(call: ast.Call, arity: int) -> bool:
+    """Require the positional operands, with at most one optional message."""
+    if any(isinstance(arg, ast.Starred) for arg in call.args):
+        return False
+    if len(call.args) == arity + 1:
+        return not call.keywords
+    return (len(call.args) == arity and len(call.keywords) <= 1
+            and all(kw.arg == "msg" for kw in call.keywords))
+
+
+def _self_comparison_assertion(node: ast.AST) -> bool:
+    """TST005: review direct non-strict comparisons of the same reference."""
+    if isinstance(node, ast.Assert):
+        return _self_comparison(node.test)
+    if not isinstance(node, ast.Call):
+        return False
+    func = node.func
+    if not isinstance(func, ast.Attribute) or not isinstance(func.value, ast.Name):
+        return False
+    if func.value.id != "self":
+        return False
+    if func.attr == "assertTrue" and _assertion_arguments(node, 1):
+        return _self_comparison(node.args[0])
+    return (func.attr in _SELF_COMPARISON_METHODS and _assertion_arguments(node, 2)
+            and _same_reference(node.args[0], node.args[1]))
+
+
+_TEST_NODE_CHECKS = (
+    ("trivial_test", constant_assertion),
+    ("uncalled_assertion", _uncalled_assertion),
+    ("missing_exception", _discarded_exception_context),
+    ("self_comparison", _self_comparison_assertion),
+)
+
+
 def test_function_violations(function):
-    """TST001–TST004 findings for one test function."""
+    """TST001–TST005 findings for one test function."""
     body = list(local_nodes(function))
     for item in body:
-        if constant_assertion(item):
-            yield "trivial_test", item.lineno
-        elif _uncalled_assertion(item):
-            yield "uncalled_assertion", item.lineno
-        elif _discarded_exception_context(item):
-            yield "missing_exception", item.lineno
+        for key, check in _TEST_NODE_CHECKS:
+            if check(item):
+                yield key, item.lineno
+                break
     last = function.body[-1]
     if _unguarded_exception_test(last):
         yield "missing_exception", last.lineno
@@ -250,7 +310,7 @@ def test_function_violations(function):
 
 
 def test_quality_violations(tree, path, is_test_file):
-    """Review placeholder tests, assertion usage and exception expectations."""
+    """Review placeholder tests, assertion usage and independent expectations."""
     if not is_test_file:
         return
     for node in ast.walk(tree):

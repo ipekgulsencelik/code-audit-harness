@@ -182,3 +182,80 @@ class MissingExceptionTest(unittest.TestCase):
                     code = main([tmp, "--design-checks", "--format", "json", "--fail-on", level])
                 self.assertEqual(code, expected)
                 self.assertEqual([f["rule"] for f in json.loads(output.getvalue())["findings"]], ["TST004"])
+
+
+class SelfComparisonTest(unittest.TestCase):
+    def lines(self, source, path="tests/test_totals.py", enabled=True):
+        return [f.line for f in analyze(source, path, enabled) if f.rule == "TST005"]
+
+    def test_same_name_comparison_and_opt_in(self):
+        source = "def test_total():\n    result = total()\n    assert result == result, 'total'\n"
+        self.assertEqual(self.lines(source), [3])
+        self.assertFalse(self.lines(source, enabled=False))
+        self.assertFalse(self.lines(source, path="totals.py"))
+
+    def test_direct_comparisons_of_dotted_references(self):
+        for operator in ("==", "is", "<=", ">="):
+            with self.subTest(operator=operator):
+                source = f"def test_result():\n    assert state.current.value {operator} state.current.value"
+                self.assertEqual(self.lines(source), [2])
+
+    def test_unittest_comparison_methods(self):
+        for method in ("assertEqual", "assertIs", "assertGreaterEqual", "assertLessEqual"):
+            for message in ("", ", 'value'", ", msg='value'"):
+                with self.subTest(method=method, message=message):
+                    call = f"self.{method}(self.data, self.data{message})"
+                    self.assertEqual(self.lines(f"def test_x(self):\n    {call}"), [2])
+
+    def test_unittest_assert_true(self):
+        for message in ("", ", 'value'", ", msg='value'"):
+            source = f"def test_x(self):\n    self.assertTrue(result == result{message})"
+            self.assertEqual(self.lines(source), [2])
+
+    def test_independent_expected_values(self):
+        for assertion in ("assert result == expected", "assert item.left == item.right",
+                          "assert left.value is right.value", "self.assertEqual(actual, expected)",
+                          "self.assertTrue(result >= minimum)", "assert value == 1"):
+            self.assertFalse(self.lines(f"def test_x(self):\n    {assertion}"))
+
+    def test_computed_operands_and_compound_comparisons(self):
+        for assertion in ("assert read() == read()", "assert values[i] == values[i]",
+                          "assert make().value is make().value", "assert x + 1 == x + 1",
+                          "assert x == x == expected", "assert x == x and y > 0",
+                          "self.assertEqual(fetch(), fetch())"):
+            self.assertFalse(self.lines(f"def test_x(self):\n    {assertion}"))
+
+    def test_inequality_strict_comparisons_and_custom_assertions(self):
+        for assertion in ("assert nan != nan", "assert value is not value", "assert x > x",
+                          "assert x < x", "self.assertNotEqual(nan, nan)",
+                          "self.assertFalse(x == x)", "checker.assertEqual(x, x)",
+                          "self.assertAlmostEqual(x, x, places=3)"):
+            self.assertFalse(self.lines(f"def test_x(self):\n    {assertion}"))
+
+    def test_other_argument_shapes_are_not_guessed(self):
+        for assertion in ("self.assertEqual(*args)", "self.assertEqual(x, x, **kwargs)",
+                          "self.assertEqual(first=x, second=x)", "self.assertEqual(x, x, *args)",
+                          "self.assertTrue(*(x == x,))", "self.assertEqual(x, x, other=True)"):
+            self.assertFalse(self.lines(f"def test_x(self):\n    {assertion}"))
+
+    def test_literal_checks_stay_under_tst001(self):
+        result = analyze("def test_x(self):\n    assert 1 == 1\n    self.assertEqual(2, 2)",
+                         "test_x.py", True)
+        self.assertEqual([f.rule for f in result], ["TST001", "TST001"])
+
+    def test_async_and_scope_boundaries(self):
+        source = ("async def test_result():\n    result = await fetch()\n    assert result == result\n"
+                  "    def helper():\n        assert other == other\n"
+                  "def helper():\n    assert result == result\n")
+        self.assertEqual(self.lines(source, "client_test.py"), [3])
+
+    def test_cli_threshold(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "test_total.py"
+            path.write_text("def test_total():\n    assert total == total\n", encoding="utf-8")
+            for level, expected in (("high", 0), ("medium", 1)):
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    code = main([tmp, "--design-checks", "--format", "json", "--fail-on", level])
+                self.assertEqual(code, expected)
+                self.assertEqual([f["rule"] for f in json.loads(output.getvalue())["findings"]], ["TST005"])

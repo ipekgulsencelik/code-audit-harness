@@ -8,6 +8,10 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Test Intelligence — independent expectations
+
+- Add opt-in medium-severity TST005 for direct assertions that compare the same name or dotted attribute reference. Recognize selected unittest methods, preserve TST001 literal handling, and avoid computed operands. Document intentional reflexivity and dynamic comparison limitations. No default gate or runtime execution change.
+
 ### LLM-assisted review — offline permit and transport reservation
 
 - Base PR #69 head 98bcb88 passed all seven workflows, 747 regression tests and the gate (155 files); Codex reported no findings. Add exact canonical egress revalidation, trusted digest/route/token-cap permit, atomic run quota with conservative integer micro-US dollar reservations, and bounded context-managed response reads with deadline and EOF checks. Twenty-three offline regression tests including concurrent reservations and a shared multi-provider quota. No concrete provider/endpoint, credentials, network I/O, forced cancellation, persistent approval, actual billing measurement, CLI or gate changes. Fresh CI/review pending.
