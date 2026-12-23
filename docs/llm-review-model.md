@@ -3,8 +3,8 @@
 ## Authority boundary
 
 The deterministic report remains authoritative. This increment is a local
-library contract only: no concrete model provider, network call, CLI switch, credentials,
-source execution, autonomous patches or release approval. A future adapter
+library feature with optional local inference. There is no network client, CLI switch, credential use,
+source execution, autonomous patches or release approval. The local adapter
 must be explicitly enabled by a trusted operator. Model output is untrusted
 advisory data, never an AuditEngine result or a replacement for the report.
 
@@ -181,10 +181,55 @@ failure, bind the opaque route to a protected approved HTTPS endpoint,
 isolate credentials, forbid redirects/hidden retries/fallback and cap
 provider tokens/cost. Local checks cannot force a blocking trusted
 implementation to return, prevent it from allocating too much internally,
-or attest its actual destination. Only synthetic in-memory transport
-and clocks are tested. The static gate is not modified.
+or attest its actual destination. Automated tests use synthetic responses and real process lifecycle checks. The static gate is not modified.
 
-## Before live integration
+## Optional local llama.cpp review
+
+Install a trusted build of [llama-cpp-python](https://llama-cpp-python.readthedocs.io/en/latest/api-reference/)
+in a separate operator environment with CodeAudit. Supply a verified, locally
+stored GGUF model that supports plain completion. No weights are downloaded.
+Keep the model, dependencies, main script and import paths outside the audited
+checkout. Run from a protected working directory using a regular script with
+an `if __name__ == "__main__":` guard because the worker uses spawn.
+Do not pass model paths or permissions from the scanned repository.
+
+The trusted caller supplies a complete report and an independently approved
+digest from `build_review_request(report).digest` after reviewing the minimized
+metadata. Never grant approval automatically. Example for one run:
+
+```python
+from pathlib import Path
+from codeaudit.application.llm_review import review_report
+from codeaudit.domain.review_egress import ReviewCallCap, ReviewEgressPermit, ReviewRunLimit
+from codeaudit.infrastructure.local_llama import LocalLlamaProvider
+from codeaudit.infrastructure.review_quota import ReviewQuota
+from codeaudit.infrastructure.review_response import decode_review_response
+
+
+def advise(report, approved_digest):
+    cap = ReviewCallCap(2048, 512, 0, 0)
+    permit = ReviewEgressPermit("local-llama", approved_digest, cap)
+    quota = ReviewQuota(approved_digest, ReviewRunLimit(1, 2048, 512, 0))
+    provider = LocalLlamaProvider(Path("/opt/models/reviewer.gguf"), permit, quota, enabled=True)
+    return review_report(report, provider, decode_review_response, enabled=True)
+```
+
+The worker tokenizes the entire prompt, forwards those exact IDs and limits
+generation to the approved token count. It requires a stop event and caps
+UTF-8 output at 8192 bytes. Only the validated ordering is advisory. Missing
+runtime, model load failure, timeout or truncation fails the provider. Invalid
+JSON or an invalid ordering rejects the response. No retries or cloud fallback.
+Zero rates mean no remote provider charge. Local CPU, memory and energy use
+are outside the ledger.
+
+The default 30-second budget includes model loading. Process startup and
+OS cleanup can delay return. A child process is not a sandbox. It inherits
+the operator environment and native code can emit diagnostics. Use a clean
+environment without credentials and enforce resource and network isolation
+externally. Model provenance, actual inference quality and native runtime
+compatibility require separate evaluation before deployment.
+
+## Before external integration
 
 Require explicit data-egress policy and consent, bounded timeouts and
 response bytes, streaming enforcement of the existing strict response limit, provider-specific token/cost caps and enforced no-hidden-retries policy,
