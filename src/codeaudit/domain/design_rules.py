@@ -139,19 +139,58 @@ def placeholder_body(function):
                for item in function.body)
 
 
+_MOCK_ASSERTIONS = frozenset({
+    "assert_called", "assert_called_once", "assert_called_with", "assert_called_once_with",
+    "assert_any_call", "assert_has_calls", "assert_not_called",
+    "assert_awaited", "assert_awaited_once", "assert_awaited_with", "assert_awaited_once_with",
+    "assert_any_await", "assert_has_awaits", "assert_not_awaited",
+})
+_CASE_ASSERTIONS = frozenset({
+    "assertEqual", "assertNotEqual", "assertTrue", "assertFalse", "assertIs", "assertIsNot",
+    "assertIsNone", "assertIsNotNone", "assertIn", "assertNotIn", "assertIsInstance",
+    "assertNotIsInstance", "assertRaises", "assertRaisesRegex", "assertWarns", "assertWarnsRegex",
+    "assertAlmostEqual", "assertNotAlmostEqual", "assertGreater", "assertGreaterEqual",
+    "assertLess", "assertLessEqual", "assertRegex", "assertNotRegex", "assertCountEqual",
+    "assertSequenceEqual", "assertListEqual", "assertTupleEqual", "assertSetEqual",
+    "assertDictEqual", "assertMultiLineEqual", "assertLogs", "assertNoLogs",
+})
+
+
+def _uncalled_assertion(node: ast.AST) -> bool:
+    """Match a discarded assertion method or a direct truth test of that method."""
+    if isinstance(node, ast.Assert):
+        value = node.test
+    elif isinstance(node, ast.Expr):
+        value = node.value
+    else:
+        return False
+    if not isinstance(value, ast.Attribute):
+        return False
+    receiver = value.value
+    if value.attr in _CASE_ASSERTIONS:
+        return isinstance(receiver, ast.Name) and receiver.id == "self"
+    if value.attr not in _MOCK_ASSERTIONS:
+        return False
+    while isinstance(receiver, ast.Attribute):
+        receiver = receiver.value
+    return isinstance(receiver, ast.Name)
+
+
 def test_function_violations(function):
-    """TST001/TST002 findings for one test function."""
+    """TST001–TST003 findings for one test function."""
     body = list(local_nodes(function))
     for item in body:
         if constant_assertion(item):
             yield "trivial_test", item.lineno
+        elif _uncalled_assertion(item):
+            yield "uncalled_assertion", item.lineno
     meaningful = any(isinstance(item, ast.Assert) and not constant_assertion(item) for item in body)
     if placeholder_body(function) and not meaningful:
         yield "empty_test", function.lineno
 
 
 def test_quality_violations(tree, path, is_test_file):
-    """TST001/TST002: always-true assertions and placeholder tests."""
+    """Review constant assertions, placeholders and uncalled assertion methods."""
     if not is_test_file:
         return
     for node in ast.walk(tree):
