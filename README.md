@@ -385,13 +385,51 @@ execution (PR #39). Phase 3.3B introduces a separate CI-only fixed synthetic
 runtime fixture; its first live verification is pending.
 See [sandbox threat model](docs/sandbox-threat-model.md#phase-32e--real-stopped-container-integration).
 
+## Labeled AST benchmark
+
+Run from a trusted checkout. The benchmark uses the 50 existing synthetic
+fixtures plus 20 design and flow cases with design checks enabled. It never
+executes fixture code. No LLM, external engine or network access is needed.
+
+```sh
+PYTHONPATH=src python tests/benchmark_evaluation.py --repeats 5 > before.json
+# Run the same command on the candidate revision with the first report as input.
+PYTHONPATH=src python tests/benchmark_evaluation.py --repeats 5 --baseline before.json > after.json
+```
+
+Use different output paths and keep the same fixtures on both revisions.
+For revisions predating the benchmark, run the trusted benchmark scripts
+against each revision's src directory via PYTHONPATH. Record the revision
+alongside each report. Use only trusted local JSON baselines.
+
+Each observation is a case and a rule ID. Repeated findings of the same rule
+in a case count once. The universe includes all labeled and observed IDs.
+A wrong ID contributes a false positive and a false negative. Reports include
+per-rule and micro counts, precision, recall, F1, false positive and false
+negative rates. Undefined ratios are null. Many negative pairs are unrelated
+to the tested behavior. Inspect per-rule counts alongside aggregate rates.
+These fixtures exercise known cases and cannot estimate real-world accuracy.
+
+The runner warms up once and measures the median elapsed time for a full
+pass including result collection. A separate pass records peak Python
+allocations via tracemalloc, excluding native allocations outside the tracer.
+All passes must agree. Exit codes are 0 for exact labels, 1 for mismatches
+and 2 for invalid arguments or incompatible comparisons.
+
+Deltas are current minus baseline. Baseline classification metrics are
+recomputed from predictions. Schema, ordered fixture digest and rule universe
+must match. Timing and memory deltas are null when Python version, platform,
+machine architecture or repeat count differs. Use the same idle machine for
+performance comparisons. No timing threshold affects the audit gate.
+For unlabeled package throughput, see [benchmark_projects.py](scripts/benchmark_projects.py).
+
 ## Roadmap
 
 - Isolated test execution with restricted network, resource limits, hidden
   acceptance tests, coverage and mutation testing.
 - Semantic checks for generated code (hallucinated APIs), an evidence-backed
   independent reviewer and false-positive adjudication.
-- An evaluation corpus with precision and recall tracking.
+- Extend synthetic benchmarks with independently labeled real-world examples.
 - Hardening for teams: signed reports, immutable policy and audit logs.
 
 ## License
