@@ -93,6 +93,9 @@ or saving the result does not trigger this check.
 It also checks a final top-level `try` with one standalone call or awaited
 call and one typed handler containing only assertions, selected unittest
 checks, pass or an empty return. There must be no else or finally clause.
+Direct literal-false assertions (including empty collection literals and
+negated truthy constants) and literal failures in `self.assertTrue` or
+`self.assertFalse` are excluded, like explicit `self.fail()` calls.
 If the operation returns normally, the handler checks never run. For example,
 replace a final `try: parse(data)` / `except ValueError: pass` with
 
