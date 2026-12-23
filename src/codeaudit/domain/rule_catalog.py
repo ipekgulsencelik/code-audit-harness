@@ -57,6 +57,8 @@ RULES = {
                             "Review whether sharing state across calls is intentional; otherwise initialize a fresh value inside the function."),
     "trivial_test": Rule("TST001", Severity.MEDIUM, "Constant assertion is always true.", "Assert an observable result or behavior instead."),
     "empty_test": Rule("TST002", Severity.HIGH, "Test body contains only placeholders or literal returns.", "Implement an independent behavioral check or explicitly mark the test skipped."),
+    "uncalled_assertion": Rule("TST003", Severity.MEDIUM, "Test references an assertion method without calling it.",
+                               "Call the assertion method with the expected arguments and verify that the test can fail."),
     "tests": Rule("QA001", Severity.HIGH, "No conventionally named Python test files found.", "Add tests or configure an independent test gate."),
 }
 
@@ -64,5 +66,3 @@ def finding(key: str, path: str, line: int = 1) -> Finding:
     """Build a finding for catalog ``key`` at ``path``; lines below 1 become 1."""
     rule = RULES[key]
     return Finding(rule.code, rule.severity, path, max(1, line), rule.message, rule.remediation)
-
-
