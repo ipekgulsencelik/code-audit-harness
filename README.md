@@ -287,7 +287,7 @@ Code Intelligence rule: a statement following an unconditional return,
 raise, break or continue in the same suite. It uses no model or network
 and does not infer termination across compound statements. INT002 reviews
 consecutive single-name literal assignments to the same local name in a
-function body, without liveness inference across expressions or branches.
+function or local loop body, without comparing across iterations or branches.
 INT003 reviews direct mutable literal and comprehension defaults that can
 share state across function calls. It does not infer whether sharing is intended.
 With both `--design-checks` and `--graph-policy`, INT004 reviews modules with
@@ -441,11 +441,8 @@ between training and evaluation.
 
 The full report includes core and extension micro scores, each using its
 own rule universe. The combined score uses the full universe. An exact
-pair requires correct classification of both modules. At the initial
-revision the scanner misses the same INT002 overwrite inside a loop in
-ten combinations. Its current scope is direct function-body assignments.
-Expect exit 1 until these disagreements are resolved. The regression
-test permits only this documented gap and allows future improvements.
+pair requires correct classification of both modules. The regression test requires all 215 pairs to match exactly, including
+the ten combinations containing a loop-local overwrite.
 No benchmark result changes the scanner's production verdict.
 
 ## Roadmap

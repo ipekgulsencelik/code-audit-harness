@@ -66,7 +66,7 @@ prove SOLID compliance or test adequacy.
 | SOL009 | low | One uniform `if`/`elif` chain explicitly dispatches on at least three distinct simple type names for one subject |
 | SOL010 | low | A conventional inner layer directly calls an explicitly imported, recognized infrastructure client constructor or factory |
 | INT001 | medium | First statement after a direct return, raise, break or continue in the same statement suite |
-| INT002 | low | Consecutive direct function-body assignments of literal constants to the same simple local name |
+| INT002 | low | Consecutive local function or loop body assignments of literal constants to the same simple local name |
 | INT003 | medium | Direct list, dict, set or corresponding comprehension used as a function or lambda default argument |
 | TST001 | medium | Always-true assertion in a test (`assert True`, `assert 1 == 1`, `assertTrue(True)`, `assertEqual(1, 1)`) |
 | TST002 | high | Test function whose body is only `pass`, docstrings, constants or literal returns |
@@ -165,8 +165,11 @@ of compound statements. Recognized test files are skipped. It runs only
 with `--design-checks`, with no model, network or target execution.
 
 INT002 reviews consecutive single-target assignments of AST constants to
-one simple name in a direct function body (including async functions).
-The first store is reported. Module/class bodies, compound statement suites,
+one simple name directly in a function body or in the same local `for`,
+`async for` or `while` body. Nested loops are visited independently, including
+loops inside branches and handlers. No comparison spans iterations or suites.
+The first store is reported. Module/class bodies, direct statements of other
+suites (including loop `else` clauses),
 nonliteral expressions, annotated, chained, unpacking and attribute/subscript
 assignments, the discard name `_`, and names declared global/nonlocal anywhere
 in that function's AST are skipped. It does not infer liveness across
