@@ -176,21 +176,81 @@ def _uncalled_assertion(node: ast.AST) -> bool:
     return isinstance(receiver, ast.Name)
 
 
+_EXCEPTION_CONTEXTS = {
+    ("pytest", "raises"): (1, frozenset({"match", "check"})),
+    ("self", "assertRaises"): (1, frozenset({"msg"})),
+    ("self", "assertRaisesRegex"): (2, frozenset({"msg"})),
+}
+
+
+def _discarded_exception_context(node: ast.AST) -> bool:
+    """Recognize only direct calls with the context-manager argument shape."""
+    if not isinstance(node, ast.Expr) or not isinstance(node.value, ast.Call):
+        return False
+    call = node.value
+    func = call.func
+    if not isinstance(func, ast.Attribute) or not isinstance(func.value, ast.Name):
+        return False
+    shape = _EXCEPTION_CONTEXTS.get((func.value.id, func.attr))
+    if shape is None:
+        return False
+    arity, keywords = shape
+    return (len(call.args) == arity and not any(isinstance(arg, ast.Starred) for arg in call.args)
+            and all(kw.arg is not None and kw.arg in keywords for kw in call.keywords))
+
+
+def _handler_check(statement: ast.stmt) -> bool:
+    if isinstance(statement, (ast.Pass, ast.Assert)):
+        return True
+    if isinstance(statement, ast.Return):
+        return statement.value is None or (isinstance(statement.value, ast.Constant)
+                                           and statement.value.value is None)
+    if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call):
+        func = statement.value.func
+        return (isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name)
+                and func.value.id == "self" and func.attr in _CASE_ASSERTIONS)
+    return False
+
+
+def _unguarded_exception_test(node: ast.stmt) -> bool:
+    """A single operation may return normally without reaching the handler."""
+    if not isinstance(node, ast.Try) or node.orelse or node.finalbody:
+        return False
+    if len(node.handlers) != 1 or len(node.body) != 1 or not isinstance(node.body[0], ast.Expr):
+        return False
+    value = node.body[0].value
+    operation = value.value if isinstance(value, ast.Await) else value
+    if not isinstance(operation, ast.Call):
+        return False
+    func = operation.func
+    if isinstance(func, (ast.Name, ast.Attribute)):
+        name = func.id if isinstance(func, ast.Name) else func.attr
+        if name in {"fail", "raises"} or name in _CASE_ASSERTIONS or name in _MOCK_ASSERTIONS:
+            return False
+    handler = node.handlers[0]
+    return handler.type is not None and all(_handler_check(stmt) for stmt in handler.body)
+
+
 def test_function_violations(function):
-    """TST001–TST003 findings for one test function."""
+    """TST001–TST004 findings for one test function."""
     body = list(local_nodes(function))
     for item in body:
         if constant_assertion(item):
             yield "trivial_test", item.lineno
         elif _uncalled_assertion(item):
             yield "uncalled_assertion", item.lineno
+        elif _discarded_exception_context(item):
+            yield "missing_exception", item.lineno
+    last = function.body[-1]
+    if _unguarded_exception_test(last):
+        yield "missing_exception", last.lineno
     meaningful = any(isinstance(item, ast.Assert) and not constant_assertion(item) for item in body)
     if placeholder_body(function) and not meaningful:
         yield "empty_test", function.lineno
 
 
 def test_quality_violations(tree, path, is_test_file):
-    """Review constant assertions, placeholders and uncalled assertion methods."""
+    """Review placeholder tests, assertion usage and exception expectations."""
     if not is_test_file:
         return
     for node in ast.walk(tree):
