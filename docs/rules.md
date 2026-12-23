@@ -72,6 +72,7 @@ prove SOLID compliance or test adequacy.
 | TST002 | high | Test function whose body is only `pass`, docstrings, constants or literal returns |
 | TST003 | medium | A recognized assertion method appears alone or directly as the condition of a Python assert |
 | TST004 | medium | Discarded exception context or a terminal try block that may silently succeed |
+| TST005 | medium | Direct equality, identity or inclusive-order assertion comparing the same name or dotted attribute chain |
 
 TST003 runs under `--design-checks` inside sync or async `test_*` functions
 in recognized test files. Examples include `sender.assert_called_once`,
@@ -108,6 +109,22 @@ with pytest.raises(ValueError):
 Calls are matched by syntax. Aliases and more complex control flow can be
 missed. Tests that intentionally accept both outcomes may be flagged.
 Review intent before changing the test.
+
+TST005 uses the same opt-in test scope. It reviews direct assertions such as
+`assert result == result`, `assert obj.state is obj.state`, and
+`assert count >= count`. It also recognizes direct calls to `self.assertEqual`,
+`self.assertIs`, `self.assertGreaterEqual`, `self.assertLessEqual` with two
+positional operands, and `self.assertTrue` with a direct equivalent comparison.
+An optional positional or keyword `msg` is supported. Prefer an independent
+expected value, for example `assert result == expected`.
+
+This is a syntactic review signal, not a claim that every match always passes:
+custom comparison methods, non-reflexive values (such as NaN), dynamic
+attributes and intentional reflexivity tests can make these assertions meaningful.
+Calls, subscripts, chained or compound comparisons, literal-only checks
+(covered separately by TST001), strict comparisons and inequality are outside
+TST005. Aliases, custom assertion methods and equivalent but differently written
+references are not resolved. Review intent before changing a flagged test.
 
 The maintainability checks skip recognized test files. DES003 counts
 if, loops, with, try and match blocks, including async forms. An elif chain

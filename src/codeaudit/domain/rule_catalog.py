@@ -61,6 +61,8 @@ RULES = {
                                "Call the assertion method with the expected arguments and verify that the test can fail."),
     "missing_exception": Rule("TST004", Severity.MEDIUM, "Test may pass when the expected exception is not raised.",
                               "Wrap the operation in with pytest.raises(...) or with self.assertRaises(...) to require the exception."),
+    "self_comparison": Rule("TST005", Severity.MEDIUM, "Test compares the same reference on both sides of an assertion.",
+                            "Compare the observed result with an independent expected value or document an intentional reflexivity check."),
     "tests": Rule("QA001", Severity.HIGH, "No conventionally named Python test files found.", "Add tests or configure an independent test gate."),
 }
 
