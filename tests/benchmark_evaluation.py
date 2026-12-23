@@ -15,8 +15,10 @@ from codeaudit.domain.ast_rules import analyze_ast, default_strategies
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING or __package__:
+    from .benchmark_scenarios import scenarios
     from .test_ast_benchmark import BASELINE, CODEX, paired_cases, score
 else:
+    from benchmark_scenarios import scenarios
     from test_ast_benchmark import BASELINE, CODEX, paired_cases, score
 
 DESIGN = paired_cases((
@@ -40,16 +42,15 @@ DESIGN = paired_cases((
 ))
 
 CASES = BASELINE + CODEX + DESIGN
+EXTENDED = scenarios()
+FULL = CASES + EXTENDED
 EXPECTED = [sorted(labels) for _, _, labels in CASES]
-RULES = sorted(set().union(*EXPECTED))
-FIXTURES = [(path, source, sorted(labels)) for path, source, labels in CASES]
-DIGEST = hashlib.sha256(json.dumps(FIXTURES, separators=(",", ":")).encode()).hexdigest()
 STRATEGIES = default_strategies(True)
 
 
-def scan():
+def scan(cases=CASES):
     return [sorted({f.rule for f in analyze_ast(source, path, STRATEGIES)})
-            for path, source, _ in CASES]
+            for path, source, _ in cases]
 
 
 def metrics(expected, detected, size):
@@ -63,16 +64,17 @@ def metrics(expected, detected, size):
     return result
 
 
-def evaluate(rows):
-    if type(rows) is not list or len(rows) != len(CASES):
+def evaluate(rows, cases=CASES):
+    if type(rows) is not list or len(rows) != len(cases):
         raise ValueError("Expected a prediction row for every case")
     for row in rows:
         if (type(row) is not list or any(type(rule) is not str or not rule for rule in row)
                 or row != sorted(set(row))):
             raise ValueError("Expected sorted unique rule identifiers")
+    expected_rows = [sorted(labels) for _, _, labels in cases]
     predicted = {(i, rule) for i, row in enumerate(rows) for rule in row}
-    labels = {(i, rule) for i, row in enumerate(EXPECTED) for rule in row}
-    rules = sorted(set(RULES).union(*rows))
+    labels = {(i, rule) for i, row in enumerate(expected_rows) for rule in row}
+    rules = sorted(set().union(*expected_rows, *rows))
     per_rule = {rule: metrics({i for i, r in labels if r == rule},
                               {i for i, r in predicted if r == rule}, len(rows))
                 for rule in rules}
@@ -80,38 +82,68 @@ def evaluate(rows):
         "micro": metrics(labels, predicted, len(rows) * len(rules)),
         "by_rule": per_rule,
         "mismatches": [{"case": i, "expected": expected, "actual": actual}
-                       for i, (expected, actual) in enumerate(zip(EXPECTED, rows), 1)
+                       for i, (expected, actual) in enumerate(zip(expected_rows, rows), 1)
                        if expected != actual],
     }
 
 
-def measure(repeats):
+def corpus(suite):
+    if suite == "core":
+        return CASES
+    if suite == "full":
+        return FULL
+    raise ValueError("Unknown benchmark suite")
+
+
+def breakdown(rows):
+    boundary = len(CASES)
+    extra = rows[boundary:]
+    complete = sum(
+        set(extra[i]) == EXTENDED[i][2] and not extra[i + 1]
+        for i in range(0, len(extra), 2)
+    )
+    return {
+        "core": evaluate(rows[:boundary])["micro"],
+        "extension": evaluate(extra, EXTENDED)["micro"],
+        "pairs": len(extra) // 2,
+        "exact_pairs": complete,
+    }
+
+
+def measure(repeats, suite="core"):
+    cases = corpus(suite)
     if type(repeats) is not int or not 1 <= repeats <= 100:
         raise ValueError("Choose 1 to 100 timed passes")
     if tracemalloc.is_tracing():
         raise ValueError("Run without an existing allocation tracer")
-    reference = scan()
+    reference = scan(cases)
     times = []
     for _ in range(repeats):
         start = perf_counter_ns()
-        rows = scan()
+        rows = scan(cases)
         times.append(perf_counter_ns() - start)
         if rows != reference:
             raise ValueError("Predictions changed across timed passes")
     tracemalloc.start()
     try:
-        rows = scan()
+        rows = scan(cases)
         peak = tracemalloc.get_traced_memory()[1]
     finally:
         tracemalloc.stop()
     if rows != reference:
         raise ValueError("Predictions changed in memory pass")
+    fixtures = [(path, source, sorted(labels)) for path, source, labels in cases]
+    digest = hashlib.sha256(json.dumps(fixtures, separators=(",", ":")).encode()).hexdigest()
+    evaluation = evaluate(reference, cases)
+    for mismatch in evaluation["mismatches"]:
+        mismatch["path"] = cases[mismatch["case"] - 1][0]
     return {
-        "schema": "ast-design-v1", "corpus_sha256": DIGEST, "cases": len(CASES),
+        "schema": "ast-design-v1", "corpus_sha256": digest, "cases": len(cases),
+        "suite": suite, "breakdown": breakdown(reference) if suite == "full" else None,
         "python": platform.python_version(), "platform": platform.platform(),
         "machine": platform.machine(), "repeats": repeats,
         "median_ms": median(times) / 1_000_000, "peak_python_bytes": peak,
-        "predictions": reference, **evaluate(reference),
+        "predictions": reference, **evaluation,
     }
 
 
@@ -119,7 +151,7 @@ def compare(current, previous):
     if not isinstance(previous, dict) or any(previous.get(k) != current[k]
                                              for k in ("schema", "corpus_sha256")):
         raise ValueError("Incompatible schema or corpus")
-    old = evaluate(previous.get("predictions"))
+    old = evaluate(previous.get("predictions"), corpus(current["suite"]))
     if old["by_rule"].keys() != current["by_rule"].keys():
         raise ValueError("Rule universe changed")
     delta = {}
@@ -142,10 +174,11 @@ def compare(current, previous):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument("--suite", choices=("core", "full"), default="core")
     parser.add_argument("--baseline", type=Path)
     args = parser.parse_args(argv)
     try:
-        result = measure(args.repeats)
+        result = measure(args.repeats, args.suite)
         if args.baseline:
             previous = json.loads(args.baseline.read_text(encoding="utf-8"))
             result["delta"] = compare(result, previous)
