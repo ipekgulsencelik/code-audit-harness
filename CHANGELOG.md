@@ -8,6 +8,10 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Test Intelligence — conditional verification
+
+- Add opt-in medium-severity TST006 for a terminal conditional which may bypass all recognized assertions after simple local setup. Require a narrow syntactic guard and direct checks; preserve explicit alternatives and document limitations. No default gate change or runtime inference.
+
 ### Test Intelligence — independent expectations
 
 - Add opt-in medium-severity TST005 for direct assertions that compare the same name or dotted attribute reference. Recognize selected unittest methods, preserve TST001 literal handling, and avoid computed operands. Document intentional reflexivity and dynamic comparison limitations. No default gate or runtime execution change.

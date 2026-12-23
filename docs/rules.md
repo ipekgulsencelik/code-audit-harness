@@ -73,6 +73,7 @@ prove SOLID compliance or test adequacy.
 | TST003 | medium | A recognized assertion method appears alone or directly as the condition of a Python assert |
 | TST004 | medium | Discarded exception context or a terminal try block that may silently succeed |
 | TST005 | medium | Direct equality, identity or inclusive-order assertion comparing the same name or dotted attribute chain |
+| TST006 | medium | Assertions confined to a final top-level conditional with no alternate branch after simple setup |
 
 TST003 runs under `--design-checks` inside sync or async `test_*` functions
 in recognized test files. Examples include `sender.assert_called_once`,
@@ -125,6 +126,34 @@ Calls, subscripts, chained or compound comparisons, literal-only checks
 (covered separately by TST001), strict comparisons and inequality are outside
 TST005. Aliases, custom assertion methods and equivalent but differently written
 references are not resolved. Review intent before changing a flagged test.
+
+TST006 uses the same opt-in test scope. It flags a final top-level `if`
+with no `else` or `elif`, preceded only by string literals or simple local
+assignments, when its body consists of direct non-literal assertions or
+recognized unittest/mock assertion calls. The guard must be a simple name,
+dotted attribute, negation of either, a single comparison of such references
+or literals, or a false literal. For example:
+
+```python
+def test_total():
+    result = calculate()
+    if result:
+        assert result.amount == 42
+```
+
+If `result` is false, the assertion may never execute. If a result is required,
+assert that separately, then assert its amount without the conditional. If
+both outcomes are valid, test the expected behavior for each instead.
+
+Prior standalone calls, control flow, recognized checks in setup expressions,
+alternate branches, unconditional true literal guards, computed guards,
+explicit literal failure assertions and direct opposite-condition checks
+(using bare assertions or `self.assertTrue`/`self.assertFalse` in recognized
+forms) are excluded, including direct ordered pairs such as `<` / `>=`
+and `>` / `<=` with the same operands. This is a syntactic exclusion, not
+proof about custom ordering behavior or non-reflexive values. The rule does
+not infer types, values, call behavior or general path coverage. Valid conditional contracts and checks hidden inside setup calls
+may still produce findings; more complex skipped checks may be missed.
 
 The maintainability checks skip recognized test files. DES003 counts
 if, loops, with, try and match blocks, including async forms. An elif chain
