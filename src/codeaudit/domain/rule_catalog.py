@@ -59,6 +59,8 @@ RULES = {
     "empty_test": Rule("TST002", Severity.HIGH, "Test body contains only placeholders or literal returns.", "Implement an independent behavioral check or explicitly mark the test skipped."),
     "uncalled_assertion": Rule("TST003", Severity.MEDIUM, "Test references an assertion method without calling it.",
                                "Call the assertion method with the expected arguments and verify that the test can fail."),
+    "missing_exception": Rule("TST004", Severity.MEDIUM, "Test may pass when the expected exception is not raised.",
+                              "Wrap the operation in with pytest.raises(...) or with self.assertRaises(...) to require the exception."),
     "tests": Rule("QA001", Severity.HIGH, "No conventionally named Python test files found.", "Add tests or configure an independent test gate."),
 }
 

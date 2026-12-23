@@ -71,6 +71,7 @@ prove SOLID compliance or test adequacy.
 | TST001 | medium | Always-true assertion in a test (`assert True`, `assert 1 == 1`, `assertTrue(True)`, `assertEqual(1, 1)`) |
 | TST002 | high | Test function whose body is only `pass`, docstrings, constants or literal returns |
 | TST003 | medium | A recognized assertion method appears alone or directly as the condition of a Python assert |
+| TST004 | medium | Discarded exception context or a terminal try block that may silently succeed |
 
 TST003 runs under `--design-checks` inside sync or async `test_*` functions
 in recognized test files. Examples include `sender.assert_called_once`,
@@ -83,6 +84,30 @@ assertion names on a simple name or attribute chain. It does not resolve
 receiver types. Custom attributes sharing these names may produce false
 positives. Calls, callbacks, assigned references and computed receivers are
 outside this check. A clean result cannot prove that a test covers its target.
+
+TST004 uses the same opt-in test scope. It flags discarded calls to
+`pytest.raises`, `self.assertRaises` and `self.assertRaisesRegex` with
+context-manager arguments. Passing a callable, using a context manager
+or saving the result does not trigger this check.
+
+It also checks a final top-level `try` with one standalone call or awaited
+call and one typed handler containing only assertions, selected unittest
+checks, pass or an empty return. There must be no else or finally clause.
+Direct literal-false assertions (including empty collection literals and
+negated truthy constants) and literal failures in `self.assertTrue` or
+`self.assertFalse` (positional or named `expr`) are excluded, like explicit
+`self.fail()` calls.
+If the operation returns normally, the handler checks never run. For example,
+replace a final `try: parse(data)` / `except ValueError: pass` with
+
+```python
+with pytest.raises(ValueError):
+    parse(data)
+```
+
+Calls are matched by syntax. Aliases and more complex control flow can be
+missed. Tests that intentionally accept both outcomes may be flagged.
+Review intent before changing the test.
 
 The maintainability checks skip recognized test files. DES003 counts
 if, loops, with, try and match blocks, including async forms. An elif chain

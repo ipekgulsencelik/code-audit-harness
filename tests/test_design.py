@@ -113,3 +113,94 @@ class UncalledAssertionTest(unittest.TestCase):
                     code = main([tmp, "--design-checks", "--format", "json", "--fail-on", level])
                 self.assertEqual(code, expected)
                 self.assertEqual([item["rule"] for item in json.loads(output.getvalue())["findings"]], ["TST003"])
+
+
+class MissingExceptionTest(unittest.TestCase):
+    def lines(self, source, path="tests/test_parser.py", enabled=True):
+        return [f.line for f in analyze(source, path, enabled) if f.rule == "TST004"]
+
+    def test_terminal_handler_only_check(self):
+        source = ("def test_bad_input():\n    data = 'bad'\n    try:\n        parse(data)\n"
+                  "    except ValueError as error:\n        assert 'bad' in str(error)\n")
+        self.assertEqual(self.lines(source), [3])
+        self.assertFalse(self.lines(source, enabled=False))
+        self.assertFalse(self.lines(source, path="parser.py"))
+
+    def test_pass_and_return_handlers(self):
+        for action in ("pass", "return", "return None", "self.assertEqual(error.code, 2)"):
+            with self.subTest(action=action):
+                source = ("def test_parse(self):\n    try:\n        parse('bad')\n"
+                          f"    except (TypeError, ValueError) as error:\n        {action}\n")
+                self.assertEqual(self.lines(source), [2])
+
+    def test_async_exception(self):
+        source = ("async def test_missing():\n    try:\n        await client.fetch()\n"
+                  "    except api.NotFound:\n        return\n")
+        self.assertEqual(self.lines(source, "client_test.py"), [2])
+
+    def test_discarded_context_managers(self):
+        for call in ("pytest.raises(ValueError)", "pytest.raises(KeyError, match='id')",
+                     "self.assertRaises(TypeError)", "self.assertRaisesRegex(ValueError, 'bad', msg='id')"):
+            with self.subTest(call=call):
+                self.assertEqual(self.lines(f"def test_bad(self):\n    {call}\n    parse()"), [2])
+
+    def test_callable_forms_and_real_contexts(self):
+        for call in ("pytest.raises(ValueError, parse, data)", "self.assertRaises(KeyError, read)",
+                     "self.assertRaisesRegex(ValueError, 'bad', parse)", "pytest.raises(*args)",
+                     "self.assertRaises(ValueError, **kwargs)", "helper.raises(ValueError)",
+                     "pytest.raises(ValueError, **kwargs)"):
+            self.assertFalse(self.lines(f"def test_input(self):\n    {call}"))
+        for ctx in ("pytest.raises(ValueError)", "self.assertRaises(ValueError)"):
+            self.assertFalse(self.lines(f"def test_bad(self):\n    with {ctx}:\n        parse()"))
+
+    def test_explicit_guards_and_reraise(self):
+        for body in ("try:\n        parse()\n    except ValueError:\n        return\n    assert False",
+                     "try:\n        parse()\n    except ValueError:\n        pass\n    else:\n        self.fail()",
+                     "try:\n        parse()\n        pytest.fail()\n    except ValueError:\n        pass",
+                     "try:\n        parse()\n    except ValueError:\n        raise",
+                     "try:\n        parse()\n    except ValueError:\n        self.fail()",
+                     "try:\n        parse()\n    except ValueError:\n        pass\n    finally:\n        check()"):
+            self.assertFalse(self.lines("def test_guard(self):\n    " + body))
+
+    def test_handler_literal_failures_are_explicit_guards(self):
+        for check in ("assert False, 'unexpected exception'", "assert 0", "assert None",
+                      "assert ''", "assert []", "assert ()", "assert {}", "assert not True",
+                      "self.assertTrue(False)", "self.assertFalse(True)",
+                      "self.assertTrue([], msg='unexpected exception')",
+                      "self.assertTrue(expr=False)", "self.assertFalse(expr=True)",
+                      "self.assertTrue(msg='unexpected exception', expr=0)"):
+            with self.subTest(check=check):
+                source = ("def test_valid(self):\n    try:\n        parse('valid')\n"
+                          f"    except ValueError:\n        {check}\n")
+                self.assertFalse(self.lines(source))
+
+    def test_handler_nonfailure_assertions_are_still_detected(self):
+        for check in ("assert True", "assert error.code", "assert [value]",
+                      "self.assertTrue(error.ready)", "self.assertTrue(True)",
+                      "self.assertFalse(False)", "self.assertTrue(expr=True)",
+                      "self.assertFalse(expr=False)", "self.assertTrue(expr=error.ready)"):
+            with self.subTest(check=check):
+                source = ("def test_input(self):\n    try:\n        parse(data)\n"
+                          f"    except ValueError as error:\n        {check}\n")
+                self.assertEqual(self.lines(source), [2])
+
+    def test_helpers_and_scope_boundaries(self):
+        self.assertFalse(self.lines("def helper():\n    pytest.raises(ValueError)"))
+        self.assertFalse(self.lines("def test_x():\n    def helper():\n        pytest.raises(ValueError)\n    helper()"))
+        self.assertFalse(self.lines("def test_x():\n    ctx = pytest.raises(ValueError)\n    with ctx:\n        parse()"))
+
+    def test_failure_calls_are_not_an_operation_under_test(self):
+        for action in ("self.fail()", "pytest.fail()", "self.assertEqual(x, y)", "mock.assert_called_once()"):
+            source = f"def test_x(self):\n    try:\n        {action}\n    except ValueError:\n        pass"
+            self.assertFalse(self.lines(source))
+
+    def test_cli_threshold(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "test_bad.py"
+            path.write_text("def test_bad():\n    pytest.raises(ValueError)\n    parse()\n", encoding="utf-8")
+            for level, expected in (("high", 0), ("medium", 1)):
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    code = main([tmp, "--design-checks", "--format", "json", "--fail-on", level])
+                self.assertEqual(code, expected)
+                self.assertEqual([f["rule"] for f in json.loads(output.getvalue())["findings"]], ["TST004"])
