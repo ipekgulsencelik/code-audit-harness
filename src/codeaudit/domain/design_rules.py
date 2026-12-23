@@ -219,11 +219,19 @@ def _handler_assertion_call(call: ast.Call) -> bool:
         return False
     if func.value.id != "self" or func.attr not in _CASE_ASSERTIONS:
         return False
-    if func.attr in {"assertTrue", "assertFalse"} and call.args:
-        truth = _literal_truth(call.args[0])
+    if func.attr in {"assertTrue", "assertFalse"}:
+        operand = _truth_operand(call)
+        truth = _literal_truth(operand) if operand is not None else None
         if truth is not None and truth != (func.attr == "assertTrue"):
             return False
     return True
+
+
+def _truth_operand(call: ast.Call) -> ast.AST | None:
+    """Read the checked expression from unittest's positional or named form."""
+    if call.args:
+        return call.args[0]
+    return next((kw.value for kw in call.keywords if kw.arg == "expr"), None)
 
 
 def _handler_check(statement: ast.stmt) -> bool:
