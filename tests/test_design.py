@@ -59,3 +59,57 @@ class DesignTest(unittest.TestCase):
                 code = main([tmp, "--design-checks", "--format", "json"])
             self.assertEqual(code, 1)
             self.assertIn("TST002", {f["rule"] for f in json.loads(out.getvalue())["findings"]})
+
+
+class UncalledAssertionTest(unittest.TestCase):
+    def lines(self, source, path="tests/test_orders.py", enabled=True):
+        return [f.line for f in analyze(source, path, enabled) if f.rule == "TST003"]
+
+    def test_mock_method_without_call(self):
+        source = "def test_order(sender):\n    submit(sender)\n    sender.assert_called_once\n"
+        self.assertEqual(self.lines(source), [3])
+        self.assertEqual(self.lines(source, enabled=False), [])
+        self.assertEqual(self.lines(source, path="orders.py"), [])
+
+    def test_assert_on_bound_method(self):
+        source = "def test_write(client):\n    assert client.write.assert_called_with, 'missing write'\n"
+        self.assertEqual(self.lines(source, path="orders_test.py"), [2])
+
+    def test_async_mock(self):
+        source = ("async def test_order(client):\n    await submit(client)\n"
+                  "    client.send.assert_awaited_once_with\n    client.close.assert_not_awaited\n")
+        self.assertEqual(self.lines(source), [3, 4])
+
+    def test_unittest_method(self):
+        source = ("class OrderTest(unittest.TestCase):\n    def test_total(self):\n"
+                  "        if self.ready:\n            self.assertEqual\n")
+        self.assertEqual(self.lines(source), [4])
+
+    def test_calls_and_callbacks(self):
+        source = ("def test_total(self, sender):\n    sender.assert_called_once()\n"
+                  "    self.assertEqual(total(), 3)\n    callback = sender.assert_not_called\n"
+                  "    register(self.assertTrue)\n    assert sender.called\n"
+                  "    assert callable(sender.assert_called)\n")
+        self.assertFalse(self.lines(source))
+
+    def test_skip_helpers_and_nested_scopes(self):
+        source = ("def helper(sender):\n    sender.assert_called\n"
+                  "def test_order(sender):\n    def verify():\n        sender.assert_called_once\n"
+                  "    class Inner:\n        sender.assert_called\n    verify()\n")
+        self.assertFalse(self.lines(source))
+
+    def test_custom_names_and_computed_receivers(self):
+        source = ("def test_flags(obj):\n    obj.assert_valid\n    obj.assertEqual\n"
+                  "    factory().assert_called\n    assert obj.ready\n")
+        self.assertFalse(self.lines(source))
+
+    def test_cli_threshold(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "test_send.py"
+            path.write_text("def test_send(client):\n    client.assert_called_once\n", encoding="utf-8")
+            for level, expected in (("high", 0), ("medium", 1)):
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    code = main([tmp, "--design-checks", "--format", "json", "--fail-on", level])
+                self.assertEqual(code, expected)
+                self.assertEqual([item["rule"] for item in json.loads(output.getvalue())["findings"]], ["TST003"])
