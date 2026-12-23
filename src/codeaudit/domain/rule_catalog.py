@@ -63,6 +63,8 @@ RULES = {
                               "Wrap the operation in with pytest.raises(...) or with self.assertRaises(...) to require the exception."),
     "self_comparison": Rule("TST005", Severity.MEDIUM, "Test compares the same reference on both sides of an assertion.",
                             "Compare the observed result with an independent expected value or document an intentional reflexivity check."),
+    "conditional_test": Rule("TST006", Severity.MEDIUM, "Test may finish without reaching assertions in its final conditional branch.",
+                             "Require the intended precondition or verify both outcomes so the expected behavior cannot be silently skipped."),
     "tests": Rule("QA001", Severity.HIGH, "No conventionally named Python test files found.", "Add tests or configure an independent test gate."),
 }
 

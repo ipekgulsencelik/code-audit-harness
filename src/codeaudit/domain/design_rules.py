@@ -285,6 +285,138 @@ def _self_comparison_assertion(node: ast.AST) -> bool:
             and _same_reference(node.args[0], node.args[1]))
 
 
+_CONDITIONAL_UNARY_ASSERTIONS = frozenset({
+    "assertTrue", "assertFalse", "assertIsNone", "assertIsNotNone",
+})
+_CONDITIONAL_BINARY_ASSERTIONS = frozenset({
+    "assertEqual", "assertNotEqual", "assertIs", "assertIsNot", "assertGreater",
+    "assertGreaterEqual", "assertLess", "assertLessEqual", "assertIn", "assertNotIn",
+    "assertIsInstance", "assertNotIsInstance", "assertListEqual", "assertTupleEqual",
+    "assertDictEqual", "assertSetEqual", "assertSequenceEqual", "assertCountEqual",
+})
+_CONDITIONAL_ASSERTION_ARITIES = {
+    **dict.fromkeys(_CONDITIONAL_UNARY_ASSERTIONS, 1),
+    **dict.fromkeys(_CONDITIONAL_BINARY_ASSERTIONS, 2),
+}
+
+
+def _conditional_guard(node: ast.AST) -> bool:
+    """Only simple reference guards, comparisons, or a disabled literal branch."""
+    if _reference_path(node) is not None:
+        return True
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        return _reference_path(node.operand) is not None
+    if isinstance(node, ast.Constant):
+        return not bool(node.value)
+    return isinstance(node, ast.Compare) and _reference_comparison(node)
+
+
+def _reference_comparison(node: ast.Compare) -> bool:
+    if len(node.ops) != 1:
+        return False
+    left, right = node.left, node.comparators[0]
+    paths = (_reference_path(left), _reference_path(right))
+    return (any(paths) and paths[0] != paths[1]
+            and all(path is not None or isinstance(operand, ast.Constant)
+                    for path, operand in zip(paths, (left, right))))
+
+
+def _opposite_truth_check(left: ast.AST, right: ast.AST) -> bool:
+    return (isinstance(left, ast.UnaryOp) and isinstance(left.op, ast.Not)
+            and _same_reference(left.operand, right))
+
+
+_OPPOSITE_COMPARISONS = {
+    ast.Eq: ast.NotEq, ast.NotEq: ast.Eq, ast.Is: ast.IsNot, ast.IsNot: ast.Is,
+    ast.In: ast.NotIn, ast.NotIn: ast.In,
+}
+
+
+def _opposite_comparison(left: ast.AST, right: ast.AST) -> bool:
+    if not isinstance(left, ast.Compare) or not isinstance(right, ast.Compare):
+        return False
+    if len(left.ops) != 1 or len(right.ops) != 1:
+        return False
+    return (_OPPOSITE_COMPARISONS.get(type(left.ops[0])) is type(right.ops[0])
+            and ast.dump(left.left) == ast.dump(right.left)
+            and ast.dump(left.comparators[0]) == ast.dump(right.comparators[0]))
+
+
+def _opposite_condition(guard: ast.AST, test: ast.AST) -> bool:
+    """Exclude direct failure guards rather than inferring arbitrary logic."""
+    return (_opposite_truth_check(guard, test) or _opposite_truth_check(test, guard)
+            or _opposite_comparison(guard, test))
+
+
+def _contains_reference(node: ast.AST) -> bool:
+    return any(isinstance(part, ast.Name) for part in ast.walk(node))
+
+
+def _conditional_method_call(call: ast.Call, guard: ast.AST) -> bool:
+    """Recognize direct conventional assertions, not failure or context factories."""
+    func = call.func
+    if not isinstance(func, ast.Attribute) or _reference_path(func.value) is None:
+        return False
+    if func.attr in _MOCK_ASSERTIONS:
+        return True
+    if not isinstance(func.value, ast.Name) or func.value.id != "self":
+        return False
+    arity = _CONDITIONAL_ASSERTION_ARITIES.get(func.attr)
+    if arity is None or not _assertion_arguments(call, arity):
+        return False
+    return (any(_contains_reference(arg) for arg in call.args[:arity])
+            and not _truth_failure_guard(func.attr, call.args[0], guard))
+
+
+def _truth_failure_guard(method: str, operand: ast.AST, guard: ast.AST) -> bool:
+    if method == "assertTrue":
+        return _opposite_condition(guard, operand)
+    return method == "assertFalse" and ast.dump(guard) == ast.dump(operand)
+
+
+def _conditional_check(statement: ast.stmt, guard: ast.AST) -> bool:
+    if isinstance(statement, ast.Assert):
+        test = statement.test
+        return _contains_reference(test) and not _opposite_condition(guard, test)
+    return (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call)
+            and _conditional_method_call(statement.value, guard))
+
+
+def _setup_has_check(node: ast.AST) -> bool:
+    """Avoid guessing when a setup expression already invokes a known check."""
+    for part in ast.walk(node):
+        if not isinstance(part, ast.Call):
+            continue
+        func = part.func
+        if isinstance(func, (ast.Name, ast.Attribute)):
+            name = func.id if isinstance(func, ast.Name) else func.attr
+            if name in _CASE_ASSERTIONS or name in _MOCK_ASSERTIONS or name in {
+                "fail", "raises", "skip", "skipTest", "xfail",
+            }:
+                return True
+    return False
+
+
+def _conditional_setup(statement: ast.stmt) -> bool:
+    if isinstance(statement, ast.Assign):
+        return (all(isinstance(target, ast.Name) for target in statement.targets)
+                and not _setup_has_check(statement.value))
+    if isinstance(statement, ast.AnnAssign):
+        return (isinstance(statement.target, ast.Name) and statement.value is not None
+                and not _setup_has_check(statement.value))
+    return (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant)
+            and isinstance(statement.value.value, str))
+
+
+def _conditional_only_test(function) -> bool:
+    """TST006: a terminal if can bypass all recognized checks after simple setup."""
+    last = function.body[-1]
+    if not isinstance(last, ast.If) or last.orelse or not _conditional_guard(last.test):
+        return False
+    return (all(_conditional_setup(stmt) for stmt in function.body[:-1])
+            and all(_conditional_check(stmt, last.test) for stmt in last.body))
+
+
 _TEST_NODE_CHECKS = (
     ("trivial_test", constant_assertion),
     ("uncalled_assertion", _uncalled_assertion),
@@ -294,7 +426,7 @@ _TEST_NODE_CHECKS = (
 
 
 def test_function_violations(function):
-    """TST001–TST005 findings for one test function."""
+    """TST001–TST006 findings for one test function."""
     body = list(local_nodes(function))
     for item in body:
         for key, check in _TEST_NODE_CHECKS:
@@ -304,6 +436,8 @@ def test_function_violations(function):
     last = function.body[-1]
     if _unguarded_exception_test(last):
         yield "missing_exception", last.lineno
+    if _conditional_only_test(function):
+        yield "conditional_test", last.lineno
     meaningful = any(isinstance(item, ast.Assert) and not constant_assertion(item) for item in body)
     if placeholder_body(function) and not meaningful:
         yield "empty_test", function.lineno

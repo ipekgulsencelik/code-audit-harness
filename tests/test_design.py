@@ -259,3 +259,94 @@ class SelfComparisonTest(unittest.TestCase):
                     code = main([tmp, "--design-checks", "--format", "json", "--fail-on", level])
                 self.assertEqual(code, expected)
                 self.assertEqual([f["rule"] for f in json.loads(output.getvalue())["findings"]], ["TST005"])
+
+
+class ConditionalTest(unittest.TestCase):
+    def lines(self, source, path="tests/test_totals.py", enabled=True):
+        return [f.line for f in analyze(source, path, enabled) if f.rule == "TST006"]
+
+    def test_terminal_conditional_and_opt_in(self):
+        source = ("def test_total():\n    result = calculate()\n    if result:\n"
+                  "        assert result.amount == 42\n")
+        self.assertEqual(self.lines(source), [3])
+        self.assertFalse(self.lines(source, enabled=False))
+        self.assertFalse(self.lines(source, path="totals.py"))
+
+    def test_guards_and_async(self):
+        for guard in ("result", "result.ready", "not result.error", "result is not None",
+                      "result.status == 200", "result.status == expected", "False", "None"):
+            with self.subTest(guard=guard):
+                source = ("async def test_x():\n    'case'\n    result: Item = await fetch()\n"
+                          f"    if {guard}:\n        assert result.amount == 42")
+                self.assertEqual(self.lines(source, "client_test.py"), [4])
+
+    def test_unittest_and_mock_checks(self):
+        for check in ("self.assertEqual(result, expected)", "self.assertIsNotNone(result)",
+                      "self.assertTrue(result.ready, msg='ready')", "sender.assert_called_once()",
+                      "client.send.assert_awaited_once_with(data)"):
+            source = f"def test_x(self):\n    if result:\n        {check}"
+            self.assertEqual(self.lines(source), [2])
+
+    def test_multiple_assertions(self):
+        source = ("def test_x():\n    if result:\n        assert result.ready\n"
+                  "        assert result.amount == 42")
+        self.assertEqual(self.lines(source), [2])
+
+    def test_else_and_elif_excluded(self):
+        for branch in ("else:\n        assert result is None", "elif expected:\n        assert expected",
+                       "else:\n        pytest.fail('required')"):
+            source = f"def test_x():\n    if result:\n        assert result.ready\n    {branch}"
+            self.assertFalse(self.lines(source))
+
+    def test_prior_and_following_checks(self):
+        for prefix in ("    assert result\n", "    self.assertTrue(result)\n",
+                       "    verify(result)\n", "    checked = self.assertTrue(result)\n",
+                       "    checked = sender.assert_called_once()\n", "    if ready:\n        verify()\n"):
+            source = f"def test_x(self):\n{prefix}    if result:\n        assert result.ready"
+            self.assertFalse(self.lines(source))
+        self.assertFalse(self.lines("def test_x():\n    if result:\n        assert result.ready\n    verify()"))
+
+    def test_explicit_failure_guards(self):
+        for check in ("assert False", "assert not True", "self.assertTrue(False)",
+                      "self.fail('required')", "pytest.fail('required')", "assert not result"):
+            self.assertFalse(self.lines(f"def test_x(self):\n    if result:\n        {check}"))
+        self.assertFalse(self.lines("def test_x():\n    if not result:\n        assert result"))
+
+    def test_complementary_failure_guards(self):
+        for guard, check in (("not result", "self.assertTrue(result)"),
+                             ("result", "self.assertFalse(result)"),
+                             ("result is None", "assert result is not None"),
+                             ("result != expected", "self.assertTrue(result == expected)"),
+                             ("result is None", "self.assertFalse(result is None)")):
+            with self.subTest(guard=guard, check=check):
+                self.assertFalse(self.lines(f"def test_x(self):\n    if {guard}:\n        {check}"))
+
+    def test_excluded_guards(self):
+        for guard in ("True", "1", "check()", "values[i]", "x and y", "x == x", "x < y < z"):
+            self.assertFalse(self.lines(f"def test_x():\n    if {guard}:\n        assert result.ready"))
+
+    def test_nonassertion_and_context_body(self):
+        for operation in ("pass", "helper(result)", "self.assertRaises(ValueError)",
+                          "other.assertEqual(x, y)", "self.assertEqual(*args)",
+                          "with pytest.raises(ValueError):\n            f()",
+                          "assert result.ready\n        helper()"):
+            self.assertFalse(self.lines(f"def test_x(self):\n    if result:\n        {operation}"))
+
+    def test_helper_and_nested_scope_excluded(self):
+        self.assertFalse(self.lines("def helper():\n    if result:\n        assert result.ready"))
+        self.assertFalse(self.lines("def test_x():\n    def helper():\n        if result:\n            assert result.ready\n    helper()"))
+
+    def test_prior_complex_assignments_excluded(self):
+        for prefix in ("a, b = result", "obj.status = result", "value: str", "config[key] = result"):
+            self.assertFalse(self.lines(f"def test_x():\n    {prefix}\n    if result:\n        assert result.ready"))
+
+    def test_cli_threshold(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "test_total.py"
+            path.write_text("def test_total():\n    if result:\n        assert result.ready\n", encoding="utf-8")
+            for level, expected in (("high", 0), ("medium", 1)):
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    code = main([tmp, "--design-checks", "--format", "json", "--fail-on", level])
+                self.assertEqual(code, expected)
+                self.assertEqual([f["rule"] for f in json.loads(output.getvalue())["findings"]], ["TST006"])
