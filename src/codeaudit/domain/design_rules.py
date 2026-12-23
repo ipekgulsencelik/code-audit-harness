@@ -199,16 +199,43 @@ def _discarded_exception_context(node: ast.AST) -> bool:
             and all(kw.arg is not None and kw.arg in keywords for kw in call.keywords))
 
 
+def _literal_truth(node: ast.AST) -> bool | None:
+    """Recognize only constant truth values and empty collection literals."""
+    if isinstance(node, ast.Constant):
+        return bool(node.value)
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)) and not node.elts:
+        return False
+    if isinstance(node, ast.Dict) and not node.keys:
+        return False
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        if isinstance(node.operand, ast.Constant):
+            return not bool(node.operand.value)
+    return None
+
+
+def _handler_assertion_call(call: ast.Call) -> bool:
+    func = call.func
+    if not isinstance(func, ast.Attribute) or not isinstance(func.value, ast.Name):
+        return False
+    if func.value.id != "self" or func.attr not in _CASE_ASSERTIONS:
+        return False
+    if func.attr in {"assertTrue", "assertFalse"} and call.args:
+        truth = _literal_truth(call.args[0])
+        if truth is not None and truth != (func.attr == "assertTrue"):
+            return False
+    return True
+
+
 def _handler_check(statement: ast.stmt) -> bool:
-    if isinstance(statement, (ast.Pass, ast.Assert)):
+    if isinstance(statement, ast.Pass):
         return True
+    if isinstance(statement, ast.Assert):
+        return _literal_truth(statement.test) is not False
     if isinstance(statement, ast.Return):
         return statement.value is None or (isinstance(statement.value, ast.Constant)
                                            and statement.value.value is None)
     if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call):
-        func = statement.value.func
-        return (isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name)
-                and func.value.id == "self" and func.attr in _CASE_ASSERTIONS)
+        return _handler_assertion_call(statement.value)
     return False
 
 
@@ -329,6 +356,7 @@ def _opposite_truth_check(left: ast.AST, right: ast.AST) -> bool:
 _OPPOSITE_COMPARISONS = {
     ast.Eq: ast.NotEq, ast.NotEq: ast.Eq, ast.Is: ast.IsNot, ast.IsNot: ast.Is,
     ast.In: ast.NotIn, ast.NotIn: ast.In,
+    ast.Lt: ast.GtE, ast.GtE: ast.Lt, ast.Gt: ast.LtE, ast.LtE: ast.Gt,
 }
 
 

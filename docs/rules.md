@@ -95,6 +95,9 @@ or saving the result does not trigger this check.
 It also checks a final top-level `try` with one standalone call or awaited
 call and one typed handler containing only assertions, selected unittest
 checks, pass or an empty return. There must be no else or finally clause.
+Direct literal-false assertions (including empty collection literals and
+negated truthy constants) and literal failures in `self.assertTrue` or
+`self.assertFalse` are excluded, like explicit `self.fail()` calls.
 If the operation returns normally, the handler checks never run. For example,
 replace a final `try: parse(data)` / `except ValueError: pass` with
 
@@ -145,8 +148,10 @@ Prior standalone calls, control flow, recognized checks in setup expressions,
 alternate branches, unconditional true literal guards, computed guards,
 explicit literal failure assertions and direct opposite-condition checks
 (using bare assertions or `self.assertTrue`/`self.assertFalse` in recognized
-forms) are excluded. The rule does not infer types, values, call behavior or general
-path coverage. Valid conditional contracts and checks hidden inside setup calls
+forms) are excluded, including direct ordered pairs such as `<` / `>=`
+and `>` / `<=` with the same operands. This is a syntactic exclusion, not
+proof about custom ordering behavior or non-reflexive values. The rule does
+not infer types, values, call behavior or general path coverage. Valid conditional contracts and checks hidden inside setup calls
 may still produce findings; more complex skipped checks may be missed.
 
 The maintainability checks skip recognized test files. DES003 counts

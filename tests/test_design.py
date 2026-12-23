@@ -162,6 +162,25 @@ class MissingExceptionTest(unittest.TestCase):
                      "try:\n        parse()\n    except ValueError:\n        pass\n    finally:\n        check()"):
             self.assertFalse(self.lines("def test_guard(self):\n    " + body))
 
+    def test_handler_literal_failures_are_explicit_guards(self):
+        for check in ("assert False, 'unexpected exception'", "assert 0", "assert None",
+                      "assert ''", "assert []", "assert ()", "assert {}", "assert not True",
+                      "self.assertTrue(False)", "self.assertFalse(True)",
+                      "self.assertTrue([], msg='unexpected exception')"):
+            with self.subTest(check=check):
+                source = ("def test_valid(self):\n    try:\n        parse('valid')\n"
+                          f"    except ValueError:\n        {check}\n")
+                self.assertFalse(self.lines(source))
+
+    def test_handler_nonfailure_assertions_are_still_detected(self):
+        for check in ("assert True", "assert error.code", "assert [value]",
+                      "self.assertTrue(error.ready)", "self.assertTrue(True)",
+                      "self.assertFalse(False)"):
+            with self.subTest(check=check):
+                source = ("def test_input(self):\n    try:\n        parse(data)\n"
+                          f"    except ValueError as error:\n        {check}\n")
+                self.assertEqual(self.lines(source), [2])
+
     def test_helpers_and_scope_boundaries(self):
         self.assertFalse(self.lines("def helper():\n    pytest.raises(ValueError)"))
         self.assertFalse(self.lines("def test_x():\n    def helper():\n        pytest.raises(ValueError)\n    helper()"))
@@ -320,6 +339,21 @@ class ConditionalTest(unittest.TestCase):
                              ("result is None", "self.assertFalse(result is None)")):
             with self.subTest(guard=guard, check=check):
                 self.assertFalse(self.lines(f"def test_x(self):\n    if {guard}:\n        {check}"))
+
+    def test_opposing_ordered_failure_guards(self):
+        for guard, check in (("result < 0", "assert result >= 0"),
+                             ("result >= 0", "assert result < 0"),
+                             ("result > limit", "self.assertTrue(result <= limit)"),
+                             ("result <= limit", "self.assertTrue(result > limit)")):
+            with self.subTest(guard=guard, check=check):
+                self.assertFalse(self.lines(f"def test_x(self):\n    if {guard}:\n        {check}"))
+
+    def test_ordered_guards_with_distinct_expectations_still_reported(self):
+        for guard, check in (("result < 0", "assert result >= minimum"),
+                             ("result <= limit", "assert result < limit"),
+                             ("result > 0", "self.assertTrue(result >= minimum)")):
+            with self.subTest(guard=guard, check=check):
+                self.assertEqual(self.lines(f"def test_x(self):\n    if {guard}:\n        {check}"), [2])
 
     def test_excluded_guards(self):
         for guard in ("True", "1", "check()", "values[i]", "x and y", "x == x", "x < y < z"):
