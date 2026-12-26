@@ -1,0 +1,75 @@
+{
+  "schema": "historical-test-fixes-v1",
+  "label_status": "upstream_fix_and_provisional_line_review",
+  "selection": "Convenience sample of public fixes explicitly repairing nonempty tuple assertion defects; Python 3 parseable before/after revisions, exact line labels recorded before analyzer run. No representative or independently human-adjudicated coverage claim.",
+  "pairs": [
+    {
+      "project": "FlyDSL",
+      "repo": "ROCm/FlyDSL",
+      "path": "tests/kernels/test_gpu_with_rocir_coords.py",
+      "rule": "TST009",
+      "before": {
+        "commit": "8c6a7d5db6b42724a082e662bda4619b5bd00d2c",
+        "blob": "18dd2215c2dea6d29748b0b5c2bdf82f5e38b806",
+        "sha256": "e9b2f9f8b06be6a494de931c8bcc0c403a99911d47c0b6acc62e7ebda52dd8f0",
+        "expected_lines": [
+          119
+        ]
+      },
+      "after": {
+        "commit": "fbc5f2de450f9f9f574a33dc14d8dfb4f613a4fc",
+        "blob": "5267c99ec0c93b7ef5f9431ad852f9119dab128e",
+        "sha256": "f76e23d99c1a395ffb75566e983cd1d2c762af26a77c78ba55fa355c10628100",
+        "expected_lines": []
+      },
+      "rationale": "The upstream change removes the tuple around the comparison and diagnostic message after a pytest warning."
+    },
+    {
+      "project": "HeTu",
+      "repo": "Heerozh/HeTu",
+      "path": "tests/test_backend_session_basic.py",
+      "rule": "TST009",
+      "before": {
+        "commit": "4c2cdaefb54d5ab2339dddd9a1c3b9bc7e39c403",
+        "blob": "eda48e377ed4228e53d1adfabfc3946a6d6e19fe",
+        "sha256": "1b5f13081e7416dc14cf5d61c3bb3fd89f52823c8a8f77c773357ac231c97f13",
+        "expected_lines": [
+          190
+        ]
+      },
+      "after": {
+        "commit": "f651a6fe3785e29827dc9b8c7c7f8feaf819f2f3",
+        "blob": "a8be69e07ee93838051be76a7ca5809ff54d792e",
+        "sha256": "784f47832e1c6a68fe4acba7365f744f1b1b0ae89c34571cdf0fb4ec910b30ec",
+        "expected_lines": []
+      },
+      "rationale": "The upstream change separates the asynchronous lookup comparison from its diagnostic message instead of truth-checking a nonempty tuple."
+    },
+    {
+      "project": "gridmarthe",
+      "repo": "manlaya/gridmarthe",
+      "path": "tests/test_io_write_raster.py",
+      "rule": "TST009",
+      "before": {
+        "commit": "92a926b6064253299fe66ffb8f5a8cd30db7ddcd",
+        "blob": "54877ab1bc4393a88799d7678819d7d98fbc0151",
+        "sha256": "408e34e5b9dfa8b5b41bddcb140033f7333ddd487199b92527f523ccaff5a7cb",
+        "expected_lines": [
+          20,
+          35,
+          39,
+          49,
+          59,
+          63
+        ]
+      },
+      "after": {
+        "commit": "0e9a4daa44c64bf6bb813a3147739fbbb477a2c4",
+        "blob": "676c72793d2e6188a74295b3d87e146bda9e4ab8",
+        "sha256": "5d765cb650545840078de6272318d3837b9c17afc42aaa6622cab539a3ef1b02",
+        "expected_lines": []
+      },
+      "rationale": "The upstream change repairs six tuple assertions that were reported as always true by pytest; the fixes make file existence the actual asserted condition."
+    }
+  ]
+}
