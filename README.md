@@ -497,13 +497,54 @@ within-function interaction, runtime test adequacy, coverage or mutation
 effectiveness. Expected compiler warnings for the mistaken tuple assertion
 fixture may appear on stderr; JSON is written on stdout.
 
+### Real-project Test Intelligence calibration (9 files)
+
+The separate [pinned public-source manifest](tests/benchmark_real_projects.json)
+contains nine actual test files from packaging, Click and python-dateutil. The
+three shortest direct `tests/test_*.py` files (byte size, path tie-break) were
+selected in each project before running the scanner. Rule labels and rationales
+were assigned through an AI-assisted source review before scanning; they are
+**provisional, not independently human-adjudicated**. Do not combine them with
+synthetic benchmark scores or treat the small convenience sample as representative.
+
+Supply the exact files in a stable local directory arranged as
+`<sources>/<project>/<path>`, using the repository and full commit identifiers
+in the manifest. For example, a pre-existing local clone can supply a file
+from the pinned revision without checking out or importing that project:
+
+```sh
+mkdir -p /tmp/calibration/packaging/tests
+git -C /path/to/packaging show 219904a1428b96bf7031d11738dc45b42c241b2b:tests/test_musllinux.py > /tmp/calibration/packaging/tests/test_musllinux.py
+# Supply the other eight files in the same way using the manifest.
+PYTHONPATH=src python tests/benchmark_real_projects.py --sources /tmp/calibration > real-projects.json
+```
+
+The runner never downloads, imports or executes third-party test files, and none
+of their source is vendored in this repository. It verifies SHA-256 and Git blob
+identity, rejects missing, changed, oversized, symlinked or unparseable files,
+and reports the manifest digest. Supply trusted, non-concurrently modified
+local directories. The JSON output evaluates presence/absence of each of the
+ten TST rules per file even when a rule has no positive labels. Other findings
+are disclosed separately, not scored. A mismatch exits 1; invalid inputs
+exit 2 without a partial score; exact agreement exits 0.
+
+The initial calibration yielded 90 true-negative file/rule observations and
+zero false positives against the provisional labels. There are no labeled
+positive cases: precision and recall are undefined, and this is not evidence
+of real-world detection sensitivity. File-level presence does not measure
+line-level false positives, runtime test adequacy or defect severity. The next
+step is independent human adjudication and a broader set with confirmed
+positive and negative cases. This optional external calibration does not gate
+CI or change production verdicts; offline runner unit tests cover its behavior.
+
 ## Roadmap
 
 - Isolated test execution with restricted network, resource limits, hidden
   acceptance tests, coverage and mutation testing.
 - Semantic checks for generated code (hallucinated APIs), an evidence-backed
   independent reviewer and false-positive adjudication.
-- Extend synthetic benchmarks with independently labeled real-world examples.
+- Independently adjudicate and broaden the provisional real-project calibration,
+  including confirmed real-world positive cases.
 - Hardening for teams: signed reports, immutable policy and audit logs.
 
 ## License
