@@ -76,6 +76,7 @@ prove SOLID compliance or test adequacy.
 | TST006 | medium | Assertions confined to a final top-level conditional with no alternate branch after simple setup |
 | TST007 | medium | A simple top-level early-return guard may bypass later direct checks after local setup |
 | TST008 | medium | Direct checks in a simple test try are protected by a silent explicit AssertionError handler |
+| TST009 | medium | Positive truth check of a guaranteed nonempty container literal rather than its contents |
 
 TST003 runs under `--design-checks` inside sync or async `test_*` functions
 in recognized test files. Examples include `sender.assert_called_once`,
@@ -213,6 +214,29 @@ ordinary calls expected to raise, re-raises, explicit skips, and more complex
 handlers are outside its scope. The rule does not resolve exception or receiver
 types, aliases, or test intent; an intentionally caught assertion failure
 can be valid, and more complex suppression can be missed.
+
+TST009 uses the same opt-in test scope. It checks bare `assert`
+statements and direct conventional `self.assertTrue` calls (one positional
+operand with optional positional or keyword message, or named `expr` with
+optional `msg`). The checked expression must be a tuple, list, set or
+dictionary literal with at least one explicit non-starred element or explicit
+key. For example:
+
+```python
+def test_total():
+    result = calculate()
+    assert (result.amount == 42, "unexpected amount")
+```
+
+If the tuple is constructed successfully, it is truthy regardless of the
+comparison result. Write `assert result.amount == 42, "unexpected amount"`
+instead. Mixed unpacking with an explicit element or key is also covered;
+unpack-only containers may be empty and are excluded. Empty containers,
+comprehensions, constructors, variables, comparisons, negations and
+`assertFalse` are outside this rule. It does not duplicate TST001's constant
+scalar assertions or infer types or evaluate elements. Element evaluation can
+still raise, and deliberate checks of container construction or custom
+assertion methods can be valid; review intent before changing a test.
 
 The maintainability checks skip recognized test files. DES003 counts
 if, loops, with, try and match blocks, including async forms. An elif chain

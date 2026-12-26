@@ -632,16 +632,38 @@ def _swallowed_assertion_violations(function):
             yield "swallowed_assertion", handler.lineno
 
 
+def _nonempty_literal_container(node: ast.AST) -> bool:
+    """A literal guaranteed nonempty if evaluation succeeds, even with unpacking."""
+    if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+        return any(not isinstance(element, ast.Starred) for element in node.elts)
+    if isinstance(node, ast.Dict):
+        return any(key is not None for key in node.keys)
+    return False
+
+
+def _truthy_container_assertion(node: ast.AST) -> bool:
+    """TST009: a positive truth check of a guaranteed nonempty literal."""
+    if isinstance(node, ast.Assert):
+        return _nonempty_literal_container(node.test)
+    if not isinstance(node, ast.Call) or _reference_path(node.func) != ("self", "assertTrue"):
+        return False
+    if not (_assertion_arguments(node, 1) or _named_truth_arguments(node)):
+        return False
+    operand = _truth_operand(node)
+    return operand is not None and _nonempty_literal_container(operand)
+
+
 _TEST_NODE_CHECKS = (
     ("trivial_test", constant_assertion),
     ("uncalled_assertion", _uncalled_assertion),
     ("missing_exception", _discarded_exception_context),
     ("self_comparison", _self_comparison_assertion),
+    ("truthy_container_test", _truthy_container_assertion),
 )
 
 
 def test_function_violations(function):
-    """TST001–TST008 findings for one test function."""
+    """TST001–TST009 findings for one test function."""
     body = list(local_nodes(function))
     for item in body:
         for key, check in _TEST_NODE_CHECKS:
