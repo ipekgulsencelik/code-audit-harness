@@ -55,9 +55,9 @@ class HistoricalFixBenchmarkTests(unittest.TestCase):
     def test_committed_manifest(self):
         data = json.loads(benchmark.MANIFEST.read_text(encoding="utf-8"))
         pairs = benchmark.validate_manifest(data)
-        self.assertEqual(len(pairs), 3)
-        self.assertEqual(sum(len(p["before"]["expected_lines"]) for p in pairs), 8)
-        self.assertEqual({p["rule"] for p in pairs}, {"TST009"})
+        self.assertEqual(len(pairs), 5)
+        self.assertEqual(sum(len(p["before"]["expected_lines"]) for p in pairs), 11)
+        self.assertEqual({p["rule"] for p in pairs}, {"TST001", "TST009", "TST010"})
 
     def test_exact_before_after(self):
         result = self.run_benchmark()
@@ -65,6 +65,30 @@ class HistoricalFixBenchmarkTests(unittest.TestCase):
         self.assertEqual(result["matched_lines"], 1)
         self.assertEqual(result["missed_lines"], 0)
         self.assertEqual(result["unexpected_lines"], 0)
+
+    def test_coverage_does_not_treat_unobserved_rules_as_passing(self):
+        result = self.run_benchmark()
+        self.assertEqual(set(result["by_rule"]), {"TST001"})
+        self.assertEqual(result["by_rule"]["TST001"]["exact_pairs"], 1)
+        self.assertEqual(result["by_rule"]["TST001"]["matched_lines"], 1)
+        self.assertEqual(len(result["uncovered_rules"]), 9)
+        self.assertIn("TST009", result["uncovered_rules"])
+
+    def test_per_rule_aggregation_separates_exact_pairs_and_misses(self):
+        result = self.run_benchmark()
+        first = result["observations"][0]
+        second = deepcopy(first)
+        second["rule"] = "TST010"
+        second["exact"] = False
+        second["before"]["matched_lines"] = []
+        second["before"]["missed_lines"] = [2]
+        second["before"]["actual_lines"] = []
+        summary = benchmark.by_rule_summary([first, second])
+        self.assertEqual(summary["by_rule"]["TST001"]["matched_lines"], 1)
+        self.assertEqual(summary["by_rule"]["TST001"]["exact_pairs"], 1)
+        self.assertEqual(summary["by_rule"]["TST010"]["missed_lines"], 1)
+        self.assertEqual(summary["by_rule"]["TST010"]["exact_pairs"], 0)
+        self.assertEqual(len(summary["uncovered_rules"]), 8)
 
     def test_miss_and_unexpected_line_are_separate(self):
         self.pair["before"]["expected_lines"] = [1]
