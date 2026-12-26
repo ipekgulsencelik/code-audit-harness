@@ -67,6 +67,8 @@ RULES = {
                              "Require the intended precondition or verify both outcomes so the expected behavior cannot be silently skipped."),
     "early_return_test": Rule("TST007", Severity.MEDIUM, "Test may return successfully before reaching its assertions.",
                             "Assert the required precondition or explicitly skip or verify the early-return outcome."),
+    "swallowed_assertion": Rule("TST008", Severity.MEDIUM, "Test may silently suppress an assertion failure in an AssertionError handler.",
+                               "Let unexpected assertion failures propagate; use an explicit exception expectation for operations intended to raise."),
     "tests": Rule("QA001", Severity.HIGH, "No conventionally named Python test files found.", "Add tests or configure an independent test gate."),
 }
 

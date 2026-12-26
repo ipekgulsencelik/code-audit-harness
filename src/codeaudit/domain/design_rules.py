@@ -469,14 +469,14 @@ _EARLY_RETURN_COMPARISONS: dict[str, type[ast.cmpop]] = {
 }
 
 
+def _empty_return(statement: ast.stmt) -> bool:
+    return (isinstance(statement, ast.Return)
+            and (statement.value is None or isinstance(statement.value, ast.Constant)
+                 and statement.value.value is None))
+
+
 def _early_return_guard(node: ast.If) -> bool:
-    if node.orelse or len(node.body) != 1:
-        return False
-    statement = node.body[0]
-    if not isinstance(statement, ast.Return):
-        return False
-    if statement.value is not None and not (isinstance(statement.value, ast.Constant)
-                                            and statement.value.value is None):
+    if node.orelse or len(node.body) != 1 or not _empty_return(node.body[0]):
         return False
     truth = _literal_truth(node.test)
     return truth if truth is not None else _conditional_guard(node.test)
@@ -567,6 +567,71 @@ def _conditional_early_return(function) -> int | None:
     return None
 
 
+def _literal_truth_failure(call: ast.Call) -> bool:
+    """Recognize explicit false unary unittest checks, without invoking them."""
+    func = call.func
+    if not isinstance(func, ast.Attribute) or _reference_path(func.value) != ("self",):
+        return False
+    if func.attr not in {"assertTrue", "assertFalse"}:
+        return False
+    if not (_assertion_arguments(call, 1) or _named_truth_arguments(call)):
+        return False
+    operand = _truth_operand(call)
+    truth = _literal_truth(operand) if operand is not None else None
+    return truth is not None and truth != (func.attr == "assertTrue")
+
+
+def _swallowed_check(statement: ast.stmt) -> bool:
+    if isinstance(statement, ast.Assert):
+        return not constant_assertion(statement) and _literal_truth(statement.test) is not True
+    if not isinstance(statement, ast.Expr) or not isinstance(statement.value, ast.Call):
+        return False
+    return _early_test_check(statement) or _literal_truth_failure(statement.value)
+
+
+def _silent_assertion_handler(handler: ast.ExceptHandler) -> bool:
+    """Only an explicit AssertionError catch with one silent terminator/no-op."""
+    if handler.type is None or _reference_path(handler.type) not in {
+        ("AssertionError",), ("builtins", "AssertionError"),
+    }:
+        return False
+    if len(handler.body) != 1:
+        return False
+    statement = handler.body[0]
+    return (isinstance(statement, ast.Pass) or _empty_return(statement)
+            or isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant)
+            and statement.value.value is Ellipsis)
+
+
+def _assertion_only_suite(statements: list[ast.stmt]) -> bool:
+    found_check = False
+    for statement in statements:
+        if _swallowed_check(statement):
+            found_check = True
+        elif not _conditional_setup(statement):
+            return False
+    return found_check
+
+
+def _swallowed_assertion_handler(statement: ast.stmt) -> ast.ExceptHandler | None:
+    """A simple try suite protects direct checks but silently absorbs failures."""
+    if not isinstance(statement, ast.Try) or statement.orelse or statement.finalbody:
+        return None
+    if len(statement.handlers) != 1 or not _silent_assertion_handler(statement.handlers[0]):
+        return None
+    if not _assertion_only_suite(statement.body):
+        return None
+    return statement.handlers[0]
+
+
+def _swallowed_assertion_violations(function):
+    """TST008: report one finding per direct try with a silent assertion handler."""
+    for statement in function.body:
+        handler = _swallowed_assertion_handler(statement)
+        if handler is not None:
+            yield "swallowed_assertion", handler.lineno
+
+
 _TEST_NODE_CHECKS = (
     ("trivial_test", constant_assertion),
     ("uncalled_assertion", _uncalled_assertion),
@@ -576,7 +641,7 @@ _TEST_NODE_CHECKS = (
 
 
 def test_function_violations(function):
-    """TST001–TST007 findings for one test function."""
+    """TST001–TST008 findings for one test function."""
     body = list(local_nodes(function))
     for item in body:
         for key, check in _TEST_NODE_CHECKS:
@@ -584,6 +649,7 @@ def test_function_violations(function):
                 yield key, item.lineno
                 break
     yield from _test_suite_violations(function, body)
+    yield from _swallowed_assertion_violations(function)
 
 
 def _test_suite_violations(function, body):

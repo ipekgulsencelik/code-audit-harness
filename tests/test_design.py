@@ -489,3 +489,113 @@ class EarlyReturnTest(unittest.TestCase):
                     code = main([tmp, "--design-checks", "--format", "json", "--fail-on", level])
                 self.assertEqual(code, expected)
                 self.assertEqual([f["rule"] for f in json.loads(output.getvalue())["findings"]], ["TST007"])
+
+
+class SwallowedAssertionTest(unittest.TestCase):
+    def lines(self, source, path="tests/test_totals.py", enabled=True):
+        return [f.line for f in analyze(source, path, enabled) if f.rule == "TST008"]
+
+    def test_assertion_failure_and_opt_in(self):
+        source = ("def test_total():\n    result = calculate()\n    try:\n"
+                  "        assert result.amount == 42\n    except AssertionError:\n        pass\n")
+        self.assertEqual(self.lines(source), [5])
+        self.assertFalse(self.lines(source, enabled=False))
+        self.assertFalse(self.lines(source, path="totals.py"))
+
+    def test_explicit_silent_handler_forms(self):
+        for action in ("pass", "...", "return", "return None"):
+            for exception in ("AssertionError", "builtins.AssertionError", "AssertionError as err"):
+                with self.subTest(action=action, exception=exception):
+                    source = (f"async def test_x():\n    try:\n        assert result.ready\n"
+                              f"    except {exception}:\n        {action}")
+                    self.assertEqual(self.lines(source, "client_test.py"), [4])
+
+    def test_unittest_mock_and_named_truth_checks(self):
+        for check in ("self.assertEqual(actual, expected)", "self.assertTrue(actual)",
+                      "self.assertTrue(expr=actual, msg='ready')", "self.assertFalse(expr=error)",
+                      "sender.assert_called_once()", "client.send.assert_awaited_once_with(data)"):
+            with self.subTest(check=check):
+                self.assertEqual(self.lines(f"def test_x(self):\n    try:\n        {check}\n"
+                                            "    except AssertionError:\n        pass"), [4])
+
+    def test_literal_failures(self):
+        for check in ("assert False", "assert 0", "assert []", "assert not True",
+                      "self.assertTrue(False)", "self.assertFalse(True)",
+                      "self.assertTrue(expr=False)", "self.assertFalse(expr=True, msg='failure')"):
+            with self.subTest(check=check):
+                self.assertEqual(self.lines(f"def test_x(self):\n    try:\n        {check}\n"
+                                            "    except AssertionError:\n        pass"), [4])
+
+    def test_one_finding_for_multiple_checks(self):
+        source = ("def test_x():\n    try:\n        value = fetch()\n        assert value.ready\n"
+                  "        assert value.amount == 42\n    except AssertionError:\n        pass")
+        self.assertEqual(self.lines(source), [6])
+
+    def test_nonterminal_and_multiple_direct_tries(self):
+        source = ("def test_x():\n    try:\n        assert x.ready\n"
+                  "    except AssertionError:\n        pass\n    assert y.ready\n"
+                  "    try:\n        assert z.ready\n    except AssertionError:\n        return None")
+        self.assertEqual(self.lines(source), [4, 9])
+
+    def test_expected_exception_calls_excluded(self):
+        for operation in ("parse(data)", "await parse(data)", "operation.assertRaises(ValueError)",
+                          "value = parse(data)", "verify(result)\n        assert result.ready"):
+            source = (f"async def test_x():\n    try:\n        {operation}\n"
+                      "    except AssertionError:\n        pass")
+            self.assertFalse(self.lines(source))
+        self.assertFalse(self.lines("def test_x():\n    with pytest.raises(AssertionError):\n        parse(data)"))
+
+    def test_broad_and_unrelated_handlers_excluded(self):
+        for exception in ("", " Exception", " BaseException", " ValueError", " errors.AssertionError",
+                          " (AssertionError, ValueError)", " alias"):
+            with self.subTest(exception=exception):
+                source = (f"def test_x():\n    try:\n        assert value.ready\n"
+                          f"    except{exception}:\n        pass")
+                self.assertFalse(self.lines(source))
+        result = analyze("def test_x():\n    try:\n        assert value.ready\n"
+                         "    except Exception:\n        pass", "test_x.py", True)
+        self.assertEqual([f.rule for f in result], ["REL001"])
+
+    def test_non_silent_handlers_excluded(self):
+        for action in ("raise", "raise ValueError()", "pytest.skip('unavailable')", "self.fail('bad')",
+                       "log.error('bad')", "assert error", "return value", "pass\n        pass"):
+            with self.subTest(action=action):
+                source = (f"def test_x(self):\n    try:\n        assert result.ready\n"
+                          f"    except AssertionError:\n        {action}")
+                self.assertFalse(self.lines(source))
+
+    def test_alternate_clauses_and_exception_groups_excluded(self):
+        prefix = ("def test_x():\n    try:\n        assert result.ready\n"
+                  "    except AssertionError:\n        pass\n")
+        for suffix in ("    else:\n        assert other\n", "    finally:\n        cleanup()\n",
+                       "    except ValueError:\n        pass\n"):
+            self.assertFalse(self.lines(prefix + suffix))
+        self.assertFalse(self.lines(prefix.replace("except ", "except* ")))
+
+    def test_trivial_assertions_and_unsupported_calls_excluded(self):
+        for check in ("assert True", "assert 1 == 1", "self.assertTrue(True)", "self.assertFalse(False)",
+                      "self.assertRaises(ValueError)", "self.assertTrue(expr=False, **kwargs)",
+                      "self.assertTrue(*args)", "other.assertTrue(False)", "self.assertTrue"):
+            with self.subTest(check=check):
+                source = (f"def test_x(self):\n    try:\n        {check}\n"
+                          "    except AssertionError:\n        pass")
+                self.assertFalse(self.lines(source))
+
+    def test_nested_and_non_test_scopes_excluded(self):
+        body = "    try:\n        assert value.ready\n    except AssertionError:\n        pass"
+        self.assertFalse(self.lines("def helper():\n" + body))
+        nested = "\n".join("    " + line for line in body.splitlines())
+        self.assertFalse(self.lines("def test_x():\n    def helper():\n" + nested + "\n    helper()"))
+        self.assertFalse(self.lines("def test_x():\n    if ready:\n" + nested))
+
+    def test_cli_threshold(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "test_total.py"
+            path.write_text("def test_x():\n    try:\n        assert result.ready\n"
+                            "    except AssertionError:\n        pass\n", encoding="utf-8")
+            for level, expected in (("high", 0), ("medium", 1)):
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    code = main([tmp, "--design-checks", "--format", "json", "--fail-on", level])
+                self.assertEqual(code, expected)
+                self.assertEqual([f["rule"] for f in json.loads(output.getvalue())["findings"]], ["TST008"])
