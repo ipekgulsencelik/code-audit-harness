@@ -75,6 +75,7 @@ prove SOLID compliance or test adequacy.
 | TST005 | medium | Direct equality, identity or inclusive-order assertion comparing the same name or dotted attribute chain |
 | TST006 | medium | Assertions confined to a final top-level conditional with no alternate branch after simple setup |
 | TST007 | medium | A simple top-level early-return guard may bypass later direct checks after local setup |
+| TST008 | medium | Direct checks in a simple test try are protected by a silent explicit AssertionError handler |
 
 TST003 runs under `--design-checks` inside sync or async `test_*` functions
 in recognized test files. Examples include `sender.assert_called_once`,
@@ -184,6 +185,34 @@ return are outside TST007.
 This is a review signal, not path-coverage proof: intentional conditional
 contracts, dynamic comparisons and hidden setup-call checks can affect intent;
 more complex control flow and unrecognized assertion forms may be missed.
+
+TST008 uses the same opt-in test scope. It reviews each top-level
+`try` in a test where the body consists only of simple local setup and direct
+recognized checks, with at least one such check. Supported checks include
+nontrivial bare asserts (and literal failure asserts), selected unittest
+and mock checks, and explicit literal failures in unary unittest truth
+checks. The sole handler must catch `AssertionError` or
+`builtins.AssertionError` directly and contain only `pass`, `...`, `return`
+or `return None`. The try must have no else or finally clause.
+
+```python
+def test_total():
+    result = calculate()
+    try:
+        assert result.amount == 42
+    except AssertionError:
+        pass
+```
+
+A wrong amount may cause this test to pass. Let the assertion failure
+propagate instead. If an operation is actually expected to raise, verify it
+using `pytest.raises` or `self.assertRaises`. TST008 reports once at the
+handler line even when several assertions are protected by it. Broader catches
+(some are already reviewed by REL001), tuple handlers, nested try statements,
+ordinary calls expected to raise, re-raises, explicit skips, and more complex
+handlers are outside its scope. The rule does not resolve exception or receiver
+types, aliases, or test intent; an intentionally caught assertion failure
+can be valid, and more complex suppression can be missed.
 
 The maintainability checks skip recognized test files. DES003 counts
 if, loops, with, try and match blocks, including async forms. An elif chain

@@ -8,6 +8,10 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Test Intelligence — swallowed assertion failures
+
+- Add opt-in medium-severity TST008 for direct checks in a simple top-level try whose sole explicit AssertionError handler silently passes or returns. Keep broader catches, expected-exception operations and complex handlers outside this heuristic. No default gate or execution change.
+
 ### Test Intelligence — early return verification
 
 - Add opt-in medium-severity TST007 for a simple early-return guard that may bypass all recognized later assertions. Preserve explicit skips, prior checks, the narrower conditional-return scope and recognized early-success/failure contracts. No default gate change or runtime inference.
