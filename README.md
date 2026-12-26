@@ -270,7 +270,7 @@ score.
 | PY001 | high | Syntax errors |
 | QA001 | high | No test file found (only with `--require-tests`) |
 
-Design (`ARC001`, `DES001`–`DES003`, `DEBT001`, `SOL001`, `SOL002`, `SOL003`, `SOL004`, `SOL005`, `SOL006`, `SOL007`, `SOL008`, `SOL009`, `SOL010`, `INT001`, `INT002`, `INT003`, `TST001`, `TST002`, `TST003`, `TST004`, `TST005`, `TST006`, `TST007`, `TST008`), module-graph
+Design (`ARC001`, `DES001`–`DES003`, `DEBT001`, `SOL001`, `SOL002`, `SOL003`, `SOL004`, `SOL005`, `SOL006`, `SOL007`, `SOL008`, `SOL009`, `SOL010`, `INT001`, `INT002`, `INT003`, `TST001`, `TST002`, `TST003`, `TST004`, `TST005`, `TST006`, `TST007`, `TST008`, `TST009`), module-graph
 (`ARC002`, `ARC003`, `MOD001`; `INT004` with design checks), engine (`RUFF-*`, `BANDIT-*`, `MYPY-*`) and
 dependency (`DEP-*`) rules are opt-in. See the full
 [rule catalog](docs/rules.md).
@@ -302,6 +302,8 @@ TST007 reviews simple early-return guards that may bypass later assertions;
 require the precondition, verify the alternative outcome or explicitly skip.
 TST008 reviews direct assertions protected by a silent `AssertionError` handler;
 let failed assertions propagate or use an explicit expected-exception test.
+TST009 reviews positive truth checks of guaranteed nonempty container literals,
+such as `assert (condition, "message")`; use `assert condition, "message"` instead.
 INT003 reviews direct mutable literal and comprehension defaults that can
 share state across function calls. It does not infer whether sharing is intended.
 With both `--design-checks` and `--graph-policy`, INT004 reviews modules with

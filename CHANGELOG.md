@@ -8,6 +8,10 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Test Intelligence — nonempty container truth checks
+
+- Add opt-in medium-severity TST009 for bare assertions and direct unittest assertTrue calls that truth-check guaranteed nonempty tuple, list, set or dictionary literals. Require at least one explicit element or key; exclude unpack-only containers, computed containers and independent comparisons. No default gate or execution change.
+
 ### Test Intelligence — swallowed assertion failures
 
 - Add opt-in medium-severity TST008 for direct checks in a simple top-level try whose sole explicit AssertionError handler silently passes or returns. Keep broader catches, expected-exception operations and complex handlers outside this heuristic. No default gate or execution change.

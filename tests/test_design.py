@@ -599,3 +599,98 @@ class SwallowedAssertionTest(unittest.TestCase):
                     code = main([tmp, "--design-checks", "--format", "json", "--fail-on", level])
                 self.assertEqual(code, expected)
                 self.assertEqual([f["rule"] for f in json.loads(output.getvalue())["findings"]], ["TST008"])
+
+
+class TruthyContainerAssertionTest(unittest.TestCase):
+    def lines(self, source, path="tests/test_totals.py", enabled=True):
+        return [f.line for f in analyze(source, path, enabled) if f.rule == "TST009"]
+
+    def test_mistaken_tuple_and_opt_in(self):
+        source = 'def test_total():\n    result = calculate()\n    assert (result.amount == 42, "amount")'
+        self.assertEqual(self.lines(source), [3])
+        self.assertFalse(self.lines(source, enabled=False))
+        self.assertFalse(self.lines(source, path="totals.py"))
+
+    def test_literal_container_shapes(self):
+        for expression in ("(False,)", "(value, other)", "[False]", "[value, other]",
+                           "{False}", "{value, other}", "{'ready': False}", "{key: value}"):
+            with self.subTest(expression=expression):
+                self.assertEqual(self.lines(f"def test_x():\n    assert {expression}"), [2])
+
+    def test_mixed_unpacking_has_explicit_element(self):
+        for expression in ("(*items, False)", "[*items, False]", "{*items, False}",
+                           "{**mapping, 'ready': False}", "{'ready': False, **mapping}"):
+            with self.subTest(expression=expression):
+                self.assertEqual(self.lines(f"def test_x():\n    assert {expression}"), [2])
+
+    def test_empty_or_unpack_only_containers_excluded(self):
+        for expression in ("()", "[]", "{}", "(*items,)", "[*items]", "{*items}", "{**mapping}",
+                           "[*first, *second]", "{**first, **second}"):
+            with self.subTest(expression=expression):
+                self.assertFalse(self.lines(f"def test_x():\n    assert {expression}"))
+
+    def test_computed_and_comparison_conditions_excluded(self):
+        for expression in ("value", "tuple(items)", "list(items)", "set(items)", "dict(items)",
+                           "[item for item in items]", "{item for item in items}",
+                           "{item: item for item in items}", "(item for item in items)",
+                           "[value] == expected", "value in [expected]", "[value][0]",
+                           "not [value]", "[value] and ready"):
+            with self.subTest(expression=expression):
+                self.assertFalse(self.lines(f"def test_x():\n    assert {expression}"))
+
+    def test_real_assert_message_excluded(self):
+        source = 'def test_x():\n    assert result.ready, "not ready"\n    assert (result.ready)'
+        self.assertFalse(self.lines(source))
+
+    def test_direct_unittest_assert_true_shapes(self):
+        for check in ("self.assertTrue((condition, message))",
+                      "self.assertTrue([condition], 'ready')",
+                      "self.assertTrue({condition}, msg='ready')",
+                      "self.assertTrue(expr={'ready': condition})",
+                      "self.assertTrue(msg='ready', expr=(False,))"):
+            with self.subTest(check=check):
+                self.assertEqual(self.lines(f"def test_x(self):\n    {check}"), [2])
+
+    def test_unittest_unsupported_shapes_and_receivers_excluded(self):
+        for check in ("self.assertFalse([condition])", "self.assertEqual([value], expected)",
+                      "self.assertTrue([])", "self.assertTrue([*items])", "self.assertTrue(condition)",
+                      "self.assertTrue(condition, [message])", "self.assertTrue(*[condition])",
+                      "self.assertTrue([condition], **kwargs)", "self.assertTrue(expr=[condition], **kwargs)",
+                      "self.assertTrue([condition], expr=[other])", "self.assertTrue([condition], unexpected=message)",
+                      "other.assertTrue([condition])", "self.helper.assertTrue([condition])",
+                      "assertTrue([condition])", "self.assertTrue(expr=condition, msg=[message])"):
+            with self.subTest(check=check):
+                self.assertFalse(self.lines(f"def test_x(self):\n    {check}"))
+
+    def test_existing_constant_rule_not_duplicated(self):
+        source = ("def test_x(self):\n    assert True\n    self.assertTrue(True)\n"
+                  "    assert (False,)\n    self.assertTrue([False])")
+        self.assertEqual([f.rule for f in analyze(source, "tests/test_x.py", True)],
+                         ["TST001", "TST001", "TST009", "TST009"])
+
+    def test_async_and_nested_local_blocks(self):
+        source = ("async def test_x():\n    if ready:\n        assert [False]\n"
+                  "    for value in items:\n        assert (value, 'message')")
+        self.assertEqual(self.lines(source, "client_test.py"), [3, 5])
+
+    def test_helper_and_nested_definition_excluded(self):
+        self.assertFalse(self.lines("def helper():\n    assert (value, 'message')"))
+        source = ("def test_x():\n    def helper():\n        assert (value, 'message')\n"
+                  "    helper()")
+        self.assertFalse(self.lines(source))
+
+    def test_multiple_occurrences_reported_at_assertions(self):
+        source = ("def test_x(self):\n    assert [ready]\n"
+                  "    self.assertTrue(\n        (ready, message),\n    )\n    assert {'ready': ready}")
+        self.assertEqual(self.lines(source), [2, 3, 6])
+
+    def test_cli_threshold(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "test_total.py"
+            path.write_text("def test_x():\n    assert (result.ready, 'ready')\n", encoding="utf-8")
+            for level, expected in (("high", 0), ("medium", 1)):
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    code = main([tmp, "--design-checks", "--format", "json", "--fail-on", level])
+                self.assertEqual(code, expected)
+                self.assertEqual([f["rule"] for f in json.loads(output.getvalue())["findings"]], ["TST009"])

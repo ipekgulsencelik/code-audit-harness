@@ -69,6 +69,8 @@ RULES = {
                             "Assert the required precondition or explicitly skip or verify the early-return outcome."),
     "swallowed_assertion": Rule("TST008", Severity.MEDIUM, "Test may silently suppress an assertion failure in an AssertionError handler.",
                                "Let unexpected assertion failures propagate; use an explicit exception expectation for operations intended to raise."),
+    "truthy_container_test": Rule("TST009", Severity.MEDIUM, "Test truth-checks a nonempty container literal rather than its contents.",
+                                  "Assert the actual condition separately; for assert messages use assert condition, message without a surrounding tuple."),
     "tests": Rule("QA001", Severity.HIGH, "No conventionally named Python test files found.", "Add tests or configure an independent test gate."),
 }
 
