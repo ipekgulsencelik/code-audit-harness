@@ -8,6 +8,10 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Test Intelligence — labeled regression benchmark
+
+- Add a separate 500-case synthetic benchmark for TST001–TST010: 50 named flagged/control pairs and 100 four-way mixed-rule groups. Expose the suite through the existing repeatable JSON evaluator, per-rule/micro scores, exact group counts, corpus digest and baseline comparison; verify labels and opt-in behavior in the regression suite and publish CI evidence. Keep core/full corpora and the production gate unchanged. This is not independently adjudicated or real-world accuracy evidence.
+
 ### Test Intelligence — literal-masked Boolean assertions
 
 - Add opt-in medium-severity TST010 for direct positive OR checks with a truthy literal, negative AND checks with a falsey literal, and a single outer not that reverses the required truth. Support bare asserts and conventional unittest truth-check calls; preserve meaningful alternatives and avoid deeper Boolean inference. No default gate or execution change.

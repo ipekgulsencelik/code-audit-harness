@@ -148,3 +148,109 @@ class ExtendedEvaluationTest(unittest.TestCase):
         self.assertEqual(bench.compare(report, report)["changed_cases"], [])
         with self.assertRaises(ValueError):
             bench.compare(report, {"schema": report["schema"], "corpus_sha256": "core"})
+
+
+class TestIntelligenceEvaluationTest(unittest.TestCase):
+    current: dict
+
+    @classmethod
+    def setUpClass(cls):
+        import warnings
+
+        # The deliberately malformed tuple-assert fixture emits a compiler
+        # warning; keep the test log focused without changing the scanner.
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message="assertion is always true, perhaps remove parentheses",
+                                    category=SyntaxWarning)
+            cls.current = bench.measure(1, "test-intelligence")
+
+    def test_frozen_corpus_and_complete_metrics(self):
+        result = self.current
+        self.assertEqual(result["suite"], "test-intelligence")
+        self.assertEqual(result["cases"], 500)
+        self.assertEqual(result["corpus_sha256"],
+                         "5965d180d7e71176548ddefd72b3510a89024e4bfcd0092e152e58cbed02262d")
+        self.assertEqual(result["mismatches"], [])
+        self.assertEqual((result["micro"]["tp"], result["micro"]["tn"],
+                          result["micro"]["fp"], result["micro"]["fn"]), (450, 4550, 0, 0))
+        self.assertEqual(result["micro"]["precision"], 1.0)
+        self.assertEqual(result["micro"]["recall"], 1.0)
+        self.assertEqual(result["micro"]["f1"], 1.0)
+        self.assertEqual(set(result["by_rule"]), {f"TST{n:03}" for n in range(1, 11)})
+        for rule, metrics in result["by_rule"].items():
+            with self.subTest(rule=rule):
+                self.assertEqual((metrics["tp"], metrics["tn"], metrics["fp"], metrics["fn"]),
+                                 (45, 455, 0, 0))
+        self.assertEqual(result["breakdown"]["exact_pairs"], 50)
+        self.assertEqual(result["breakdown"]["exact_mixed_groups"], 100)
+        self.assertEqual(result["breakdown"]["single"]["tp"], 50)
+        self.assertEqual(result["breakdown"]["mixed"]["tp"], 400)
+
+    def test_fixture_balance_and_distinct_trees(self):
+        import ast
+        from collections import Counter
+
+        single = bench.TEST_INTELLIGENCE_SINGLE
+        mixed = bench.TEST_INTELLIGENCE_MIXED
+        self.assertEqual(len(single), 100)
+        self.assertEqual(len(mixed), 400)
+        self.assertEqual(len({path for path, _, _ in single}), 50)
+        self.assertEqual(len({path for path, _, _ in mixed}), 100)
+        self.assertEqual(Counter(rule for _, _, labels in single for rule in labels),
+                         {f"TST{n:03}": 5 for n in range(1, 11)})
+        modules = {ast.dump(ast.parse(source)) for _, source, _ in bench.TEST_INTELLIGENCE}
+        self.assertEqual(len(modules), 500)
+        for positive, control in zip(single[::2], single[1::2]):
+            self.assertEqual(positive[0], control[0])
+            self.assertEqual(len(positive[2]), 1)
+            self.assertFalse(control[2])
+
+    def test_all_mixed_groups_cover_both_independent_edits(self):
+        mixed = bench.TEST_INTELLIGENCE_MIXED
+        for i in range(0, len(mixed), 4):
+            both, left, right, clean = mixed[i:i + 4]
+            self.assertEqual(len({row[0] for row in (both, left, right, clean)}), 1)
+            self.assertEqual(len(both[2]), 2)
+            self.assertEqual(len(left[2]), 1)
+            self.assertEqual(len(right[2]), 1)
+            self.assertEqual(left[2] | right[2], both[2])
+            self.assertFalse(left[2] & right[2])
+            self.assertFalse(clean[2])
+
+    def test_design_disabled_preserves_default_gate(self):
+        import warnings
+
+        strategies = bench.default_strategies(False)
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", message="assertion is always true, perhaps remove parentheses",
+                                    category=SyntaxWarning)
+            for path, source, _ in bench.TEST_INTELLIGENCE:
+                self.assertEqual(bench.analyze_ast(source, path, strategies), [], path)
+
+    def test_miss_wrong_rule_and_unexpected_non_test_rule(self):
+        rows = [sorted(labels) for _, _, labels in bench.TEST_INTELLIGENCE]
+        rows[0] = ["TST010"]  # one missed TST001 and one wrong TST010
+        rows[100] = rows[100][:1]  # one missing rule in the first mixed group
+        rows[103] = ["REL002"]  # one unrelated false alarm in its clean case
+        result = bench.evaluate(rows, bench.TEST_INTELLIGENCE)
+        self.assertEqual((result["micro"]["fp"], result["micro"]["fn"]), (2, 2))
+        self.assertEqual(result["by_rule"]["REL002"]["fp"], 1)
+        breakdown = bench.intelligence_breakdown(rows)
+        self.assertEqual(breakdown["exact_pairs"], 49)
+        self.assertEqual(breakdown["exact_mixed_groups"], 99)
+        with patch.object(bench, "scan", return_value=rows), redirect_stdout(StringIO()) as output:
+            self.assertEqual(bench.main(["--suite", "test-intelligence", "--repeats", "1"]), 1)
+        report = json.loads(output.getvalue())
+        self.assertEqual([item["case"] for item in report["mismatches"]], [1, 101, 104])
+        self.assertEqual(report["mismatches"][0]["path"], bench.TEST_INTELLIGENCE[0][0])
+
+    def test_baseline_comparison_and_suite_isolation(self):
+        self.assertEqual(bench.compare(self.current, self.current)["changed_cases"], [])
+        self.assertEqual(len(bench.corpus("core")), 70)
+        self.assertEqual(len(bench.corpus("full")), 500)
+        baseline = dict(self.current, corpus_sha256="different-corpus")
+        with self.assertRaises(ValueError):
+            bench.compare(self.current, baseline)
+        with patch.object(bench, "measure", return_value=self.current), redirect_stdout(StringIO()) as output:
+            self.assertEqual(bench.main(["--suite", "test-intelligence", "--repeats", "1"]), 0)
+        self.assertEqual(json.loads(output.getvalue())["suite"], "test-intelligence")
