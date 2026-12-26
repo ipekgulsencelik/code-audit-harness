@@ -65,6 +65,8 @@ RULES = {
                             "Compare the observed result with an independent expected value or document an intentional reflexivity check."),
     "conditional_test": Rule("TST006", Severity.MEDIUM, "Test may finish without reaching assertions in its final conditional branch.",
                              "Require the intended precondition or verify both outcomes so the expected behavior cannot be silently skipped."),
+    "early_return_test": Rule("TST007", Severity.MEDIUM, "Test may return successfully before reaching its assertions.",
+                            "Assert the required precondition or explicitly skip or verify the early-return outcome."),
     "tests": Rule("QA001", Severity.HIGH, "No conventionally named Python test files found.", "Add tests or configure an independent test gate."),
 }
 

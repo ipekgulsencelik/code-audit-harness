@@ -74,6 +74,7 @@ prove SOLID compliance or test adequacy.
 | TST004 | medium | Discarded exception context or a terminal try block that may silently succeed |
 | TST005 | medium | Direct equality, identity or inclusive-order assertion comparing the same name or dotted attribute chain |
 | TST006 | medium | Assertions confined to a final top-level conditional with no alternate branch after simple setup |
+| TST007 | medium | A simple top-level early-return guard may bypass later direct checks after local setup |
 
 TST003 runs under `--design-checks` inside sync or async `test_*` functions
 in recognized test files. Examples include `sender.assert_called_once`,
@@ -154,6 +155,35 @@ and `>` / `<=` with the same operands. This is a syntactic exclusion, not
 proof about custom ordering behavior or non-reflexive values. The rule does
 not infer types, values, call behavior or general path coverage. Valid conditional contracts and checks hidden inside setup calls
 may still produce findings; more complex skipped checks may be missed.
+
+TST007 uses the same opt-in test scope. It checks the first non-setup
+statement for a top-level `if` with no alternate branch and a body containing
+only `return` or `return None`. The guard must be a simple reference,
+negated reference, direct comparison, or a recognized truthy literal; known
+false literals are excluded. The remaining statements must consist of simple
+local setup and at least one direct recognized assertion (including selected
+unittest or mock checks, and named `expr` truth checks). For example:
+
+```python
+def test_total():
+    result = calculate()
+    if result is None:
+        return
+    assert result.amount == 42
+```
+
+Require a result with `assert result is not None` before checking its amount,
+or verify the expected alternative result. Use an explicit test-framework skip
+if the test genuinely cannot execute. A sole direct assertion immediately after
+the guard that repeats the same condition is excluded, including supported
+unittest comparison forms and opposite truth checks: it may implement a valid
+early-success/failure contract. A preceding check, standalone helper call,
+compound control flow, explicit skip, non-None return, and an unconditional
+return are outside TST007.
+
+This is a review signal, not path-coverage proof: intentional conditional
+contracts, dynamic comparisons and hidden setup-call checks can affect intent;
+more complex control flow and unrecognized assertion forms may be missed.
 
 The maintainability checks skip recognized test files. DES003 counts
 if, loops, with, try and match blocks, including async forms. An elif chain
