@@ -537,6 +537,48 @@ step is independent human adjudication and a broader set with confirmed
 positive and negative cases. This optional external calibration does not gate
 CI or change production verdicts; offline runner unit tests cover its behavior.
 
+### Historical upstream test fixes (3 paired revisions)
+
+The [historical manifest](tests/benchmark_historical_fixes.json) is a separate,
+line-level calibration of real Python test defects documented and repaired in
+upstream commits from [FlyDSL](https://github.com/ROCm/FlyDSL/commit/fbc5f2de450f9f9f574a33dc14d8dfb4f613a4fc),
+[HeTu](https://github.com/Heerozh/HeTu/commit/f651a6fe3785e29827dc9b8c7c7f8feaf819f2f3)
+and [gridmarthe](https://github.com/manlaya/gridmarthe/commit/0e9a4daa44c64bf6bb813a3147739fbbb477a2c4).
+Each pair pins the fix commit and its parent, source paths, file hashes and
+the exact expected TST009 line numbers. The upstream changes address
+always-true tuple assertions; line labels were derived from the fix diffs
+and source review before running the analyzer, not from analyzer predictions.
+The label review is still provisional; this is not independent human adjudication.
+
+Supply the original bytes under `<sources>/<project>/<before|after>/<path>`
+using the manifest's respective commit IDs, for example:
+
+```sh
+mkdir -p /tmp/historical/HeTu/{before,after}/tests
+git -C /path/to/HeTu show 4c2cdaefb54d5ab2339dddd9a1c3b9bc7e39c403:tests/test_backend_session_basic.py > /tmp/historical/HeTu/before/tests/test_backend_session_basic.py
+git -C /path/to/HeTu show f651a6fe3785e29827dc9b8c7c7f8feaf819f2f3:tests/test_backend_session_basic.py > /tmp/historical/HeTu/after/tests/test_backend_session_basic.py
+# Supply the other two pairs at their pinned revisions.
+PYTHONPATH=src python tests/benchmark_historical_fixes.py --sources /tmp/historical > historical-fixes.json
+```
+
+The runner reuses the byte-verification and nonexecution safeguards of the
+real-project calibration. It compares exact target-rule line sets for both
+revisions and reports matched, missed and unexpected lines, exact pairs and
+out-of-scope rule IDs. Invalid inputs, including unparseable source, fail
+closed. Exit 0 means exact agreement for every pair; 1 means mismatch; 2
+means invalid input. Compiler warnings for historic tuple assertions may
+appear on stderr; JSON evidence is on stdout.
+
+The initial run matched all eight labeled defective lines, found no
+unexpected target-rule lines, and passed all three before/after pairs.
+Only TST009 is covered by this convenience sample; other TST rules and
+unlabeled findings are not evaluated here. Do not infer general precision,
+recall, accuracy or runtime adequacy from it, or combine these correlated
+lines with other benchmark denominators. Python 2-only source and unrelated
+assertion changes were excluded. Third-party source files are not vendored
+or executed, and this opt-in calibration is not a production verdict or CI
+gate; offline regression tests cover its runner.
+
 ## Roadmap
 
 - Isolated test execution with restricted network, resource limits, hidden
@@ -544,7 +586,7 @@ CI or change production verdicts; offline runner unit tests cover its behavior.
 - Semantic checks for generated code (hallucinated APIs), an evidence-backed
   independent reviewer and false-positive adjudication.
 - Independently adjudicate and broaden the provisional real-project calibration,
-  including confirmed real-world positive cases.
+  including confirmed real-world positive cases for additional TST rules.
 - Hardening for teams: signed reports, immutable policy and audit logs.
 
 ## License
