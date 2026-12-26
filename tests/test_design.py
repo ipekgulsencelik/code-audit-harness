@@ -694,3 +694,109 @@ class TruthyContainerAssertionTest(unittest.TestCase):
                     code = main([tmp, "--design-checks", "--format", "json", "--fail-on", level])
                 self.assertEqual(code, expected)
                 self.assertEqual([f["rule"] for f in json.loads(output.getvalue())["findings"]], ["TST009"])
+
+
+class MaskedBooleanAssertionTest(unittest.TestCase):
+    def lines(self, source, path="tests/test_totals.py", enabled=True):
+        return [f.line for f in analyze(source, path, enabled) if f.rule == "TST010"]
+
+    def test_assertion_message_fallback_and_opt_in(self):
+        source = ('def test_total():\n    result = calculate()\n'
+                  '    assert result.amount == 42 or "unexpected amount"')
+        self.assertEqual(self.lines(source), [3])
+        self.assertFalse(self.lines(source, enabled=False))
+        self.assertFalse(self.lines(source, path="totals.py"))
+
+    def test_truthy_scalar_operands_any_position(self):
+        for expression in ("value or True", "True or value", "value or 'message'",
+                           "value or 1", "value or 1.5", "value or b'x'", "value or ...",
+                           "value or not False", "value or True or other", "True or False"):
+            with self.subTest(expression=expression):
+                self.assertEqual(self.lines(f"def test_x():\n    assert {expression}"), [2])
+
+    def test_truthy_container_operands(self):
+        for expression in ("value or (False,)", "value or [False]", "value or {False}",
+                           "value or {'a': False}", "value or [*items, False]",
+                           "{**mapping, 'a': False} or value"):
+            with self.subTest(expression=expression):
+                self.assertEqual(self.lines(f"def test_x():\n    assert {expression}"), [2])
+
+    def test_negative_truth_with_falsey_operands(self):
+        for expression in ("value and False", "False and value", "value and None", "value and 0",
+                           "value and ''", "value and b''", "value and ()", "value and []",
+                           "value and {}", "value and not True", "value and False and other"):
+            with self.subTest(expression=expression):
+                self.assertEqual(self.lines(f"def test_x(self):\n    self.assertFalse({expression})"), [2])
+
+    def test_single_outer_negation_reverses_expected_truth(self):
+        for check in ("assert not (value and False)", "assert not (value and [])",
+                      "self.assertTrue(not (value and False))",
+                      "self.assertFalse(not (value or True))",
+                      "self.assertTrue(expr=not (value and None), msg='bad')"):
+            with self.subTest(check=check):
+                self.assertEqual(self.lines(f"def test_x(self):\n    {check}"), [2])
+
+    def test_other_boolean_polarity_excluded(self):
+        for expression in ("value or False", "value or None", "value or 0", "value or ''",
+                           "value or []", "value or {}", "value or ()", "value and True",
+                           "value and False", "not (value or True)", "value and [False]"):
+            self.assertFalse(self.lines(f"def test_x():\n    assert {expression}"))
+        for expression in ("value or False", "value or True", "value and True",
+                           "value and [False]", "not (value and False)"):
+            self.assertFalse(self.lines(f"def test_x(self):\n    self.assertFalse({expression})"))
+
+    def test_dynamic_and_nested_operands_excluded(self):
+        for expression in ("value or other", "value or bool(other)", "value or tuple(items)",
+                           "value or [*items]", "value or (*items,)", "value or {**mapping}",
+                           "value or [item for item in items]", "value or (1 == 1)",
+                           "value or (other or True)", "(value or True) and other",
+                           "(value or True) == expected", "not not (value or True)"):
+            with self.subTest(expression=expression):
+                self.assertFalse(self.lines(f"def test_x():\n    assert {expression}"))
+
+    def test_unittest_argument_forms(self):
+        for check in ("self.assertTrue(value or True)", "self.assertTrue(value or True, 'bad')",
+                      "self.assertTrue(value or True, msg='bad')",
+                      "self.assertTrue(expr=value or True)", "self.assertFalse(expr=value and False, msg='bad')",
+                      "self.assertFalse(msg='bad', expr=value and False)"):
+            with self.subTest(check=check):
+                self.assertEqual(self.lines(f"def test_x(self):\n    {check}"), [2])
+
+    def test_unsupported_receivers_arguments_and_messages(self):
+        for check in ("self.assertTrue(value, 'bad' or True)", "self.assertTrue(expr=value, msg='bad' or True)",
+                      "self.assertTrue(*(value or True,))", "self.assertTrue(value or True, **kwargs)",
+                      "self.assertTrue(expr=value or True, **kwargs)",
+                      "self.assertTrue(value or True, expr=other)", "self.assertTrue(value or True, unexpected=msg)",
+                      "self.assertFalse(value and False, other, extra)", "other.assertTrue(value or True)",
+                      "self.helper.assertFalse(value and False)", "assertTrue(value or True)",
+                      "self.assertEqual(value or True, expected)"):
+            with self.subTest(check=check):
+                self.assertFalse(self.lines(f"def test_x(self):\n    {check}"))
+
+    def test_distinct_from_existing_literal_rules(self):
+        source = ("def test_x(self):\n    assert True\n    assert [False]\n"
+                  "    assert value or True\n    self.assertFalse(value and False)")
+        self.assertEqual([f.rule for f in analyze(source, "tests/test_x.py", True)],
+                         ["TST001", "TST009", "TST010", "TST010"])
+
+    def test_async_local_scopes_and_finding_locations(self):
+        source = ("async def test_x(self):\n    if ready:\n        assert value or True\n"
+                  "    for other in items:\n        self.assertFalse(\n            other and False,\n        )")
+        self.assertEqual(self.lines(source, "client_test.py"), [3, 5])
+        self.assertFalse(self.lines("def helper():\n    assert value or True"))
+        self.assertFalse(self.lines("def test_x():\n    def helper():\n        assert value or True\n    helper()"))
+
+    def test_actual_assert_message_not_flagged(self):
+        self.assertFalse(self.lines('def test_x():\n    assert result.ready, "not ready"'))
+        self.assertFalse(self.lines('def test_x():\n    assert result.ready, ("error" or True)'))
+
+    def test_cli_threshold(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "test_total.py"
+            path.write_text("def test_x():\n    assert result.ready or 'not ready'\n", encoding="utf-8")
+            for level, expected in (("high", 0), ("medium", 1)):
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    code = main([tmp, "--design-checks", "--format", "json", "--fail-on", level])
+                self.assertEqual(code, expected)
+                self.assertEqual([f["rule"] for f in json.loads(output.getvalue())["findings"]], ["TST010"])

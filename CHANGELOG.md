@@ -8,6 +8,10 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Test Intelligence — literal-masked Boolean assertions
+
+- Add opt-in medium-severity TST010 for direct positive OR checks with a truthy literal, negative AND checks with a falsey literal, and a single outer not that reverses the required truth. Support bare asserts and conventional unittest truth-check calls; preserve meaningful alternatives and avoid deeper Boolean inference. No default gate or execution change.
+
 ### Test Intelligence — nonempty container truth checks
 
 - Add opt-in medium-severity TST009 for bare assertions and direct unittest assertTrue calls that truth-check guaranteed nonempty tuple, list, set or dictionary literals. Require at least one explicit element or key; exclude unpack-only containers, computed containers and independent comparisons. No default gate or execution change.

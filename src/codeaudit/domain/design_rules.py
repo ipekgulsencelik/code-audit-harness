@@ -641,16 +641,49 @@ def _nonempty_literal_container(node: ast.AST) -> bool:
     return False
 
 
+def _unittest_truth_check_operand(node: ast.AST, method: str) -> ast.AST | None:
+    """A conventional self truth check with an unambiguous checked operand."""
+    if not isinstance(node, ast.Call) or _reference_path(node.func) != ("self", method):
+        return None
+    if not (_assertion_arguments(node, 1) or _named_truth_arguments(node)):
+        return None
+    return _truth_operand(node)
+
+
 def _truthy_container_assertion(node: ast.AST) -> bool:
     """TST009: a positive truth check of a guaranteed nonempty literal."""
     if isinstance(node, ast.Assert):
         return _nonempty_literal_container(node.test)
-    if not isinstance(node, ast.Call) or _reference_path(node.func) != ("self", "assertTrue"):
-        return False
-    if not (_assertion_arguments(node, 1) or _named_truth_arguments(node)):
-        return False
-    operand = _truth_operand(node)
+    operand = _unittest_truth_check_operand(node, "assertTrue")
     return operand is not None and _nonempty_literal_container(operand)
+
+
+def _literal_has_truth(node: ast.AST, expected: bool) -> bool:
+    return (_literal_truth(node) is expected
+            or expected and _nonempty_literal_container(node))
+
+
+def _literal_masked_condition(node: ast.AST, expected: bool) -> bool:
+    """A direct OR/AND can satisfy the expected truth value via a literal."""
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        node = node.operand
+        expected = not expected
+    if not isinstance(node, ast.BoolOp):
+        return False
+    operator = ast.Or if expected else ast.And
+    return (isinstance(node.op, operator)
+            and any(_literal_has_truth(value, expected) for value in node.values))
+
+
+def _masked_boolean_assertion(node: ast.AST) -> bool:
+    """TST010: review checks masked by a direct truthy OR or falsey AND."""
+    if isinstance(node, ast.Assert):
+        return _literal_masked_condition(node.test, True)
+    for method, expected in (("assertTrue", True), ("assertFalse", False)):
+        operand = _unittest_truth_check_operand(node, method)
+        if operand is not None:
+            return _literal_masked_condition(operand, expected)
+    return False
 
 
 _TEST_NODE_CHECKS = (
@@ -659,11 +692,12 @@ _TEST_NODE_CHECKS = (
     ("missing_exception", _discarded_exception_context),
     ("self_comparison", _self_comparison_assertion),
     ("truthy_container_test", _truthy_container_assertion),
+    ("masked_boolean_test", _masked_boolean_assertion),
 )
 
 
 def test_function_violations(function):
-    """TST001–TST009 findings for one test function."""
+    """TST001–TST010 findings for one test function."""
     body = list(local_nodes(function))
     for item in body:
         for key, check in _TEST_NODE_CHECKS:
