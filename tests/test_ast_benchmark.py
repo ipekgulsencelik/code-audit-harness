@@ -3,6 +3,7 @@
 Run with PYTHONPATH=src python tests/test_ast_benchmark.py for JSON metrics.
 Each case labels the complete set of expected rule IDs at file granularity.
 """
+from collections.abc import Hashable, Set
 import json
 import unittest
 
@@ -70,7 +71,7 @@ BASELINE: list[Case] = paired_cases(PAIRS) + [
 CODEX = paired_cases(CODEX_PAIRS)
 
 
-def score(expected: set[int], detected: set[int], size: int) -> dict[str, int | float | None]:
+def score(expected: Set[Hashable], detected: Set[Hashable], size: int) -> dict[str, int | float | None]:
     tp = len(expected & detected)
     fp = len(detected - expected)
     negatives = size - len(expected)

@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from typing import Any
 import unittest
 from unittest.mock import patch
 
@@ -19,7 +20,7 @@ class RealProjectBenchmarkTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name).resolve()
         self.manifest_path = self.root / "manifest.json"
-        self.manifest = {
+        self.manifest: dict[str, Any] = {
             "schema": benchmark.SCHEMA,
             "label_status": benchmark.LABEL_STATUS,
             "selection": "Artificial runner unit-test fixtures, not external evidence.",

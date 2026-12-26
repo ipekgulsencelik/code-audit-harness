@@ -6,10 +6,11 @@ import json
 from pathlib import Path
 import re
 import sys
+from typing import TYPE_CHECKING
 
 from codeaudit.domain.ast_rules import analyze_ast, default_strategies
 
-if __package__:
+if TYPE_CHECKING or __package__:
     from .test_ast_benchmark import score
 else:
     from test_ast_benchmark import score
@@ -78,7 +79,7 @@ def validate_manifest(manifest):
     if not isinstance(cases, list) or not cases:
         raise ValueError("Expected nonempty case list")
     identities = set()
-    projects = {}
+    projects: dict[str, tuple[str, str]] = {}
     for case in cases:
         validate_case(case)
         identity = (case["project"], case["path"])
