@@ -71,6 +71,8 @@ RULES = {
                                "Let unexpected assertion failures propagate; use an explicit exception expectation for operations intended to raise."),
     "truthy_container_test": Rule("TST009", Severity.MEDIUM, "Test truth-checks a nonempty container literal rather than its contents.",
                                   "Assert the actual condition separately; for assert messages use assert condition, message without a surrounding tuple."),
+    "masked_boolean_test": Rule("TST010", Severity.MEDIUM, "Test truth check may be satisfied by a literal operand that masks its intended condition.",
+                                "Remove the truthy OR or falsey AND operand and assert the actual expected behavior; use the assertion message argument for diagnostics."),
     "tests": Rule("QA001", Severity.HIGH, "No conventionally named Python test files found.", "Add tests or configure an independent test gate."),
 }
 

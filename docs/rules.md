@@ -77,6 +77,7 @@ prove SOLID compliance or test adequacy.
 | TST007 | medium | A simple top-level early-return guard may bypass later direct checks after local setup |
 | TST008 | medium | Direct checks in a simple test try are protected by a silent explicit AssertionError handler |
 | TST009 | medium | Positive truth check of a guaranteed nonempty container literal rather than its contents |
+| TST010 | medium | Direct Boolean truth check can be satisfied by a truthy OR or falsey AND literal operand |
 
 TST003 runs under `--design-checks` inside sync or async `test_*` functions
 in recognized test files. Examples include `sender.assert_called_once`,
@@ -237,6 +238,38 @@ comprehensions, constructors, variables, comparisons, negations and
 scalar assertions or infer types or evaluate elements. Element evaluation can
 still raise, and deliberate checks of container construction or custom
 assertion methods can be valid; review intent before changing a test.
+
+TST010 uses the same opt-in test scope. It reviews direct `assert`
+statements and conventional `self.assertTrue` / `self.assertFalse` calls
+with the same positional and named operand forms as TST009. For an expected
+true result it checks a top-level `or` with at least one recognized truthy
+literal; for an expected false result it checks a top-level `and` with
+at least one recognized falsey literal. A single outer `not` reverses the
+expected truth. Direct literal operands may appear in any position.
+Recognized literals include scalar constants, immediate negations of scalar
+constants, empty collection literals and guaranteed nonempty collection
+literals as described for TST009.
+
+```python
+def test_total():
+    result = calculate()
+    assert result.amount == 42 or "unexpected amount"
+```
+
+The nonempty string can satisfy the assertion even when the comparison fails.
+Use `assert result.amount == 42, "unexpected amount"` to supply a diagnostic
+message without changing the condition. Similarly,
+`self.assertFalse(result.error and False)` can pass without verifying that
+`result.error` is false. Remove the masking literal. A direct assertion of a
+scalar or container is handled independently by TST001 or TST009 where
+applicable. Opposite-polarity expressions (for example `condition or False`
+for a positive check), meaningful alternatives with no recognized masking
+literal, deeper Boolean expressions, multiple outer negations, comparisons
+of Boolean results, constructors and aliases are excluded. The analysis is
+syntactic: operand evaluation may raise or have side effects, custom
+truthiness may change between evaluations, and custom assertion methods or
+intentional tests can have different semantics. Review intent before changing
+the test; this is not a guarantee of runtime success.
 
 The maintainability checks skip recognized test files. DES003 counts
 if, loops, with, try and match blocks, including async forms. An elif chain
