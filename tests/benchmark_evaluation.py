@@ -16,9 +16,11 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING or __package__:
     from .benchmark_scenarios import scenarios
+    from .benchmark_test_intelligence import single_cases, mixed_cases
     from .test_ast_benchmark import BASELINE, CODEX, paired_cases, score
 else:
     from benchmark_scenarios import scenarios
+    from benchmark_test_intelligence import single_cases, mixed_cases
     from test_ast_benchmark import BASELINE, CODEX, paired_cases, score
 
 DESIGN = paired_cases((
@@ -44,6 +46,9 @@ DESIGN = paired_cases((
 CASES = BASELINE + CODEX + DESIGN
 EXTENDED = scenarios()
 FULL = CASES + EXTENDED
+TEST_INTELLIGENCE_SINGLE = single_cases()
+TEST_INTELLIGENCE_MIXED = mixed_cases()
+TEST_INTELLIGENCE = TEST_INTELLIGENCE_SINGLE + TEST_INTELLIGENCE_MIXED
 EXPECTED = [sorted(labels) for _, _, labels in CASES]
 STRATEGIES = default_strategies(True)
 
@@ -92,6 +97,8 @@ def corpus(suite):
         return CASES
     if suite == "full":
         return FULL
+    if suite == "test-intelligence":
+        return TEST_INTELLIGENCE
     raise ValueError("Unknown benchmark suite")
 
 
@@ -108,6 +115,30 @@ def breakdown(rows):
         "pairs": len(extra) // 2,
         "exact_pairs": complete,
     }
+
+
+def intelligence_breakdown(rows):
+    boundary = len(TEST_INTELLIGENCE_SINGLE)
+    single = evaluate(rows[:boundary], TEST_INTELLIGENCE_SINGLE)
+    mixed = evaluate(rows[boundary:], TEST_INTELLIGENCE_MIXED)
+    pairs = boundary // 2
+    groups = len(TEST_INTELLIGENCE_MIXED) // 4
+    return {
+        "single": single["micro"],
+        "mixed": mixed["micro"],
+        "pairs": pairs,
+        "exact_pairs": pairs - len({(item["case"] - 1) // 2 for item in single["mismatches"]}),
+        "mixed_groups": groups,
+        "exact_mixed_groups": groups - len({(item["case"] - 1) // 4 for item in mixed["mismatches"]}),
+    }
+
+
+def suite_breakdown(rows, suite):
+    if suite == "full":
+        return breakdown(rows)
+    if suite == "test-intelligence":
+        return intelligence_breakdown(rows)
+    return None
 
 
 def measure(repeats, suite="core"):
@@ -139,7 +170,7 @@ def measure(repeats, suite="core"):
         mismatch["path"] = cases[mismatch["case"] - 1][0]
     return {
         "schema": "ast-design-v1", "corpus_sha256": digest, "cases": len(cases),
-        "suite": suite, "breakdown": breakdown(reference) if suite == "full" else None,
+        "suite": suite, "breakdown": suite_breakdown(reference, suite),
         "python": platform.python_version(), "platform": platform.platform(),
         "machine": platform.machine(), "repeats": repeats,
         "median_ms": median(times) / 1_000_000, "peak_python_bytes": peak,
@@ -174,7 +205,7 @@ def compare(current, previous):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repeats", type=int, default=5)
-    parser.add_argument("--suite", choices=("core", "full"), default="core")
+    parser.add_argument("--suite", choices=("core", "full", "test-intelligence"), default="core")
     parser.add_argument("--baseline", type=Path)
     args = parser.parse_args(argv)
     try:

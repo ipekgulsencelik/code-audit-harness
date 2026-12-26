@@ -463,6 +463,40 @@ pair requires correct classification of both modules. The regression test requir
 the ten combinations containing a loop-local overwrite.
 No benchmark result changes the scanner's production verdict.
 
+### Test Intelligence benchmark (500 cases)
+
+Run the separate, versioned synthetic suite with design checks enabled:
+
+```sh
+PYTHONPATH=src python tests/benchmark_evaluation.py --suite test-intelligence --repeats 5 > test-intelligence.json
+```
+
+[Source fixtures](tests/benchmark_test_intelligence.py) define five pairs for
+each of TST001–TST010 (50 pairs, 100 single-test cases). Two cyclic offsets
+combine each pair with two different-rule partners. The 100 resulting mixed
+groups exercise all four combinations of flagged/clean edits in separate
+test functions within the same file (400 additional cases). The suite uses
+the complete expected rule set, so an unexpected non-TST finding also counts
+as a false alarm. The original 70-case `core` and 500-case `full` suites
+remain unchanged.
+
+The report includes single and mixed micro scores, exact single pairs and
+exact four-case mixed groups. Each rule has 45 labeled positive and 455
+negative case/rule observations before accounting for unexpected rule IDs.
+All 500 source cases must match exactly in the unit-test regression gate.
+The CI matrix also publishes the full JSON evidence with its audit artifacts.
+No timing threshold or benchmark result changes the scanner's production
+verdict.
+
+These are deliberately authored, source-only examples whose expected labels
+are defined without running the analyzer. They use documented rule scope,
+not independent human adjudication or a representative real-world sample.
+Because mixed cases reuse the 50 edits, they are not 500 independent
+observations. The suite tests inter-function isolation but not every
+within-function interaction, runtime test adequacy, coverage or mutation
+effectiveness. Expected compiler warnings for the mistaken tuple assertion
+fixture may appear on stderr; JSON is written on stdout.
+
 ## Roadmap
 
 - Isolated test execution with restricted network, resource limits, hidden
