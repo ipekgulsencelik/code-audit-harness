@@ -626,6 +626,47 @@ assertion changes were excluded. Third-party source files are not vendored
 or executed, and this opt-in calibration is not a production verdict or CI
 gate; offline regression tests cover its runner.
 
+### TST008 historical scope-boundary controls (opt-in)
+
+The [scope-boundary manifest](tests/benchmark_tst008_boundaries.json) records
+five selected handler lines in three public pre-fix files. They were
+identified from upstream changes and complete pinned source before evaluating
+the analyzer:
+
+- [driftfork #27](https://github.com/driftfork/driftfork/pull/27): two
+  silent broad `Exception` catches that masked test failures.
+- [spec-kitty #6169](https://github.com/open-kitty/spec-kitty/pull/6169):
+  two tuple handlers in helpers that re-raise with context.
+- [Torch-FL #811](https://github.com/flagos-ai/Torch-FL/pull/811): a
+  helper converts an assertion failure from an ordinary call into `False`.
+
+These are outside the documented narrow TST008 contract, not necessarily
+defect-free code. The first and third changes address real test integrity
+issues. Keep this convenience sample separate from positive historical
+fixes, general defect negatives and all precision/recall denominators.
+
+Supply exact pre-fix bytes at `<sources>/<project>/<path>` from the
+manifest's pinned commits (not the fix commits). For example, with a local
+driftfork clone:
+
+```sh
+mkdir -p /tmp/tst008-boundaries/driftfork/tests
+git -C /path/to/driftfork show 475f072c9ff46d0465e527607624438dc4e184ed:tests/test_loader_watch.py > /tmp/tst008-boundaries/driftfork/tests/test_loader_watch.py
+# Supply the two other files at the specified commits and paths.
+PYTHONPATH=src python tests/benchmark_tst008_boundaries.py \
+  --sources /tmp/tst008-boundaries > tst008-boundaries.json
+```
+
+The runner verifies blob and SHA-256 hashes, parses without executing source,
+and confirms that every selected control line is an exception handler.
+It compares only the selected lines against TST008, keeping other-rule IDs
+and unreviewed TST008 lines separate. Exit 0 means no selected control was
+reported as TST008, 1 means a selected control was reported, and 2 means
+invalid input. All five selected lines were excluded as intended in the
+initial run; REL001 findings occurred in the driftfork file. This result
+does not establish specificity, prove defect absence, or add a historical
+positive TST008 case. Independent review remains pending.
+
 ### Independent historical label review (opt-in)
 
 The separate review utility creates a **label-blind** form for every pinned
