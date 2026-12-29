@@ -234,6 +234,38 @@ class SelfComparisonTest(unittest.TestCase):
             source = f"def test_x(self):\n    self.assertTrue(result == result{message})"
             self.assertEqual(self.lines(source), [2])
 
+    def test_collection_and_text_comparisons(self):
+        for method in ("assertListEqual", "assertTupleEqual", "assertDictEqual", "assertSetEqual",
+                       "assertSequenceEqual", "assertCountEqual", "assertMultiLineEqual"):
+            for message in ("", ", 'value'", ", msg='value'"):
+                with self.subTest(method=method, message=message):
+                    source = f"def test_x(self):\n    self.{method}(obj.data, obj.data{message})"
+                    self.assertEqual(self.lines(source), [2])
+                    self.assertFalse(self.lines(source.replace("obj.data,", "expected,", 1)))
+
+    def test_named_assert_true_comparison(self):
+        for arguments in ("expr=value == value", "expr=row.id is row.id, msg='id'",
+                          "msg='size', expr=size >= size"):
+            with self.subTest(arguments=arguments):
+                self.assertEqual(self.lines(f"def test_x(self):\n    self.assertTrue({arguments})"), [2])
+
+    def test_collection_and_named_operand_exclusions(self):
+        for check in ("self.assertTrue(expr=left == right)", "self.assertTrue(expr=x == x, **options)",
+                      "self.assertTrue(expr=read() == read())", "self.assertFalse(expr=x == x)",
+                      "self.assertListEqual(*args)", "self.assertDictEqual(x, x, **kwargs)",
+                      "self.assertSequenceEqual(x, x, seq_type=list)", "other.assertSetEqual(x, x)",
+                      "self.assertCountEqual(items[0], items[0])", "self.assertListEqual(a.x, b.x)"):
+            with self.subTest(check=check):
+                self.assertFalse(self.lines(f"def test_x(self):\n    {check}"))
+
+    def test_extended_comparisons_require_opt_in_and_test_scope(self):
+        source = ("def test_x(self):\n    self.assertDictEqual(row, row)\n"
+                  "    self.assertTrue(expr=row.id == row.id)\n")
+        self.assertEqual(self.lines(source), [2, 3])
+        self.assertFalse(self.lines(source, enabled=False))
+        self.assertFalse(self.lines(source, path="service.py"))
+        self.assertFalse(self.lines(source.replace("test_x", "helper")))
+
     def test_independent_expected_values(self):
         for assertion in ("assert result == expected", "assert item.left == item.right",
                           "assert left.value is right.value", "self.assertEqual(actual, expected)",
