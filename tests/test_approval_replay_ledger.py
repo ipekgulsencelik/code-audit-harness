@@ -1,4 +1,5 @@
 """Replay protection is durable bookkeeping only, never run authorization."""
+from contextlib import closing
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
 import hashlib
@@ -20,7 +21,7 @@ from codeaudit.domain.isolated_bundle import TargetBundle, TestSuiteBundle
 from codeaudit.domain.isolated_tests import IsolatedTestRequest
 from codeaudit.domain.ports import SourceFile
 from codeaudit.domain.sandbox import SandboxPolicy
-from codeaudit.infrastructure.approval_replay_ledger import ReplayLedgerError, SQLiteReplayLedger
+from codeaudit.infrastructure.approval_replay_ledger import ReplayLedgerError, SQLiteReplayLedger, _open_existing
 from codeaudit.infrastructure.registered_approval import claim_registered_approval
 
 FIRST = "sha256:" + "a" * 64
@@ -35,6 +36,12 @@ class SQLiteReplayLedgerTest(unittest.TestCase):
         self.directory = Path(tmp.name)
         self.path = self.directory / "claims #1?.sqlite3"
         self.ledger = SQLiteReplayLedger(self.path)
+
+    def test_reopened_claim_connection_uses_extra_sync(self) -> None:
+        self.ledger.initialize()
+        with closing(_open_existing(self.path)) as db:
+            self.assertEqual(db.execute("PRAGMA synchronous").fetchone(), (3,))
+            self.assertEqual(db.execute("PRAGMA journal_mode").fetchone(), ("delete",))
 
     def test_missing_ledger_is_not_created_by_claim(self) -> None:
         self.assertIs(self.ledger.claim(FIRST, now=100), ReplayClaimStatus.UNAVAILABLE)

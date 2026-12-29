@@ -23,7 +23,8 @@ bytes is a separate approval, not a semantic duplicate.
 
 Claims require the existing owner-private single-link regular file, expected
 database application ID, version, exact schema and rollback journal mode.
-SQLite FULL synchronous commits are used; the lock wait is bounded to one
+SQLite EXTRA synchronization is required and checked on each connection.
+This also syncs the journal directory after deletion. The lock wait is bounded to one
 second per SQLite busy operation. Failure, missing data or an invalid
 adapter response yields `ledger-unavailable`; a failed or uncertain
 commit must not be treated as an available approval. Recorded claims are

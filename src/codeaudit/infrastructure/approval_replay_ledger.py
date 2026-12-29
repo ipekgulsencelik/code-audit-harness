@@ -43,7 +43,9 @@ def _open_existing(path: Path) -> sqlite3.Connection:
     db = sqlite3.connect(path.as_uri() + "?mode=rw", uri=True, timeout=1.0)
     try:
         db.execute("PRAGMA trusted_schema=OFF")
-        db.execute("PRAGMA synchronous=FULL")
+        db.execute("PRAGMA synchronous=EXTRA")
+        if db.execute("PRAGMA synchronous").fetchone() != (3,):
+            raise ReplayLedgerError("Required SQLite synchronization is unavailable.")
         if db.execute("PRAGMA journal_mode").fetchone() != ("delete",):
             raise ReplayLedgerError("Unexpected replay ledger journal mode.")
         return db
