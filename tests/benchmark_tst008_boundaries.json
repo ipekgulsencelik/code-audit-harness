@@ -1,0 +1,48 @@
+{
+  "schema": "tst008-scope-boundaries-v1",
+  "label_status": "provisional_scope_review_not_defect_truth",
+  "selection": "Purposive sample of upstream changes rejected as positive TST008 historical candidates, with selected handler lines identified from fix diffs and complete pre-fix source before analyzer evaluation. Not a representative negative-defect sample.",
+  "cases": [
+    {
+      "repo": "driftfork/driftfork",
+      "path": "tests/test_loader_watch.py",
+      "commit": "475f072c9ff46d0465e527607624438dc4e184ed",
+      "fix": "0b9fa0f451903b0f46c0090a2b4278b10a95e40a",
+      "blob": "64fc57594c92f9ea8c1d68adcbbea7bea33ad471",
+      "sha256": "baba1a13590d7cadb5930d72c7333573d6074780f2b4bf047ffb7a72e3bc124b",
+      "project": "driftfork",
+      "control_lines": [
+        224,
+        242
+      ],
+      "scope_rationale": "Two direct test try suites swallow checks with a broad Exception handler; the upstream repair removes the catches. Broader catches are explicitly outside TST008, despite the genuine test defects."
+    },
+    {
+      "repo": "open-kitty/spec-kitty",
+      "path": "tests/architectural/test_archive_root_byte_identical.py",
+      "commit": "4e7c538d3d1f21044b127eccd49061a4cb9f451c",
+      "fix": "9b9bf5c8ffa7a6756da3e4dd16db6d25709b8033",
+      "blob": "56688d72514e01832e636253a4c0fc72ce90c76e",
+      "sha256": "13971f3927e45f22810782efed7ad251b0615e6dc24f77bc674632df9c918c9e",
+      "project": "spec-kitty",
+      "control_lines": [
+        438,
+        476
+      ],
+      "scope_rationale": "Two helper-level tuple handlers catch AssertionError along with other errors, and re-raise AssertionError with contextual information. The upstream change removes AssertionError from the tuples and uses explicit validation. Tuple catches, helper context and re-raises are outside TST008."
+    },
+    {
+      "repo": "flagos-ai/Torch-FL",
+      "path": "tests/integration/ops/test_mps_differential_sweep.py",
+      "commit": "e7aed2b0fa066cf79a5a6bfe7b77c3823ce58e2b",
+      "fix": "9a79123f868623f0f0dce1fba460613ddeca44e1",
+      "blob": "7eb27c04dfb7a63802608f65a37c64364c36b248",
+      "sha256": "8aa2836e60f8b99109b277cd6bd9ad55c27e2aa181b0fa47b1206d44ebaabb21",
+      "project": "Torch-FL",
+      "control_lines": [
+        874
+      ],
+      "scope_rationale": "The helper _routed catches AssertionError from an ordinary call and returns False, which can hide an unresolved sweep case. The upstream fix raises with context. A helper, ordinary call and non-None return are outside TST008."
+    }
+  ]
+}
