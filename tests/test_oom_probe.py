@@ -169,3 +169,49 @@ class OOMProbeTest(unittest.TestCase):
             self.assertFalse(result["oom_exit_verified"])
             self.assertTrue(result["discard_worker_required"])
             probe.oom_exited.assert_not_called()
+
+    def test_non_mapping_state_rejected(self):
+        for state in (None, [], "exited"):
+            with self.subTest(state=state):
+                row = self.evidence()
+                row[0]["State"] = state
+                self.assertFalse(validate_oom_exit(row, CID, NAME, IMAGE_ID))
+
+    def test_invalid_exit_prevents_late_flag_retry(self):
+        row = self.evidence()
+        row[0]["State"].update(ExitCode=137.0, OOMKilled=False)
+        with tempfile.TemporaryDirectory() as directory:
+            probe = _OOMProbe(Path(directory))
+            probe._identity, probe._image_id, probe._name = CID, IMAGE_ID, NAME
+            with patch(TRANSPORT, return_value=json.dumps(row).encode()) as invoke:
+                self.assertFalse(probe.oom_exited(CID))
+                self.assertEqual(probe.observation, "invalid-exit-or-identity")
+                invoke.assert_called_once()
+
+    def test_failed_creation_does_not_remove_an_unknown_container(self):
+        with patch("scripts.verify_oom_probe.inspect_prerequisites", return_value={"image_id": IMAGE_ID}), patch(
+                "scripts.verify_oom_probe._OOMProbe") as adapter:
+            probe = adapter.return_value
+            probe.create.side_effect = DockerTransportError("creation uncertain")
+            result = run_oom_probe()
+            self.assertEqual(result["failure_stage"], "create")
+            self.assertTrue(result["discard_worker_required"])
+            probe.remove.assert_not_called()
+            probe.absent.assert_not_called()
+
+    def test_uncertain_absence_after_verified_oom_requires_discard(self):
+        with patch("scripts.verify_oom_probe.inspect_prerequisites", return_value={"image_id": IMAGE_ID}), patch(
+                "scripts.verify_oom_probe._OOMProbe") as adapter:
+            probe = adapter.return_value
+            probe.create.return_value = CID
+            probe.is_stopped.return_value = True
+            probe.execute.return_value = True
+            probe.oom_exited.return_value = True
+            probe.absent.side_effect = DockerTransportError("inspection unavailable")
+            result = run_oom_probe()
+            self.assertTrue(result["oom_exit_verified"])
+            self.assertFalse(result["cleanup_verified"])
+            self.assertEqual(result["failure_stage"], "cleanup")
+            self.assertTrue(result["discard_worker_required"])
+            probe.remove.assert_called_once_with(CID)
+            probe.absent.assert_called_once_with(CID)
