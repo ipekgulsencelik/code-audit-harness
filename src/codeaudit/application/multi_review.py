@@ -41,14 +41,17 @@ class MultiReviewResult:
     ordered_evidence: tuple[ReviewEvidence, ...] = ()
 
 
+def _valid_target(target: object) -> bool:
+    return (type(target) is ReviewTarget and type(target.model_id) is str
+            and len(target.model_id) <= 32 and _MODEL_ID.fullmatch(target.model_id) is not None)
+
+
 def _valid_targets(targets: tuple[ReviewTarget, ...], budget: ReviewBudget) -> bool:
     if type(budget) is not ReviewBudget or type(targets) is not tuple:
         return False
     if not 2 <= len(targets) <= budget.max_calls:
         return False
-    if any(type(target) is not ReviewTarget or type(target.model_id) is not str
-           or len(target.model_id) > 32 or _MODEL_ID.fullmatch(target.model_id) is None
-           for target in targets):
+    if not all(_valid_target(target) for target in targets):
         return False
     return (len({target.model_id for target in targets}) == len(targets)
             and len({id(target.provider) for target in targets}) == len(targets))
@@ -94,6 +97,17 @@ def review_models(report: Report, targets: tuple[ReviewTarget, ...],
     return _review_sequence(request, targets, decode, clock_ms, budget, start)
 
 
+def _call_failure(status: ReviewStatus, elapsed_ms: int, timeout_ms: int) -> MultiReviewStatus | None:
+    """The call timeout already includes the remaining total budget."""
+    if elapsed_ms >= timeout_ms:
+        return MultiReviewStatus.DEADLINE_EXHAUSTED
+    if status is ReviewStatus.COMPLETED:
+        return None
+    if status is ReviewStatus.PROVIDER_FAILED:
+        return MultiReviewStatus.PROVIDER_FAILED
+    return MultiReviewStatus.RESPONSE_REJECTED
+
+
 def _review_sequence(request: ReviewRequest, targets: tuple[ReviewTarget, ...],
                      decode: Callable[[bytes], object], clock_ms: Callable[[], int],
                      budget: ReviewBudget, start: int) -> MultiReviewResult:
@@ -114,13 +128,10 @@ def _review_sequence(request: ReviewRequest, targets: tuple[ReviewTarget, ...],
         end = _read_clock(clock_ms, now)
         if end is None:
             return MultiReviewResult(MultiReviewStatus.CLOCK_UNAVAILABLE, attempted, validated)
-        if end >= deadline or end - now >= timeout_ms:
-            return MultiReviewResult(MultiReviewStatus.DEADLINE_EXHAUSTED, attempted, validated)
+        failure = _call_failure(review.status, end - now, timeout_ms)
+        if failure is not None:
+            return MultiReviewResult(failure, attempted, validated)
         previous = end
-        if review.status is not ReviewStatus.COMPLETED:
-            status = (MultiReviewStatus.PROVIDER_FAILED if review.status is ReviewStatus.PROVIDER_FAILED
-                      else MultiReviewStatus.RESPONSE_REJECTED)
-            return MultiReviewResult(status, attempted, validated)
         validated += (target.model_id,)
         if consensus is None:
             consensus = review.ordered_evidence
