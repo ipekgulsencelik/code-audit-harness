@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "profiles": {
+    "evidence": {
+      "plan": "80bbb5d67b3cd6361c48220ed694b6d59062352e266b43b6a274267d41e86a89",
+      "total": 52,
+      "survivors": [
+        22
+      ]
+    },
+    "budget": {
+      "plan": "590f7ea5376775cb03c89defe3a9fea7b508468660e6ae4ca42b964d24869e1a",
+      "total": 12,
+      "survivors": []
+    },
+    "verdict": {
+      "plan": "90dd6b4d597dea562c90ac99eb06a755748a04f984504c638d6fb45c94f6f737",
+      "total": 3,
+      "survivors": []
+    }
+  }
+}
