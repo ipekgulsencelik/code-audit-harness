@@ -55,9 +55,9 @@ class HistoricalFixBenchmarkTests(unittest.TestCase):
     def test_committed_manifest(self):
         data = json.loads(benchmark.MANIFEST.read_text(encoding="utf-8"))
         pairs = benchmark.validate_manifest(data)
-        self.assertEqual(len(pairs), 10)
-        self.assertEqual(sum(len(p["before"]["expected_lines"]) for p in pairs), 16)
-        self.assertEqual({p["rule"] for p in pairs}, {"TST001", "TST002", "TST003", "TST005", "TST006", "TST007", "TST009", "TST010"})
+        self.assertEqual(len(pairs), 11)
+        self.assertEqual(sum(len(p["before"]["expected_lines"]) for p in pairs), 17)
+        self.assertEqual({p["rule"] for p in pairs}, {"TST001", "TST002", "TST003", "TST004", "TST005", "TST006", "TST007", "TST009", "TST010"})
 
     def test_exact_before_after(self):
         result = self.run_benchmark()
@@ -101,6 +101,24 @@ class HistoricalFixBenchmarkTests(unittest.TestCase):
         )
         self.pair["after"] = self.revision(
             "after", "def test_bad():\n    if config.disabled:\n        pytest.skip('unsupported')\n    actual = load()\n    assert actual == expected\n", [],
+        )
+        result = self.run_benchmark()
+        self.assertEqual(result["exact_pairs"], 1)
+        self.assertEqual(result["matched_lines"], 1)
+        self.assertEqual(result["observations"][0]["before"]["actual_lines"], [2])
+        self.assertEqual(result["observations"][0]["after"]["actual_lines"], [])
+
+    def test_missing_exception_before_after(self):
+        self.pair["rule"] = "TST004"
+        self.pair["before"] = self.revision(
+            "before",
+            "def test_bad():\n    try:\n        parse(value)\n    except ValueError as exc:\n        assert str(exc) == expected\n",
+            [2],
+        )
+        self.pair["after"] = self.revision(
+            "after",
+            "def test_bad():\n    with pytest.raises(ValueError) as captured:\n        parse(value)\n    assert str(captured.value) == expected\n",
+            [],
         )
         result = self.run_benchmark()
         self.assertEqual(result["exact_pairs"], 1)

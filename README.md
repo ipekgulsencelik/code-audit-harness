@@ -537,7 +537,7 @@ step is independent human adjudication and a broader set with confirmed
 positive and negative cases. This optional external calibration does not gate
 CI or change production verdicts; offline runner unit tests cover its behavior.
 
-### Historical upstream test fixes (10 paired revisions)
+### Historical upstream test fixes (11 paired revisions)
 
 The [historical manifest](tests/benchmark_historical_fixes.json) is a separate,
 line-level calibration of real Python test defects documented and repaired in
@@ -549,12 +549,14 @@ upstream commits from [FlyDSL](https://github.com/ROCm/FlyDSL/commit/fbc5f2de450
 [purrf](https://github.com/Circle-Cat/purrf/commit/b974d104b718ee9284c5752a4ef090729f305481),
 [bond-for_your_eyes_only](https://github.com/docxology/bond-for_your_eyes_only/commit/4ce78ec04a2be235ec36228b87e49c5ab8d99510),
 [Asclexis](https://github.com/BrooklynD23/Asclexis/pull/565),
-[verenigingen](https://github.com/nlvegan/verenigingen/pull/4221)
-and [pygeon](https://github.com/compgeo-mox/pygeon/pull/318).
+[verenigingen](https://github.com/nlvegan/verenigingen/pull/4221),
+[pygeon](https://github.com/compgeo-mox/pygeon/pull/318)
+and [Salt](https://github.com/saltstack/salt/pull/70872).
 Each pair pins the fix commit and its parent, source paths, file hashes and
 the target rule's exact expected line numbers. The upstream changes address
 constant true assertions (TST001), placeholder tests (TST002),
-uncalled assertion methods (TST003), self-comparison assertions (TST005),
+uncalled assertion methods (TST003), unenforced expected exceptions (TST004),
+self-comparison assertions (TST005),
 conditional-only assertions (TST006), silent early returns (TST007),
 always-true tuple assertions (TST009)
 and literal-masked boolean assertions (TST010); line labels were derived from
@@ -569,7 +571,7 @@ using the manifest's respective commit IDs, for example:
 mkdir -p /tmp/historical/HeTu/{before,after}/tests
 git -C /path/to/HeTu show 4c2cdaefb54d5ab2339dddd9a1c3b9bc7e39c403:tests/test_backend_session_basic.py > /tmp/historical/HeTu/before/tests/test_backend_session_basic.py
 git -C /path/to/HeTu show f651a6fe3785e29827dc9b8c7c7f8feaf819f2f3:tests/test_backend_session_basic.py > /tmp/historical/HeTu/after/tests/test_backend_session_basic.py
-# Supply the other nine pairs at their pinned revisions.
+# Supply the other ten pairs at their pinned revisions.
 PYTHONPATH=src python tests/benchmark_historical_fixes.py --sources /tmp/historical > historical-fixes.json
 ```
 
@@ -583,12 +585,14 @@ inputs, including unparseable source, fail closed. Exit 0 means exact
 agreement for every pair; 1 means mismatch; 2 means invalid input. Compiler warnings for historic tuple assertions may
 appear on stderr; JSON evidence is on stdout.
 
-The expanded run matched all sixteen labeled defective lines, found no
-unexpected target-rule lines, and passed all ten before/after pairs
+The expanded run matched all seventeen labeled defective lines, found no
+unexpected target-rule lines, and passed all eleven before/after pairs
 (TST001: 1 line in 1 pair; TST002: 1 line in 1 pair; TST003: 1 line in 1 pair;
-TST005: 1 line in 1 pair; TST006: 1 line in 1 pair; TST007: 1 line in 1 pair;
-TST009: 8 lines in 3 pairs; TST010: 2 lines in 1 pair). Two TST rules (TST004
-and TST008) have no historical labels in this convenience sample.
+TST004: 1 line in 1 pair; TST005: 1 line in 1 pair; TST006: 1 line in 1 pair;
+TST007: 1 line in 1 pair; TST009: 8 lines in 3 pairs; TST010: 2 lines in 1 pair).
+Only TST008 has no historical labels in this convenience sample.
+The Salt fix makes a previously implicit expected exception mandatory; the
+upstream mutation check uses a non-raising input to demonstrate the difference.
 The pygeon fix changes silent success for inapplicable cases to explicit skips;
 it does not imply every guarded early return is a defective test.
 Unlabeled findings are not evaluated here. Do not infer general precision,
