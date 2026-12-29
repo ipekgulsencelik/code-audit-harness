@@ -144,6 +144,17 @@ def summarize(rows):
     }
 
 
+def by_rule_summary(rows):
+    covered = sorted({row["rule"] for row in rows})
+    return {
+        "by_rule": {
+            rule: summarize([row for row in rows if row["rule"] == rule])
+            for rule in covered
+        },
+        "uncovered_rules": sorted(set(RULES) - set(covered)),
+    }
+
+
 def run(root, manifest_path=MANIFEST):
     manifest_bytes = manifest_path.read_bytes()
     manifest = json.loads(manifest_bytes)
@@ -159,6 +170,7 @@ def run(root, manifest_path=MANIFEST):
         "scope": "exact target-rule lines in pinned before/after source files only",
         "observations": rows,
         **summarize(rows),
+        **by_rule_summary(rows),
     }
 
 

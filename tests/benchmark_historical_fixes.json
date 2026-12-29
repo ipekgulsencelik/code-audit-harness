@@ -1,7 +1,7 @@
 {
   "schema": "historical-test-fixes-v1",
   "label_status": "upstream_fix_and_provisional_line_review",
-  "selection": "Convenience sample of public fixes explicitly repairing nonempty tuple assertion defects; Python 3 parseable before/after revisions, exact line labels recorded before analyzer run. No representative or independently human-adjudicated coverage claim.",
+  "selection": "Convenience sample of public fixes explicitly repairing constant, nonempty tuple, or literal-masked boolean assertion defects; Python 3 parseable before/after revisions, exact target-rule line labels recorded before analyzer run. No representative or independently human-adjudicated coverage claim.",
   "pairs": [
     {
       "project": "FlyDSL",
@@ -70,6 +70,49 @@
         "expected_lines": []
       },
       "rationale": "The upstream change repairs six tuple assertions that were reported as always true by pytest; the fixes make file existence the actual asserted condition."
+    },
+    {
+      "project": "AP-GUI",
+      "repo": "Scag95/AP-GUI",
+      "path": "tests/test_engine.py",
+      "rule": "TST001",
+      "before": {
+        "commit": "2841c0c27d3507f57c78c581dc14528b1ebe44a3",
+        "blob": "ac8687841d238661df58b42f3f88ca92fa9f92da",
+        "sha256": "76c78af10e2e6496c448ed19937c450e964df32cf98b5139452b9ad384e2ae3b",
+        "expected_lines": [
+          138
+        ]
+      },
+      "after": {
+        "commit": "64f58d115a6135b2d88e74b38f489ec13fb9d20d",
+        "blob": "1c77eeba57ffb16909af5aa71b9960ad53714a1d",
+        "sha256": "3d719569037449a194094d7d01da3cc2654eb8474a00705e50b6d493df06015f",
+        "expected_lines": []
+      },
+      "rationale": "The upstream fix replaces a literal true assertion in a model tag uniqueness test with explicit checks of node and element tag sequences."
+    },
+    {
+      "project": "Agentic-browser",
+      "repo": "applejuice093/Agentic-browser",
+      "path": "tests/test_events_page.py",
+      "rule": "TST010",
+      "before": {
+        "commit": "916376bfa5e2c9b39dbab15f803f68da3075f79d",
+        "blob": "00e667aad1a5e3c4905f03e7b9bc16bf838b9503",
+        "sha256": "bbc6cf3c06a2d84e2ec8372ff8f553e3d13e828e4538cd694f0edcb07a92de7c",
+        "expected_lines": [
+          49,
+          71
+        ]
+      },
+      "after": {
+        "commit": "ebafb04256a76948315902fe76cac480cb7c13f3",
+        "blob": "0a8487c639906a9faa6f773177552e4d49d338a3",
+        "sha256": "2a0bd591baf7f833f2c54ddf2f4638db2a9e0af8e054c65596578c260150b407",
+        "expected_lines": []
+      },
+      "rationale": "The upstream fix removes two always-passing OR-true assertions from browser event tests while retaining independently meaningful event and diff checks."
     }
   ]
 }

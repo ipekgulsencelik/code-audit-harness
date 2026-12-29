@@ -537,16 +537,19 @@ step is independent human adjudication and a broader set with confirmed
 positive and negative cases. This optional external calibration does not gate
 CI or change production verdicts; offline runner unit tests cover its behavior.
 
-### Historical upstream test fixes (3 paired revisions)
+### Historical upstream test fixes (5 paired revisions)
 
 The [historical manifest](tests/benchmark_historical_fixes.json) is a separate,
 line-level calibration of real Python test defects documented and repaired in
 upstream commits from [FlyDSL](https://github.com/ROCm/FlyDSL/commit/fbc5f2de450f9f9f574a33dc14d8dfb4f613a4fc),
 [HeTu](https://github.com/Heerozh/HeTu/commit/f651a6fe3785e29827dc9b8c7c7f8feaf819f2f3)
-and [gridmarthe](https://github.com/manlaya/gridmarthe/commit/0e9a4daa44c64bf6bb813a3147739fbbb477a2c4).
+[gridmarthe](https://github.com/manlaya/gridmarthe/commit/0e9a4daa44c64bf6bb813a3147739fbbb477a2c4),
+[AP-GUI](https://github.com/Scag95/AP-GUI/commit/64f58d115a6135b2d88e74b38f489ec13fb9d20d)
+and [Agentic-browser](https://github.com/applejuice093/Agentic-browser/commit/ebafb04256a76948315902fe76cac480cb7c13f3).
 Each pair pins the fix commit and its parent, source paths, file hashes and
-the exact expected TST009 line numbers. The upstream changes address
-always-true tuple assertions; line labels were derived from the fix diffs
+the target rule's exact expected line numbers. The upstream changes address
+constant true assertions (TST001), always-true tuple assertions (TST009)
+and literal-masked boolean assertions (TST010); line labels were derived from the fix diffs
 and source review before running the analyzer, not from analyzer predictions.
 The label review is still provisional; this is not independent human adjudication.
 
@@ -557,22 +560,24 @@ using the manifest's respective commit IDs, for example:
 mkdir -p /tmp/historical/HeTu/{before,after}/tests
 git -C /path/to/HeTu show 4c2cdaefb54d5ab2339dddd9a1c3b9bc7e39c403:tests/test_backend_session_basic.py > /tmp/historical/HeTu/before/tests/test_backend_session_basic.py
 git -C /path/to/HeTu show f651a6fe3785e29827dc9b8c7c7f8feaf819f2f3:tests/test_backend_session_basic.py > /tmp/historical/HeTu/after/tests/test_backend_session_basic.py
-# Supply the other two pairs at their pinned revisions.
+# Supply the other four pairs at their pinned revisions.
 PYTHONPATH=src python tests/benchmark_historical_fixes.py --sources /tmp/historical > historical-fixes.json
 ```
 
 The runner reuses the byte-verification and nonexecution safeguards of the
 real-project calibration. It compares exact target-rule line sets for both
 revisions and reports matched, missed and unexpected lines, exact pairs and
-out-of-scope rule IDs. Invalid inputs, including unparseable source, fail
+out-of-scope rule IDs. The per-rule summary includes only evaluated rules,
+with unobserved rules explicitly listed as uncovered (not passing). Invalid inputs, including unparseable source, fail
 closed. Exit 0 means exact agreement for every pair; 1 means mismatch; 2
 means invalid input. Compiler warnings for historic tuple assertions may
 appear on stderr; JSON evidence is on stdout.
 
-The initial run matched all eight labeled defective lines, found no
-unexpected target-rule lines, and passed all three before/after pairs.
-Only TST009 is covered by this convenience sample; other TST rules and
-unlabeled findings are not evaluated here. Do not infer general precision,
+The expanded run matched all eleven labeled defective lines, found no
+unexpected target-rule lines, and passed all five before/after pairs
+(TST001: 1 line in 1 pair; TST009: 8 lines in 3 pairs; TST010: 2 lines
+in 1 pair). Seven TST rules have no historical labels in this convenience
+sample. Unlabeled findings are not evaluated here. Do not infer general precision,
 recall, accuracy or runtime adequacy from it, or combine these correlated
 lines with other benchmark denominators. Python 2-only source and unrelated
 assertion changes were excluded. Third-party source files are not vendored
