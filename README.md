@@ -636,7 +636,7 @@ this is label blinding, not guaranteed phase blinding.
 - Provide a nonempty `rationale` for each revision, including negative and
   undecidable judgments. Do not modify revision identities, ordering, or hashes.
 
-Compare each returned form separately:
+After all independent submissions have been collected, compare each returned form:
 
 ```sh
 PYTHONPATH=src python tests/benchmark_historical_review.py \
@@ -652,6 +652,31 @@ manifest. Agreement is **not** an accuracy estimate, and the tool cannot
 verify reviewer identity or actual independence: attestation is self-reported.
 Resolve disputes with a separate reviewer before changing labels or claiming
 adjudication. No independent reviews are supplied by this repository.
+
+For two or more independent submissions, repeat `--review` to create a
+panel report against the same source snapshot:
+
+```sh
+PYTHONPATH=src python tests/benchmark_historical_review.py \
+  --sources /tmp/historical \
+  --review reviewer-a.json --review reviewer-b.json > review-panel.json
+```
+
+The panel accepts 2–20 complete forms, rejects duplicate reviewer IDs
+(ignoring surrounding whitespace and case), and validates every form before
+reporting. It preserves every judgment and rationale. Each revision receives
+one mutually exclusive state:
+
+- `unanimous_agreement`: every reviewer gives the same exact lines as the provisional label.
+- `unanimous_disagreement`: all reviewers give the same exact lines, but they differ from the provisional label.
+- `conflict`: at least two decided judgments give different line sets, even if other reviewers are undecidable.
+- `undecidable`: no conflicting decided line sets, but at least one reviewer cannot decide.
+
+Exit 0 requires unanimous agreement on every revision, exit 1 flags any
+other state for follow-up, and exit 2 rejects invalid input without emitting a
+partial report. No majority vote, imputation, automated label promotion, or
+accuracy estimate is produced. Unanimity does not establish actual reviewer
+independence or correctness; resolve conflicts and differing labels separately.
 
 ## Roadmap
 
