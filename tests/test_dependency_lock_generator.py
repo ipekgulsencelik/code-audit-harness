@@ -1,9 +1,13 @@
 """Synthetic report fixtures only; no package downloads in unit tests."""
 from copy import deepcopy
+from io import StringIO
+from pathlib import Path
+import tempfile
+from unittest.mock import patch
 import unittest
 from typing import Any
 
-from scripts.generate_dependency_lock import render_lock, roots
+from scripts.generate_dependency_lock import main, render_lock, roots
 
 
 DIGEST = "a" * 64
@@ -94,3 +98,38 @@ class DependencyLockGeneratorTest(unittest.TestCase):
         project = {"project": {"optional-dependencies": {"verification": ["example>=1.2"]}}}
         with self.assertRaises(ValueError):
             roots(project)
+
+    def test_wheel_fragment_rejected_before_missing_digest(self):
+        info = self.report["install"][0]["download_info"]
+        info["url"] += "#fragment"
+        del info["archive_info"]
+        with self.assertRaisesRegex(ValueError, "Expected a PyPI-hosted wheel"):
+            self.render()
+
+    def test_metadata_version_must_be_numeric_text(self):
+        for version in (1, "1.2rc1", None):
+            with self.subTest(version=version):
+                self.report["install"][0]["metadata"]["version"] = version
+                with self.assertRaisesRegex(ValueError, "Invalid package version"):
+                    self.render()
+
+    def test_explicit_profile_takes_precedence_over_project(self):
+        with tempfile.TemporaryDirectory() as directory:
+            profile = Path(directory) / "pins.txt"
+            profile.write_text("Zed==2.0\nExample==1.2\n", encoding="utf-8")
+            argv = ["lock", "--project", str(Path(directory) / "missing.toml"),
+                    "--roots-file", str(profile), "--roots"]
+            with patch("sys.argv", argv), patch("sys.stdout", new_callable=StringIO) as output:
+                self.assertEqual(main(), 0)
+                self.assertEqual(output.getvalue(), "example==1.2\nzed==2.0\n")
+
+    def test_oversized_profile_returns_generic_error_without_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            profile = Path(directory) / "pins.txt"
+            profile.write_bytes(b"a==" + b"1" * 127_998)
+            argv = ["lock", "--roots-file", str(profile), "--roots"]
+            with (patch("sys.argv", argv), patch("sys.stdout", new_callable=StringIO) as output,
+                  patch("sys.stderr", new_callable=StringIO) as error):
+                self.assertEqual(main(), 2)
+                self.assertEqual(output.getvalue(), "")
+                self.assertEqual(error.getvalue(), "Dependency lock candidate evidence invalid.\n")
