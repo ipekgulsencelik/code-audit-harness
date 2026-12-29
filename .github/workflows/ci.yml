@@ -9,19 +9,47 @@ jobs:
       matrix:
         python-version: ['3.11', '3.12', '3.13']
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
-      - run: python -m pip install -e ".[verification]"
+      - name: Install verified locked dependencies
+        run: bash scripts/install_locked_verification.sh
       - run: python -m unittest discover -s tests -v
+      - name: Evaluate Test Intelligence benchmark
+        run: PYTHONPATH=src python tests/benchmark_evaluation.py --suite test-intelligence --repeats 5 > test-intelligence-benchmark.json
       - name: Architecture and design self-audit
-        run: codeaudit . --require-tests --design-checks --graph-policy config/self-architecture.json --fail-on high --format sarif > audit.sarif
+        run: codeaudit . --require-tests --design-checks --graph-policy config/self-architecture.json --fail-on high --html-report "$RUNNER_TEMP/codeaudit-architecture.html" --format sarif > audit.sarif
       - name: Verify self-audit evidence
         run: python scripts/check_self_audit.py audit.sarif
-      - uses: actions/upload-artifact@v4
+      - name: Enforce multi-engine self-audit
+        run: |
+          set -o pipefail
+          set +e
+          codeaudit . --require-tests --design-checks --graph-policy config/self-architecture.json --engine ruff --engine bandit --engine mypy --fail-on high --html-report "$RUNNER_TEMP/codeaudit-engines.html" --format sarif > multi-engine-audit.sarif
+          code=$?
+          set -e
+          python scripts/check_engine_evidence.py multi-engine-audit.sarif "$code" | tee multi-engine-summary.txt
+          python scripts/check_self_audit.py multi-engine-audit.sarif
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: audit-sarif-${{ matrix.python-version }}
-          path: audit.sarif
+          path: |
+            audit.sarif
+            multi-engine-audit.sarif
+            multi-engine-summary.txt
+            test-intelligence-benchmark.json
+          if-no-files-found: warn
+
+      - name: Upload offline HTML audit reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: audit-html-${{ matrix.python-version }}
+          path: |
+            ${{ runner.temp }}/codeaudit-architecture.html
+            ${{ runner.temp }}/codeaudit-engines.html
           if-no-files-found: warn

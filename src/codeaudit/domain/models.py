@@ -59,6 +59,8 @@ class Report:
     base_commit: str | None = None
     head_commit: str | None = None
     engine_status: tuple[tuple[str, str], ...] = ()
+    graph_policy_sha256: str | None = None
+    graph_policy_pin_verified: bool = False
 
     @property
     def risk_score(self) -> int:
@@ -77,9 +79,13 @@ class Report:
 
     def to_dict(self) -> dict:
         """Versioned JSON report (``schema_version`` 1) including the verdict status."""
-        return {"schema_version": 1, "status": {0: "pass", 1: "fail", 2: "incomplete"}[self.exit_code],
+        result: dict[str, object] = {"schema_version": 1, "status": {0: "pass", 1: "fail", 2: "incomplete"}[self.exit_code],
                 "risk_score": self.risk_score, "files_scanned": self.files_scanned,
                 "fail_on": self.fail_on.name.lower(), "findings": [f.to_dict() for f in self.findings],
                 "errors": list(self.errors), "scope": self.scope,
                 "base_commit": self.base_commit, "head_commit": self.head_commit,
                 "engine_status": dict(self.engine_status)}
+        if self.graph_policy_sha256 is not None:
+            result["graph_policy_sha256"] = self.graph_policy_sha256
+            result["graph_policy_pin_verified"] = self.graph_policy_pin_verified
+        return result

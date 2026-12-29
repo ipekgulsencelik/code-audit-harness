@@ -10,6 +10,11 @@ from tests.harness_helpers import scan_git
 @unittest.skipUnless(shutil.which("git"), "Git required")
 class GitScanTest(unittest.TestCase):
     def setUp(self):
+        executable = shutil.which("git")
+        if not executable:
+            self.skipTest("Git unavailable")
+            return
+        self.git_executable = str(Path(executable).resolve())
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
@@ -23,7 +28,7 @@ class GitScanTest(unittest.TestCase):
         self.base = self.git("rev-parse", "HEAD").strip()
 
     def git(self, *args):
-        return subprocess.check_output(["git", *args], cwd=self.root, text=True)
+        return subprocess.check_output([self.git_executable, *args], cwd=self.root, text=True, shell=False)
 
     def commit(self, name, source):
         (self.root / name).write_text(source, encoding="utf-8")
@@ -58,3 +63,23 @@ class GitScanTest(unittest.TestCase):
         self.git("rm", "old.py")
         self.git("commit", "-qm", "delete")
         self.assertEqual(scan_git(self.root, self.base).exit_code, 2)
+
+    def test_deletion_only_with_allow_no_python_changes(self):
+        self.git("rm", "old.py")
+        self.git("commit", "-qm", "delete")
+        report = scan_git(self.root, self.base, allow_no_python_changes=True)
+        self.assertEqual(report.exit_code, 2)
+        self.assertEqual(report.files_scanned, 0)
+
+    def test_non_python_change_with_allow_no_python_changes(self):
+        self.commit("notes.txt", "documentation")
+        report = scan_git(self.root, self.base, allow_no_python_changes=True)
+        self.assertEqual(report.exit_code, 0)
+        self.assertEqual(report.files_scanned, 0)
+
+    def test_python_deletion_and_new_python_file(self):
+        self.git("rm", "old.py")
+        self.commit("new.py", "print(42)")
+        report = scan_git(self.root, self.base, allow_no_python_changes=True)
+        self.assertEqual(report.exit_code, 0)
+        self.assertEqual(report.files_scanned, 1)

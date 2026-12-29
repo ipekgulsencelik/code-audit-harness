@@ -15,9 +15,10 @@ class GitReader:
         # accept a repository owned by another user (e.g. container CI).
         self.config = ("-c", "core.fsmonitor=false",
                        *(("-c", f"safe.directory={self.root}") if trust_owner else ()))
-        self.git = shutil.which("git")
-        if not self.git or not self.root.is_dir():
+        git = shutil.which("git")
+        if not git or not self.root.is_dir():
             raise GitAuditError("Git executable or repository directory unavailable.")
+        self.git: str = git
         # Do not inherit Git overrides that redirect the repository or configuration.
         self.env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
         self.env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,

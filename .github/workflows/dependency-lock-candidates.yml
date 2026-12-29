@@ -1,0 +1,59 @@
+name: Dependency lock candidates
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'pyproject.toml'
+      - 'scripts/generate_dependency_lock.py'
+      - '.github/workflows/dependency-lock-candidates.yml'
+  push:
+    branches:
+      - security/dependency-lock-candidates
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Resolve candidate from exact project pins
+        env:
+          PYTHON_VERSION: ${{ matrix.python-version }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/lock-evidence"
+          evidence="$RUNNER_TEMP/lock-evidence"
+          python scripts/generate_dependency_lock.py --roots > "$evidence/roots.txt"
+          python -m pip --isolated install --disable-pip-version-check --no-input --no-cache-dir --index-url https://pypi.org/simple --only-binary=:all: --dry-run --ignore-installed --report "$evidence/pip-report.json" -r "$evidence/roots.txt"
+          python scripts/generate_dependency_lock.py --report "$evidence/pip-report.json" --python-version "$PYTHON_VERSION" > "$evidence/verification-py$PYTHON_VERSION-linux-x86_64.txt"
+      - name: Verify candidate by clean hash-checked installation
+        env:
+          PYTHON_VERSION: ${{ matrix.python-version }}
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/lock-evidence"
+          python -m venv "$RUNNER_TEMP/lock-verification"
+          interpreter="$RUNNER_TEMP/lock-verification/bin/python"
+          "$interpreter" -m pip --isolated install --disable-pip-version-check --no-input --no-cache-dir --index-url https://pypi.org/simple --only-binary=:all: --require-hashes --ignore-installed -r "$evidence/verification-py$PYTHON_VERSION-linux-x86_64.txt"
+          "$interpreter" -m pip check
+          "$interpreter" -I -m ruff --version
+          "$interpreter" -I -m bandit --version
+          "$interpreter" -I -m mypy --version
+          "$interpreter" -I -m pip_audit --version
+          printf '%s\n' "Hash-checked installation and dependency consistency verified." > "$evidence/verification.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: success()
+        with:
+          name: verification-lock-py${{ matrix.python-version }}-linux-x86_64
+          path: ${{ runner.temp }}/lock-evidence/
+          if-no-files-found: error

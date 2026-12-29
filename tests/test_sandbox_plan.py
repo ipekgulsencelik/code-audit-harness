@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import unittest
+from typing import Any, cast
 from unittest.mock import patch
 
 from codeaudit.application.sandbox_plan import build_sandbox_plan
@@ -58,7 +59,7 @@ class SandboxPlanTest(unittest.TestCase):
     def test_reject_bool_and_float_limits(self):
         for value in (True, 1000.0, "1000"):
             with self.subTest(value=value), self.assertRaises(ValueError):
-                SandboxPolicy(IMAGE, cpu_millis=value)
+                SandboxPolicy(IMAGE, cpu_millis=cast(Any, value))
 
     def test_custom_limits(self):
         controls = build_sandbox_plan(SandboxPolicy(IMAGE, 500, 256, 32, 15))["required_controls"]

@@ -18,7 +18,7 @@ internal; the code is the public, stable rule ID.
 Guidelines:
 
 - **ID:** use the next free number in the family (`SEC`, `REL`, `PY`, `QA`,
-  `ARC`, `DES`, `TST`). Never reuse or renumber an ID that has been released.
+  `ARC`, `DES`, `DEBT`, `SOL`, `INT`, `TST`). Never reuse or renumber an ID that has been released.
 - **Severity:** `high` for likely security or correctness defects, `medium`
   for review signals. Remember that `high` fails the default gate.
 - **Message:** describe the pattern, not the specific code. Never include
@@ -40,17 +40,20 @@ WEAK_HASHES = frozenset({"hashlib.md5", "hashlib.sha1"})
 @node_rule("weak_hash")
 def weak_hash(node, context):
     return (isinstance(node, ast.Call)
-            and resolve(node.func, context.aliases) in WEAK_HASHES)
+            and resolve(node.func, context.aliases_for(node.func)) in WEAK_HASHES)
 ```
 
 Define the predicate before `DEFAULT_STRATEGIES` in that module; registrations
 made after it is built are not part of the default rule set.
 
+For a custom strategy, `context.aliases` is the module-scope view. Use
+`context.aliases_for(node)` for a particular expression.
+
 Available helpers:
 
 | Helper | Use |
 | --- | --- |
-| `resolve(node, context.aliases)` | Dotted name with import aliases resolved (`sp.run` → `subprocess.run`) |
+| `resolve(node, context.aliases_for(node))` | Dotted name resolved in the node's lexical scope (`sp.run` → `subprocess.run`) |
 | `dotted(node)` | Dotted name without alias resolution |
 | `literal_truthy(call, key)` / `literal_falsy(call, key)` | Keyword set to a truthy, or a falsy non-`None`, literal |
 | `context.is_test_file` | Whether the file is named `test_*.py` or `*_test.py` |
