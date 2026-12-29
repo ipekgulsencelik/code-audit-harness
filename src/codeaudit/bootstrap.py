@@ -20,26 +20,29 @@ def default_advisory_runner() -> ProcessRunner:
     return LocalProcessRunner(timeout=ADVISORY_TIMEOUT)
 
 
-def default_registry(runner: ProcessRunner | None = None) -> EngineRegistry:
+def default_registry(runner: ProcessRunner | None = None, *,
+                     locked_self_audit: bool = False) -> EngineRegistry:
     """The Ruff, Bandit and mypy engines with their fixed arguments."""
     if runner is None:
         runner = LocalProcessRunner()
+    # Only the repository's locked CI entry point opts into installed PEP 561 types.
+    isolation = () if locked_self_audit else ("--no-site-packages",)
     return EngineRegistry((
         StaticTool("ruff", ("check", "--isolated", "--no-cache", "--no-fix",
                             "--ignore-noqa", "--output-format", "json",
                             "--select", "E4,E7,E9,F", "source"), parse_ruff, runner),
         StaticTool("bandit", ("-r", "source", "-f", "json", "-q", "--ignore-nosec"),
                    parse_bandit, runner),
-        StaticTool("mypy", ("--no-site-packages", "--no-incremental",
+        StaticTool("mypy", (*isolation, "--no-incremental",
                             "--check-untyped-defs", "--no-error-summary", "--no-color-output",
                             "--no-pretty", "--show-error-codes"),
                    parse_mypy, runner, explicit_files=True, setup=mypy_setup),
     ))
 
 
-def default_audit_service() -> AuditService:
+def default_audit_service(*, locked_self_audit: bool = False) -> AuditService:
     """The fully wired AuditService used by the CLI."""
-    registry = default_registry()
+    registry = default_registry(locked_self_audit=locked_self_audit)
     return AuditService(
         LocalDirectoryAudit(registry, default_strategies, load_policy_evidence,
                             temporary_snapshot, FilesystemSourceProvider),
