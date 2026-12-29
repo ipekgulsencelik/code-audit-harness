@@ -12,7 +12,9 @@ try:
 except ImportError:
     if os.environ.get("CODEAUDIT_REQUIRE_ED25519") == "1":
         raise
-    Ed25519PrivateKey = None
+    HAS_ED25519 = False
+else:
+    HAS_ED25519 = True
 
 from codeaudit.domain.trusted_time import TrustedTimeWindow
 from codeaudit.domain.writer_epoch import RecoveryObservation, WriterEpoch, WriterEpochRecord
@@ -21,7 +23,7 @@ from codeaudit.infrastructure.signed_recovery_evidence import (
 )
 
 
-@unittest.skipIf(Ed25519PrivateKey is None, "optional Ed25519 backend unavailable")
+@unittest.skipUnless(HAS_ED25519, "optional Ed25519 backend unavailable")
 class SignedRecoveryEvidenceTest(unittest.TestCase):
     def setUp(self) -> None:
         namespace = "sha256:" + "a" * 64

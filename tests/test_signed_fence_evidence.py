@@ -20,7 +20,9 @@ try:
 except ImportError:
     if os.environ.get("CODEAUDIT_REQUIRE_ED25519") == "1":
         raise
-    Ed25519PrivateKey = None
+    HAS_ED25519 = False
+else:
+    HAS_ED25519 = True
 
 
 def fixture_plan() -> FencePlan:
@@ -61,7 +63,7 @@ class SignedFenceBoundaryTest(unittest.TestCase):
                 )
 
 
-@unittest.skipIf(Ed25519PrivateKey is None, "optional Ed25519 backend unavailable")
+@unittest.skipUnless(HAS_ED25519, "optional Ed25519 backend unavailable")
 class SignedFenceEvidenceTest(unittest.TestCase):
     def setUp(self) -> None:
         self.plan = fixture_plan()

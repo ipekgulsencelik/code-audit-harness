@@ -12,7 +12,9 @@ try:
 except ImportError:
     if os.environ.get("CODEAUDIT_REQUIRE_ED25519") == "1":
         raise
-    Ed25519PrivateKey = None
+    HAS_ED25519 = False
+else:
+    HAS_ED25519 = True
 
 
 class SignedTimeBoundaryTest(unittest.TestCase):
@@ -37,7 +39,7 @@ class SignedTimeBoundaryTest(unittest.TestCase):
             time_signature_message(b"a" * 47)
 
 
-@unittest.skipIf(Ed25519PrivateKey is None, "optional Ed25519 backend unavailable")
+@unittest.skipUnless(HAS_ED25519, "optional Ed25519 backend unavailable")
 class SignedTimeSourceTest(unittest.TestCase):
     def setUp(self) -> None:
         self.private = Ed25519PrivateKey.generate()

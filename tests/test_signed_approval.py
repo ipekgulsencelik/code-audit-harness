@@ -22,7 +22,9 @@ try:
 except ImportError:
     if os.environ.get("CODEAUDIT_REQUIRE_ED25519") == "1":
         raise
-    Ed25519PrivateKey = None
+    HAS_ED25519 = False
+else:
+    HAS_ED25519 = True
 
 
 class SignedApprovalTest(unittest.TestCase):
@@ -38,7 +40,7 @@ class SignedApprovalTest(unittest.TestCase):
         self.store = ApprovalTrustStore((self.pin,))
         self.signer = TrustedSigner("reviewer", b"a" * 32, 100, 200)
         self.signature = b"s" * 64
-        if Ed25519PrivateKey is not None:
+        if HAS_ED25519:
             private = Ed25519PrivateKey.generate()
             self.signer = replace(self.signer, public_key=private.public_key().public_bytes(
                 Encoding.Raw, PublicFormat.Raw))
@@ -85,7 +87,7 @@ class SignedApprovalTest(unittest.TestCase):
                          b"codeaudit:run-approval:v1\x00\x00\x01a\x00\x00\x00\x02bc")
         self.assertNotEqual(signature_message("a", b"bc"), signature_message("ab", b"c"))
 
-    @unittest.skipIf(Ed25519PrivateKey is None, "optional Ed25519 backend unavailable")
+    @unittest.skipUnless(HAS_ED25519, "optional Ed25519 backend unavailable")
     def test_valid_signature_is_not_execution_authority(self):
         result = self.assess()
         self.assertTrue(result.approval_matched)
@@ -93,26 +95,26 @@ class SignedApprovalTest(unittest.TestCase):
         self.assertFalse(result.runtime_verified)
         self.assertFalse(result.quality_gate_passed)
 
-    @unittest.skipIf(Ed25519PrivateKey is None, "optional Ed25519 backend unavailable")
+    @unittest.skipUnless(HAS_ED25519, "optional Ed25519 backend unavailable")
     def test_signature_and_manifest_tampering(self):
         self.assertEqual(self.assess(signature=bytes([self.signature[0] ^ 1])
                                      + self.signature[1:]).reason, "signature-unverified")
         self.assertEqual(self.assess(raw=self.raw + b" ").reason, "signature-unverified")
 
-    @unittest.skipIf(Ed25519PrivateKey is None, "optional Ed25519 backend unavailable")
+    @unittest.skipUnless(HAS_ED25519, "optional Ed25519 backend unavailable")
     def test_signer_substitution_rejected(self):
         registry = TrustedSignerRegistry((replace(self.signer, signer_id="other"),))
         self.assertEqual(self.assess(signer_id="other", signers=registry).reason,
                          "signature-unverified")
 
-    @unittest.skipIf(Ed25519PrivateKey is None, "optional Ed25519 backend unavailable")
+    @unittest.skipUnless(HAS_ED25519, "optional Ed25519 backend unavailable")
     def test_independent_pin_and_bundle_still_required(self):
         store = ApprovalTrustStore((replace(self.pin, revoked=True),))
         self.assertFalse(self.assess(store=store).approval_matched)
         target = TargetBundle((SourceFile("app.py", b"x = 2"),))
         self.assertFalse(self.assess(target=target).approval_matched)
 
-    @unittest.skipIf(Ed25519PrivateKey is None, "optional Ed25519 backend unavailable")
+    @unittest.skipUnless(HAS_ED25519, "optional Ed25519 backend unavailable")
     def test_rfc8032_known_answer(self):
         # RFC 8032 section 7.1, TEST 1 (empty message).
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -130,7 +132,7 @@ class SignedApprovalTest(unittest.TestCase):
         with self.assertRaises(InvalidSignature):
             key.verify(signature, b"changed")
 
-    @unittest.skipIf(Ed25519PrivateKey is None, "optional Ed25519 backend unavailable")
+    @unittest.skipUnless(HAS_ED25519, "optional Ed25519 backend unavailable")
     def test_wrong_public_key_rejected(self):
         other = Ed25519PrivateKey.generate().public_key().public_bytes(
             Encoding.Raw, PublicFormat.Raw)

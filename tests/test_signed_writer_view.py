@@ -20,7 +20,9 @@ try:
 except ImportError:
     if os.environ.get("CODEAUDIT_REQUIRE_ED25519") == "1":
         raise
-    Ed25519PrivateKey = None
+    HAS_ED25519 = False
+else:
+    HAS_ED25519 = True
 
 
 class SignedWriterBoundaryTest(unittest.TestCase):
@@ -54,7 +56,7 @@ class SignedWriterBoundaryTest(unittest.TestCase):
                 )
 
 
-@unittest.skipIf(Ed25519PrivateKey is None, "optional Ed25519 backend unavailable")
+@unittest.skipUnless(HAS_ED25519, "optional Ed25519 backend unavailable")
 class SignedWriterViewTest(unittest.TestCase):
     def setUp(self) -> None:
         self.checkpoint = WalCheckpoint(123, 2, 100, "sha256:" + "a" * 64)
