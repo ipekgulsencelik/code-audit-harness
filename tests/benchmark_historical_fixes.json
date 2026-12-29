@@ -1,7 +1,7 @@
 {
   "schema": "historical-test-fixes-v1",
   "label_status": "upstream_fix_and_provisional_line_review",
-  "selection": "Convenience sample of public fixes explicitly repairing constant, placeholder, uncalled, self-comparison, conditional-only assertion, nonempty tuple, or literal-masked boolean test defects; Python 3 parseable before/after revisions, exact target-rule line labels recorded before analyzer run. No representative or independently human-adjudicated coverage claim.",
+  "selection": "Convenience sample of public fixes explicitly repairing constant, placeholder, uncalled, self-comparison, conditional-only assertion, silent early-return, nonempty tuple, or literal-masked boolean test defects; Python 3 parseable before/after revisions, exact target-rule line labels recorded before analyzer run. No representative or independently human-adjudicated coverage claim.",
   "pairs": [
     {
       "project": "FlyDSL",
@@ -197,6 +197,27 @@
         "expected_lines": []
       },
       "rationale": "The merged upstream PR documents a vacuously passing item-creation test: the terminal if guarded both assertions. The fix requires a non-None item and asserts its fields unconditionally."
+    },
+    {
+      "project": "pygeon",
+      "repo": "compgeo-mox/pygeon",
+      "path": "tests/discretizations/fem/vec_hdiv/test_vechdiv.py",
+      "rule": "TST007",
+      "before": {
+        "commit": "897c0df53bda062492675bb7e9e80439308dfcea",
+        "blob": "f71be6d697a73df83ae21065e7647f1a79666ccc",
+        "sha256": "51e174632c478c56b273034c07af87ad5726db20141f546b501ad7da159b9045",
+        "expected_lines": [
+          20
+        ]
+      },
+      "after": {
+        "commit": "889e150ef75d4b05ec69e1196d1636f960bfa3d2",
+        "blob": "260d9ca83969e42598971b0bea78b5a6140b412d",
+        "sha256": "d777277ce384ee22133f289e6a44f1d46441d725c95e83df6c599b06db819f64",
+        "expected_lines": []
+      },
+      "rationale": "Upstream PR #318 documents inapplicable parametrizations falsely reported as passing: test_range returned before any check for a 1D grid. The fix explicitly reports that case as skipped, preserving the direct range-class assertion for applicable inputs."
     }
   ]
 }

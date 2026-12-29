@@ -55,9 +55,9 @@ class HistoricalFixBenchmarkTests(unittest.TestCase):
     def test_committed_manifest(self):
         data = json.loads(benchmark.MANIFEST.read_text(encoding="utf-8"))
         pairs = benchmark.validate_manifest(data)
-        self.assertEqual(len(pairs), 9)
-        self.assertEqual(sum(len(p["before"]["expected_lines"]) for p in pairs), 15)
-        self.assertEqual({p["rule"] for p in pairs}, {"TST001", "TST002", "TST003", "TST005", "TST006", "TST009", "TST010"})
+        self.assertEqual(len(pairs), 10)
+        self.assertEqual(sum(len(p["before"]["expected_lines"]) for p in pairs), 16)
+        self.assertEqual({p["rule"] for p in pairs}, {"TST001", "TST002", "TST003", "TST005", "TST006", "TST007", "TST009", "TST010"})
 
     def test_exact_before_after(self):
         result = self.run_benchmark()
@@ -92,6 +92,20 @@ class HistoricalFixBenchmarkTests(unittest.TestCase):
         self.assertEqual(result["exact_pairs"], 1)
         self.assertEqual(result["matched_lines"], 1)
         self.assertEqual(result["observations"][0]["before"]["actual_lines"], [3])
+        self.assertEqual(result["observations"][0]["after"]["actual_lines"], [])
+
+    def test_silent_early_return_before_after(self):
+        self.pair["rule"] = "TST007"
+        self.pair["before"] = self.revision(
+            "before", "def test_bad():\n    if config.disabled:\n        return\n    actual = load()\n    assert actual == expected\n", [2],
+        )
+        self.pair["after"] = self.revision(
+            "after", "def test_bad():\n    if config.disabled:\n        pytest.skip('unsupported')\n    actual = load()\n    assert actual == expected\n", [],
+        )
+        result = self.run_benchmark()
+        self.assertEqual(result["exact_pairs"], 1)
+        self.assertEqual(result["matched_lines"], 1)
+        self.assertEqual(result["observations"][0]["before"]["actual_lines"], [2])
         self.assertEqual(result["observations"][0]["after"]["actual_lines"], [])
 
     def test_nested_tests_directory_and_placeholder_before_after(self):
