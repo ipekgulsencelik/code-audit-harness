@@ -55,9 +55,9 @@ class HistoricalFixBenchmarkTests(unittest.TestCase):
     def test_committed_manifest(self):
         data = json.loads(benchmark.MANIFEST.read_text(encoding="utf-8"))
         pairs = benchmark.validate_manifest(data)
-        self.assertEqual(len(pairs), 7)
-        self.assertEqual(sum(len(p["before"]["expected_lines"]) for p in pairs), 13)
-        self.assertEqual({p["rule"] for p in pairs}, {"TST001", "TST003", "TST005", "TST009", "TST010"})
+        self.assertEqual(len(pairs), 8)
+        self.assertEqual(sum(len(p["before"]["expected_lines"]) for p in pairs), 14)
+        self.assertEqual({p["rule"] for p in pairs}, {"TST001", "TST002", "TST003", "TST005", "TST009", "TST010"})
 
     def test_exact_before_after(self):
         result = self.run_benchmark()
@@ -79,6 +79,26 @@ class HistoricalFixBenchmarkTests(unittest.TestCase):
         self.assertEqual(result["matched_lines"], 1)
         self.assertEqual(result["observations"][0]["before"]["actual_lines"], [2])
         self.assertEqual(result["observations"][0]["after"]["actual_lines"], [])
+
+    def test_nested_tests_directory_and_placeholder_before_after(self):
+        self.pair["rule"] = "TST002"
+        self.pair["before"] = self.revision(
+            "before", "async def test_bad():\n    pass\n", [1],
+        )
+        self.pair["after"] = self.revision(
+            "after", "async def test_bad():\n    assert value == expected\n", [],
+        )
+        old_path = self.pair["path"]
+        new_path = "src/backend/tests/nested/test_example.py"
+        for phase in ("before", "after"):
+            directory = self.root / "example" / phase
+            target = directory / new_path
+            target.parent.mkdir(parents=True)
+            (directory / old_path).rename(target)
+        self.pair["path"] = new_path
+        result = self.run_benchmark()
+        self.assertEqual(result["exact_pairs"], 1)
+        self.assertEqual(result["matched_lines"], 1)
 
     def test_suffix_test_filename_supported(self):
         old_path = self.pair["path"]
@@ -145,6 +165,10 @@ class HistoricalFixBenchmarkTests(unittest.TestCase):
             ("path", "/tests/example_test.py"),
             ("path", "tests/nested/example.py"),
             ("path", "src/example_test.py"),
+            ("path", "../src/tests/test_example.py"),
+            ("path", "src/../tests/test_example.py"),
+            ("path", "src//tests/test_example.py"),
+            ("path", "src/not_tests/test_example.py"),
             ("path", "tests\\nested\\example_test.py"),
             ("project", ".."),
             ("repo", "org/another"), ("rule", "TST999"), ("rationale", ""),
