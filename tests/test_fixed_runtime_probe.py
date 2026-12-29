@@ -353,7 +353,8 @@ class FixedRuntimeProbeTest(unittest.TestCase):
             self.assertTrue(result["discard_worker_required"])
 
     def test_mount_options_reject_conflicting_modes(self):
-        for path, conflict in (("/", "rw"), ("/dev/shm", "ro")):
+        for path, mount in self.evidence()["mounts"].items():
+            conflict = "rw" if "ro" in mount["options"] else "ro"
             with self.subTest(path=path):
                 row = self.evidence()
                 row["mounts"][path]["options"].append(conflict)
