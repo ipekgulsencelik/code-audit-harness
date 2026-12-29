@@ -284,3 +284,10 @@ are future prerequisites.
 ### Phase 3.4B.3 — pinned run approval
 
 `infrastructure/run_approval_manifest.py` verifies bounded raw JSON bytes against a mandatory external protected digest before strict decoding and request construction. `application/run_approval.py` compares that independently approved request with the complete candidate and actual target/suite bundle digests. The result distinguishes a content approval match from execution authorization, runtime verification and the static quality gate; the latter flags are always false by construction. The pure application assessor has no I/O and depends inward on the existing bundle contract. No CLI, concrete runner or pin provisioning mechanism is wired. Authentication of approvers and safe runtime handoff remain future prerequisites.
+
+
+## Non-consuming isolated preparation observation
+
+See [Phase 3.4C.1](isolated-preflight.md): a library-only registered-approval,
+private-staging and read-only prerequisite dry run with cleanup verification.
+It returns no mount path, consumes no approval and grants no runtime authority.
