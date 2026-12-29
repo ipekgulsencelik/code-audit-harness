@@ -1,7 +1,7 @@
 {
   "schema": "historical-test-fixes-v1",
   "label_status": "upstream_fix_and_provisional_line_review",
-  "selection": "Convenience sample of public fixes explicitly repairing constant, placeholder, uncalled, self-comparison, nonempty tuple, or literal-masked boolean test defects; Python 3 parseable before/after revisions, exact target-rule line labels recorded before analyzer run. No representative or independently human-adjudicated coverage claim.",
+  "selection": "Convenience sample of public fixes explicitly repairing constant, placeholder, uncalled, self-comparison, conditional-only assertion, nonempty tuple, or literal-masked boolean test defects; Python 3 parseable before/after revisions, exact target-rule line labels recorded before analyzer run. No representative or independently human-adjudicated coverage claim.",
   "pairs": [
     {
       "project": "FlyDSL",
@@ -176,6 +176,27 @@
         "expected_lines": []
       },
       "rationale": "The merged upstream PR explicitly replaces a vacuously passing async test containing only a docstring and pass with behavioral checks of the extraction pipeline's document status and output."
+    },
+    {
+      "project": "verenigingen",
+      "repo": "nlvegan/verenigingen",
+      "path": "verenigingen/tests/member/test_member_service_coverage.py",
+      "rule": "TST006",
+      "before": {
+        "commit": "d1399b3dda307f853becdf765ee0eaeb7dfdb4fd",
+        "blob": "944ca750ff14faed4977eab6943949981be22c7f",
+        "sha256": "c2815a8a9cfb5653c9d0d2a9776885bb858db0f83a2e8f259f1b27a1965dae4a",
+        "expected_lines": [
+          919
+        ]
+      },
+      "after": {
+        "commit": "ae594e8b0505c8d2218817d308c89f7715351db5",
+        "blob": "d9cb8dffc2202e28976dc4247a95c019ba701158",
+        "sha256": "f87244db63e2e4533fe9c96030f4717607870748d61ecb1518adb709c8c13cad",
+        "expected_lines": []
+      },
+      "rationale": "The merged upstream PR documents a vacuously passing item-creation test: the terminal if guarded both assertions. The fix requires a non-None item and asserts its fields unconditionally."
     }
   ]
 }
