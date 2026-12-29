@@ -49,6 +49,7 @@ cli.py ──► bootstrap.py (composition root)
 | `infrastructure/snapshot.py` | `temporary_snapshot`: Python-only temporary copy used by engines and the module graph; unreadable entries are skipped and replayed as errors |
 | `infrastructure/review_response.py` | Bounded strict JSON decoding for advisory data |
 | `infrastructure/review_quota.py` | Atomic run-local call/token/cost reservations; no refunds or persistence |
+| `infrastructure/approval_replay_ledger.py` | [Explicit single-host approval claim storage](approval-replay-ledger.md) with transactional duplicate rejection; no execution authorization |
 | `infrastructure/review_transport.py` | Opt-in canonical egress check and bounded stream reading over an injected transport; no actual network |
 | `infrastructure/graph_policy.py` | Reads a trusted policy file |
 | `infrastructure/approval_registry.py` | Validates exact registry bytes against an independently supplied SHA-256 pin; no execution or trust-anchor discovery |
