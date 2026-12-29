@@ -43,7 +43,7 @@ def audit_snapshot(root: Path, severity: Severity, require_tests: bool, engines:
             complete = all(isinstance(item, SourceFile) for item in entries.items)
             sources = ({item.path: item.data for item in entries.items if isinstance(item, SourceFile)}
                        if complete else None)
-            return merge_graph(report, sources, graph_policy)
+            return merge_graph(report, sources, graph_policy, design_checks=design_checks)
     except (EngineError, OSError) as exc:
         names = ("builtin", *dict.fromkeys(engines), *(("module-graph",) if graph_policy is not None else ()))
         # EngineError messages are harness-authored (with relative paths); OS

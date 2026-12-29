@@ -1,4 +1,5 @@
 import contextlib
+from dataclasses import replace
 import io
 import json
 from pathlib import Path
@@ -43,6 +44,31 @@ class AuditUseCaseTest(unittest.TestCase):
         request = AuditRequest(self.root, dependency_lock="pins.txt")
         self.service.execute(request)
         self.dependencies.run.assert_called_once_with(self.report, self.root, "pins.txt")
+
+
+    def test_missing_policy_pin_evidence_blocks_dependency_stage(self):
+        request = AuditRequest(self.root, graph_policy=Path("policy.json"),
+                               graph_policy_sha256="a" * 64, dependency_lock="pins.txt")
+        for report in (self.report, replace(self.report, graph_policy_sha256="a" * 64),
+                       replace(self.report, graph_policy_sha256="b" * 64,
+                               graph_policy_pin_verified=True)):
+            with self.subTest(report=report):
+                self.directory.run.return_value = report
+                result = self.service.execute(request)
+                self.assertEqual(result.exit_code, 2)
+                self.assertFalse(result.graph_policy_pin_verified)
+                self.assertIsNone(result.graph_policy_sha256)
+                self.assertEqual(dict(result.engine_status),
+                                 {"module-graph": "incomplete", "pip-audit": "incomplete"})
+        self.dependencies.run.assert_not_called()
+
+    def test_verified_policy_pin_allows_dependency_stage(self):
+        pin = "a" * 64
+        report = replace(self.report, graph_policy_sha256=pin, graph_policy_pin_verified=True)
+        self.directory.run.return_value = report
+        self.service.execute(AuditRequest(self.root, graph_policy=Path("policy.json"),
+                                          graph_policy_sha256=pin, dependency_lock="pins.txt"))
+        self.dependencies.run.assert_called_once_with(report, self.root, "pins.txt")
 
     def test_invalid_combinations_do_not_invoke_adapters(self):
         for options in ({"graph_policy": Path("policy.json")}, {"dependency_lock": "pins.txt"},

@@ -26,18 +26,33 @@ cli.py ──► bootstrap.py (composition root)
 | `domain/rule_catalog.py` | Rule IDs, severities, messages and remediation for built-in rules |
 | `domain/ast_rules.py` | `RuleStrategy` protocol, the `@node_rule` registry that builds `DEFAULT_STRATEGIES`, built-in rule predicates and the shared `analyze_ast` analyzer |
 | `domain/design_rules.py` | Opt-in design checks (`DESIGN_CHECKS`): layer, size and test-quality heuristics, each independent |
+| `domain/semantic_rules.py` | Bounded Python evaluation-semantics review (INT003); direct mutable default expressions |
+| `domain/data_flow.py` | Bounded consecutive local literal-store review (INT002); no general liveness inference |
+| `domain/control_flow.py` | Bounded statement-suite reachability (INT001); pure AST, no model or target execution |
+| `domain/graph_intelligence.py` | Optional cross-file fan-out review (INT004), reusing explicit local module graph edges |
 | `domain/module_graph.py` | Graph policy model and validation, module indexing, import resolution and cycle detection over in-memory sources |
+| `domain/review_evidence.py` | Offline metadata-only advisory request and response validation; no gate authority |
+| `domain/review_ports.py` | Narrow single/timed provider protocols and raw response byte bound |
+| `domain/review_budget.py` | Immutable call-count and time-budget policy for advisory consensus |
+| `domain/review_egress.py` | Immutable operator permit, configured token caps, integer cost reservation and run limits |
 | `domain/limits.py` | Shared size limits |
 | `application/audit.py` | `AuditRequest` (all CLI options) with table-driven checks per mode; the narrow `DirectoryAuditRequest` and `GitAuditRequest` each adapter receives; and `AuditService`, which validates, splits the request and routes it |
 | `application/source_audit.py` | Validates typed source records from any `SourceProvider` and analyzes them; `analyze_bytes` is shared with Git mode |
 | `application/git_audit.py` | Compares two committed trees through a `GitSnapshotReader` and reads bounded, regular blobs |
 | `application/snapshot_audit.py` | Snapshot audit: built-in rules, selected engines and the module graph over one snapshot |
 | `application/graph_audit.py` | Merges module-graph evidence into a report |
+| `application/llm_review.py` | Opt-in advisory orchestration and shared trusted-request response validation |
+| `application/multi_review.py` | Bounded sequential provider consensus with injected monotonic clock, individual validation and separate immutable outcome |
 | `application/verification.py` | `EngineRegistry`, reserved evidence names and engine orchestration with evidence validation |
 | `application/dependency_audit.py` | Merges advisory evidence into a report |
 | `infrastructure/source_provider.py` | `FilesystemSourceProvider`: bounded, symlink-safe directory reading |
 | `infrastructure/snapshot.py` | `temporary_snapshot`: Python-only temporary copy used by engines and the module graph; unreadable entries are skipped and replayed as errors |
+| `infrastructure/review_response.py` | Bounded strict JSON decoding for advisory data |
+| `infrastructure/review_quota.py` | Atomic run-local call/token/cost reservations; no refunds or persistence |
+| `infrastructure/approval_replay_ledger.py` | [Explicit single-host approval claim storage](approval-replay-ledger.md) with transactional duplicate rejection; no execution authorization |
+| `infrastructure/review_transport.py` | Opt-in canonical egress check and bounded stream reading over an injected transport; no actual network |
 | `infrastructure/graph_policy.py` | Reads a trusted policy file |
+| `infrastructure/approval_registry.py` | Validates exact registry bytes against an independently supplied SHA-256 pin; no execution or trust-anchor discovery |
 | `infrastructure/git_reader.py` | `GitReader`: hardened `git` subprocess adapter |
 | `infrastructure/process.py` | `LocalProcessRunner`: `python -I -m <tool>` with timeout and filtered environment |
 | `infrastructure/static_tools.py` | Ruff, Bandit and mypy strategies and their output parsers |
@@ -269,6 +284,13 @@ are future prerequisites.
 ### Phase 3.4B.3 — pinned run approval
 
 `infrastructure/run_approval_manifest.py` verifies bounded raw JSON bytes against a mandatory external protected digest before strict decoding and request construction. `application/run_approval.py` compares that independently approved request with the complete candidate and actual target/suite bundle digests. The result distinguishes a content approval match from execution authorization, runtime verification and the static quality gate; the latter flags are always false by construction. The pure application assessor has no I/O and depends inward on the existing bundle contract. No CLI, concrete runner or pin provisioning mechanism is wired. Authentication of approvers and safe runtime handoff remain future prerequisites.
+
+
+## Non-consuming isolated preparation observation
+
+See [Phase 3.4C.1](isolated-preflight.md): a library-only registered-approval,
+private-staging and read-only prerequisite dry run with cleanup verification.
+It returns no mount path, consumes no approval and grants no runtime authority.
 
 ### Phase 3.4B.4 — registered and signed approvals
 
