@@ -22,6 +22,7 @@ mode it must be the repository root.
 | `--engine {ruff,bandit,mypy}` | directory | Run an installed verification engine. Repeat the option to run several. |
 | `--dependency-lock FILE` | directory | Check a pinned inventory (relative to `PATH`) against the PyPI advisory database. **Sends package names and versions online.** |
 | `--graph-policy FILE` | directory | Check imports against a trusted JSON architecture policy. |
+| `--graph-policy-sha256 HEX` | directory | Verify the exact policy bytes against a trusted lowercase SHA-256 pin. Requires `--graph-policy`. |
 
 Invalid combinations, such as `--engine` together with `--git-base`, are
 rejected with exit code 2 before any analysis starts.
@@ -156,6 +157,32 @@ checkout, or load it from a protected ref: it is never discovered in target
 code. See [rules](rules.md#module-graph-rules---graph-policy) for `ARC002`, `ARC003` and
 `MOD001`, and [`examples/architecture-policy.json`](../examples/architecture-policy.json).
 
+For CI, optionally pin the exact policy bytes using a digest obtained from an
+independently trusted source, such as a protected repository revision or
+protected CI configuration:
+
+```sh
+codeaudit /path/to/project --graph-policy /trusted/architecture-policy.json \
+  --graph-policy-sha256 "$TRUSTED_POLICY_SHA256"
+```
+
+The pin must contain exactly 64 lowercase hexadecimal characters. Do not
+derive the expected hash from an untrusted checkout during the audit; doing
+so defeats the integrity check. Even whitespace changes alter the digest.
+The harness reads the bytes once, verifies the optional pin and parses those
+same bytes. A mismatch makes the run INCOMPLETE before scanning; duplicate
+JSON fields are rejected even without a pin. This checks byte integrity, not
+publisher identity, and a matched pin does not imply the audited code passes.
+
+For a successfully loaded policy, JSON reports include
+`graph_policy_sha256` and `graph_policy_pin_verified`; SARIF uses
+`graphPolicySha256` and `graphPolicyPinVerified`. Text and HTML show the
+digest and whether a pin matched. Unpinned runs report the digest with a
+false verification flag. Invalid policies do not include successful-load
+evidence. History partitions policy versions by the loaded byte digest and
+pin status; earlier policy history without a digest is not mixed with it.
+
+
 ## Output formats
 
 - **text**: one line per finding with its remediation, then a summary line.
@@ -214,6 +241,7 @@ Pin the action to an independently reviewed full commit SHA, not a mutable tag o
 | `require-tests` | `false` | `--require-tests` |
 | `design-checks` | `false` | `--design-checks` |
 | `graph-policy` | | `--graph-policy` |
+| `graph-policy-sha256` | | `--graph-policy-sha256` |
 | `engines` | | One `--engine` per entry, space- or comma-separated |
 | `dependency-lock` | | `--dependency-lock` |
 | `python-version` | `3.12` | Python used to run the harness |

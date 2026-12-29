@@ -125,6 +125,10 @@ def render_html(report: Report, *, history: History | None = None) -> str:
     ]
     if history is not None:
         parts.append(_timeline(history))
+    if report.graph_policy_sha256 is not None:
+        pin_state = "Pin matched" if report.graph_policy_pin_verified else "Unpinned"
+        parts.append('<section><h2>Architecture policy evidence</h2>'
+                     f'<p>{pin_state} · SHA-256: <code>{_text(report.graph_policy_sha256)}</code></p></section>')
     if report.errors:
         parts.append('<aside><h2>Incomplete evidence</h2>')
         parts.extend(f'<p>{_text(error)}</p>' for error in report.errors)

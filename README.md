@@ -37,7 +37,7 @@ FAIL | files=1 | risk=100/100 | findings=4
   Python-only snapshot with fixed arguments; pip-audit checks an explicit
   pinned inventory.
 - **Architecture checks:** opt-in layer and test-quality heuristics, plus a
-  trusted, explicit module-graph policy.
+  trusted, explicit module-graph policy with optional SHA-256 pinning.
 - **CI-ready output:** text, JSON and SARIF 2.1.0.
 
 ## Installation
