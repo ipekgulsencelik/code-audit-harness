@@ -1,7 +1,7 @@
 {
   "schema": "historical-test-fixes-v1",
   "label_status": "upstream_fix_and_provisional_line_review",
-  "selection": "Convenience sample of public fixes explicitly repairing constant, placeholder, uncalled, self-comparison, conditional-only assertion, silent early-return, nonempty tuple, or literal-masked boolean test defects; Python 3 parseable before/after revisions, exact target-rule line labels recorded before analyzer run. No representative or independently human-adjudicated coverage claim.",
+  "selection": "Convenience sample of public fixes explicitly repairing constant, placeholder, uncalled, missing-exception, self-comparison, conditional-only assertion, silent early-return, nonempty tuple, or literal-masked boolean test defects; Python 3 parseable before/after revisions, exact target-rule line labels recorded before analyzer run. No representative or independently human-adjudicated coverage claim.",
   "pairs": [
     {
       "project": "FlyDSL",
@@ -218,6 +218,27 @@
         "expected_lines": []
       },
       "rationale": "Upstream PR #318 documents inapplicable parametrizations falsely reported as passing: test_range returned before any check for a 1D grid. The fix explicitly reports that case as skipped, preserving the direct range-class assertion for applicable inputs."
+    },
+    {
+      "project": "salt",
+      "repo": "saltstack/salt",
+      "path": "tests/pytests/unit/utils/test_cloud.py",
+      "rule": "TST004",
+      "before": {
+        "commit": "51c01a6b8c10792ebe09cfa89e8879c82492e664",
+        "blob": "ae5ed3a95a0e1706333b5ca26572da1b043adb82",
+        "sha256": "995e2fce4c00434067145d70039cf876fabe7d0e4c9a85dca25e94f7537f5d3b",
+        "expected_lines": [
+          815
+        ]
+      },
+      "after": {
+        "commit": "793952a6af7b50e0e3931aead7425c6ec3e5b04c",
+        "blob": "aeca4259ee93f5cba73314d9e848e0b699169280",
+        "sha256": "b06e0337f2f9f6cc638d4840500418d894d8d60738310c9d444dc7c265862bf3",
+        "expected_lines": []
+      },
+      "rationale": "Upstream PR #70872 documents that the terminal try/except in test_salt_cloud_force_asciii could pass without checking the exception if the encoding operation did not raise. It replaces that block with pytest.raises and checks the captured exception afterwards. The original fixed input does raise; the PR reports that substituting a non-raising string now fails explicitly."
     }
   ]
 }
