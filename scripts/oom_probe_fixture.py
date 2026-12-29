@@ -28,7 +28,10 @@ if not 0 < current < 64 * 1024 * 1024:
 # A normal completion or MemoryError is NOT accepted as an OOM kill.
 blocks = []
 deadline = time.monotonic() + 3.0
+# Spread the fixed ramp over time so it does not race container startup.
+# Keep the pauses inside the original allocation deadline.
 for _ in range(20):
+    time.sleep(0.05)
     if time.monotonic() >= deadline:
         raise SystemExit(4)
     blocks.append(bytearray(b'x') * (8 * 1024 * 1024))

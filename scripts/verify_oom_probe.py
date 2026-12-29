@@ -71,7 +71,8 @@ class _OOMProbe(_StoppedProbe):
             return False
         # Allow only a late flag on an otherwise exact, terminal exit.
         # Never restart the fixture or reinterpret a transport failure.
-        for delay in (0.0, 0.1, 0.3):
+        # Two seconds of scheduled backoff, independent of inspect timeouts.
+        for delay in (0.0, 0.1, 0.3, 0.6, 1.0):
             if delay:
                 time.sleep(delay)
             self._require_owned(identity)

@@ -297,10 +297,17 @@ fixed program. The program checks private cgroup and resource prerequisites,
 UID/GID and loopback-only interface inventory before allocating. It has a
 finite allocation ceiling of 160 MiB and a three-second monotonic deadline
 checked before each allocation, with no child processes, disk or network I/O.
+Each of the 20 possible 8 MiB allocations follows a 50 ms pause inside
+that deadline to separate memory pressure from container startup.
 The host verifies stopped configuration immediately before starting the owned
 container, then requires a successful bounded Docker wait command returning
 137 and an independent inspection of the exact container ID, name and image
 with exited state, OOMKilled true, ExitCode 137, PID zero and no daemon error.
+Only an explicit false OOMKilled flag on an otherwise valid terminal exit
+permits further inspection of the same owned container. After the first
+inspection, at most four additional reads follow delays of 0.1, 0.3, 0.6 and
+1.0 seconds. Each additional read has a two-second transport timeout.
+Malformed evidence, identity drift or transport errors stop the check.
 Normal completion, Python MemoryError, timeout or exit 137 without OOMKilled
 cannot pass. Non-force removal and verified absence are required. Ambiguous
 creation, execution or cleanup requires worker discard; no retry or daemon-side
