@@ -29,18 +29,22 @@ class TST008BoundaryTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
         self.manifest_path = self.root / "manifest.json"
-        self.case = {
-            "project": "sample", "repo": "example/sample",
-            "path": "pkg/tests/test_boundary.py",
+        project = "sample"
+        path = "pkg/tests/test_boundary.py"
+        # Invalid-input tests intentionally assign values of different types.
+        self.case: dict[str, object] = {
+            "project": project, "repo": "example/sample",
+            "path": path,
             "commit": "a" * 40, "fix": "b" * 40,
             "control_lines": [4], "scope_rationale": "Synthetic broad catch control",
         }
-        self.source_path = self.root / self.case["project"] / self.case["path"]
+        self.source_path = self.root / project / path
         self.source_path.parent.mkdir(parents=True)
         self.write_source(BOUNDARY)
-        self.manifest = {
+        self.cases = [self.case]
+        self.manifest: dict[str, object] = {
             "schema": benchmark.SCHEMA, "label_status": benchmark.LABEL_STATUS,
-            "selection": "Synthetic regression fixtures", "cases": [self.case],
+            "selection": "Synthetic regression fixtures", "cases": self.cases,
         }
 
     def write_source(self, content):
@@ -111,7 +115,7 @@ class TST008BoundaryTests(unittest.TestCase):
                 self.case.update(original)
 
     def test_duplicate_project_rejected(self):
-        self.manifest["cases"].append(deepcopy(self.case))
+        self.cases.append(deepcopy(self.case))
         with self.assertRaisesRegex(ValueError, "Duplicate project"):
             self.run_benchmark()
 
