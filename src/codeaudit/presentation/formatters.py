@@ -17,6 +17,9 @@ def render_text(report: Report) -> str:
         lines.append(f"         Fix: {finding.remediation}")
     for error in report.errors:
         lines.append(f"ERROR: {ascii(error)}")
+    if report.graph_policy_sha256 is not None:
+        state = "pin matched" if report.graph_policy_pin_verified else "unpinned"
+        lines.append(f"Graph policy SHA-256: {ascii(report.graph_policy_sha256)} ({state})")
     lines.append(f"{report.to_dict()['status'].upper()} | files={report.files_scanned} | risk={report.risk_score}/100 | findings={len(report.findings)}")
     return "\n".join(lines)
 

@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "profiles": {
+    "evidence": {
+      "plan": "80bbb5d67b3cd6361c48220ed694b6d59062352e266b43b6a274267d41e86a89",
+      "total": 52,
+      "survivors": [
+        22
+      ]
+    },
+    "budget": {
+      "plan": "590f7ea5376775cb03c89defe3a9fea7b508468660e6ae4ca42b964d24869e1a",
+      "total": 12,
+      "survivors": []
+    },
+    "verdict": {
+      "plan": "90dd6b4d597dea562c90ac99eb06a755748a04f984504c638d6fb45c94f6f737",
+      "total": 3,
+      "survivors": []
+    },
+    "solid": {
+      "plan": "3839713df013fe7b42ad902eade81d37e844676dad955c5175db1903dd4c7c0c",
+      "total": 4,
+      "survivors": []
+    },
+    "ast": {
+      "plan": "36dd9ec918a9c6827d60b00a9a5a641a8f32d49d680640e9f676b4d938ef7c98",
+      "total": 3,
+      "survivors": []
+    },
+    "quality": {
+      "plan": "8150bcd32beba5889302d2ea01271cf7d338bff5f8d3e8fd27bd237e2322f30f",
+      "total": 7,
+      "survivors": []
+    }
+  }
+}

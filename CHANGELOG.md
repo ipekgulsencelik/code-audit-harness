@@ -8,6 +8,16 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Trusted architecture policy pinning
+
+- Add optional exact-byte SHA-256 verification for an explicit trusted graph
+  policy in directory CLI and composite action runs. Unverified requested
+  pins fail closed before scanning or dependency advisory lookup; reject
+  duplicate JSON keys. Show the loaded digest and pin verification status in
+  text, JSON, SARIF and HTML, and separate history by policy digest and pin
+  status. The pin must come from independently protected configuration; it
+  is not a digital signature or a passing audit verdict.
+
 ### Test Intelligence — TST005
 
 - Extend opt-in self-comparison detection to seven collection and text methods and the named `expr` form of `self.assertTrue`. Keep computed operands and ambiguous argument shapes out of scope.
@@ -104,6 +114,15 @@ marked **Breaking**.
 
 - Add opt-in low-severity SOL003 for direct local overrides introducing required keyword-only arguments, with numeric-only remediation and twelve regression tests. Static heuristic only; no runtime inspection or target execution. CI pending.
 - Initial CI and Codex found two P1 regressions: disallowed core collections imports and outdated strategy-composition expectation. Use typing and a linear dictionary count within the existing allowlist; exercise SOL003 in the composition fixture. No dependency guard or threshold change. Fresh CI pending.
+
+### Phase 3.4B.4b — pinned approval registry loader
+
+- Decode a bounded, strict JSON approval registry only after verifying exact
+  bytes against an independently supplied SHA-256 trust anchor. Enforce
+  schema version, explicit revocation, duplicate-key rejection, digest
+  uniqueness and existing validity/count limits. Test exact content
+  matching, expiry and revocation; no signer authentication, freshness
+  guarantee, replay protection or execution authorization.
 
 ### Phase 3.4B.3 — pinned run approval
 
