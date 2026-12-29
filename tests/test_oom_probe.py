@@ -171,7 +171,8 @@ class OOMProbeTest(unittest.TestCase):
             probe.oom_exited.assert_not_called()
 
     def test_non_mapping_state_rejected(self):
-        for state in (None, [], "exited"):
+        states: tuple[object, ...] = (None, [], "exited")
+        for state in states:
             with self.subTest(state=state):
                 row = self.evidence()
                 row[0]["State"] = state
