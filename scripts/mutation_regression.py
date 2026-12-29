@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 
 BASELINE = Path(__file__).resolve().parents[1] / "config/mutation-baseline.json"
-NAMES = ("evidence", "budget", "verdict")
+NAMES = ("evidence", "budget", "verdict", "solid", "ast", "quality")
 FIELDS = ("family", "line", "byte_column", "before", "after")
 
 

@@ -1,4 +1,4 @@
-"""Run the three trusted suites and write reports into a fresh directory."""
+"""Run the fixed trusted suites and write reports into a fresh directory."""
 import json
 from pathlib import Path
 import subprocess
@@ -27,7 +27,7 @@ def main(output: Path) -> int:
         (output / f"{name}.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
         profiles[name] = None if report["score"] is None else {
             "killed": report["killed"], "survived": report["survived"]}
-    data = json.dumps({"version": 1, "profiles": profiles}).encode()
+    data = json.dumps({"version": 2, "profiles": profiles}).encode()
     summary = parse_summary(data)
     (output / "summary.json").write_bytes(data)
     print("## CodeAudit mutation testing\n\n| Profile | Detected | Survived | Score |")
