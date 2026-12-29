@@ -63,3 +63,27 @@ class RegressionTest(unittest.TestCase):
             self.assertIn("::warning title=New survivor::budget line 2", log.getvalue())
             self.assertTrue((root / "candidate.json").exists())
             self.assertEqual(baseline.read_text(), original)
+
+    def test_duplicate_sites_rejected_even_with_different_outcomes(self):
+        report = sample()
+        report["mutations"][1]["line"] = report["mutations"][0]["line"]
+        with self.assertRaisesRegex(ValueError, "Invalid mutation plan"):
+            snapshot(report)
+
+    def test_invalid_reference_rejected_before_incomplete_result(self):
+        for indices in ([False], [-1], [0, 0]):
+            with self.subTest(indices=indices):
+                with self.assertRaisesRegex(ValueError, "Invalid reference profile"):
+                    compare(dict(self.base, survivors=indices), None)
+
+    def test_equal_rates_across_different_totals_do_not_signal_a_drop(self):
+        current = dict(self.base, plan="b" * 64, total=4, survivors=[0, 1])
+        row = compare(self.base, current)
+        self.assertEqual(row["status"], "plan changed")
+        self.assertIsNone(row["new_survivors"])
+
+    def test_new_survivor_takes_priority_over_higher_score(self):
+        baseline = dict(self.base, total=3, survivors=[0, 1])
+        row = compare(baseline, dict(baseline, survivors=[2]))
+        self.assertEqual(row["status"], "regression")
+        self.assertEqual(row["new_survivors"], [2])
