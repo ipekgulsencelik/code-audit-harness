@@ -11,6 +11,7 @@ from .application.audit import AuditRequest, AuditService, InvalidAuditRequest
 from .bootstrap import default_audit_service
 from .domain.models import Report, Severity
 from .infrastructure.history import record
+from .presentation.mutation_summary import parse_summary
 from .presentation.html_report import render_html
 from .presentation.formatters import FORMATTERS, render_report
 
@@ -53,7 +54,18 @@ def main(argv: list[str] | None = None, *, service: AuditService | None = None) 
     parser.add_argument("--graph-policy", type=Path, help="Explicit trusted JSON architecture policy; directory mode only.")
     parser.add_argument("--history-dir", type=Path, metavar="DIR",
                         help="Save local history and an offline dashboard outside the target.")
+    parser.add_argument("--mutation-summary", type=Path, metavar="FILE",
+                        help="Include a CodeAudit mutation summary in HTML output.")
     args = parser.parse_args(argv)
+    mutations = None
+    if args.mutation_summary is not None:
+        if not (args.html_report or args.history_dir or os.environ.get("CODEAUDIT_HTML_DIR")):
+            parser.error("--mutation-summary requires an HTML output")
+        try:
+            with args.mutation_summary.open("rb") as stream:
+                mutations = parse_summary(stream.read(4097))
+        except (OSError, ValueError, RecursionError):
+            parser.error("Cannot load mutation summary")
     request = AuditRequest(root=Path(args.path), severity=Severity[args.fail_on.upper()],
                            require_tests=args.require_tests, git_base=args.git_base,
                            engines=tuple(args.engine), dependency_lock=args.dependency_lock,
@@ -70,14 +82,14 @@ def main(argv: list[str] | None = None, *, service: AuditService | None = None) 
             history = record(args.history_dir, request, report)
             with NamedTemporaryFile(mode="w", encoding="utf-8", dir=args.history_dir,
                                     prefix="dashboard-", suffix=".html", delete=False) as page:
-                page.write(render_html(report, history=history))
+                page.write(render_html(report, history=history, mutations=mutations))
             print(f"Audit dashboard: {ascii(page.name)}", file=sys.stderr)
         except (OSError, sqlite3.Error, ValueError, RuntimeError) as exc:
             print(f"Cannot save history: {ascii(str(exc))}", file=sys.stderr)
             return _publish(report, args.format, "Cannot save history")
     if args.html_report is not None or directory:
         try:
-            document = render_html(report)
+            document = render_html(report, mutations=mutations)
             if args.html_report is not None:
                 with args.html_report.open("x", encoding="utf-8") as output:
                     output.write(document)
