@@ -118,8 +118,14 @@ Review intent before changing the test.
 TST005 uses the same opt-in test scope. It reviews direct assertions such as
 `assert result == result`, `assert obj.state is obj.state`, and
 `assert count >= count`. It also recognizes direct calls to `self.assertEqual`,
-`self.assertIs`, `self.assertGreaterEqual`, `self.assertLessEqual` with two
-positional operands, and `self.assertTrue` with a direct equivalent comparison.
+`self.assertIs`, `self.assertGreaterEqual`, `self.assertLessEqual` and the
+`self` methods `assertListEqual`, `assertTupleEqual`, `assertDictEqual`,
+`assertSetEqual`, `assertSequenceEqual`, `assertCountEqual` and
+`assertMultiLineEqual` with two positional operands. For `self.assertTrue`,
+the comparison can be positional or supplied as `expr`. For example,
+`self.assertTrue(expr=result.id == result.id)` is flagged.
+Binary keyword operands, unpacking and extra options such as `seq_type`
+are excluded.
 An optional positional or keyword `msg` is supported. Prefer an independent
 expected value, for example `assert result == expected`.
 

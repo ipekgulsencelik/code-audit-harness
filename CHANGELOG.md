@@ -18,6 +18,10 @@ marked **Breaking**.
   status. The pin must come from independently protected configuration; it
   is not a digital signature or a passing audit verdict.
 
+### Test Intelligence — TST005
+
+- Extend opt-in self-comparison detection to seven collection and text methods and the named `expr` form of `self.assertTrue`. Keep computed operands and ambiguous argument shapes out of scope.
+
 ### Test Intelligence — labeled regression benchmark
 
 - Add a separate 500-case synthetic benchmark for TST001–TST010: 50 named flagged/control pairs and 100 four-way mixed-rule groups. Expose the suite through the existing repeatable JSON evaluator, per-rule/micro scores, exact group counts, corpus digest and baseline comparison; verify labels and opt-in behavior in the regression suite and publish CI evidence. Keep core/full corpora and the production gate unchanged. This is not independently adjudicated or real-world accuracy evidence.

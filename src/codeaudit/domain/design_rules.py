@@ -267,6 +267,8 @@ def _unguarded_exception_test(node: ast.stmt) -> bool:
 
 
 _SELF_COMPARISON_METHODS = frozenset({
+    "assertListEqual", "assertTupleEqual", "assertDictEqual", "assertSetEqual",
+    "assertSequenceEqual", "assertCountEqual", "assertMultiLineEqual",
     "assertEqual", "assertIs", "assertGreaterEqual", "assertLessEqual",
 })
 
@@ -314,8 +316,9 @@ def _self_comparison_assertion(node: ast.AST) -> bool:
         return False
     if func.value.id != "self":
         return False
-    if func.attr == "assertTrue" and _assertion_arguments(node, 1):
-        return _self_comparison(node.args[0])
+    if func.attr == "assertTrue":
+        operand = _unittest_truth_check_operand(node, "assertTrue")
+        return operand is not None and _self_comparison(operand)
     return (func.attr in _SELF_COMPARISON_METHODS and _assertion_arguments(node, 2)
             and _same_reference(node.args[0], node.args[1]))
 
