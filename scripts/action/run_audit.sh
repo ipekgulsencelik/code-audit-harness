@@ -44,6 +44,7 @@ is_true "$INPUT_ALLOW_NO_PYTHON_CHANGES" && args+=(--allow-no-python-changes)
 is_true "$INPUT_REQUIRE_TESTS" && args+=(--require-tests)
 is_true "$INPUT_DESIGN_CHECKS" && args+=(--design-checks)
 [[ -n "$INPUT_GRAPH_POLICY" ]] && args+=("--graph-policy=$INPUT_GRAPH_POLICY")
+[[ -n "${INPUT_GRAPH_POLICY_SHA256:-}" ]] && args+=("--graph-policy-sha256=$INPUT_GRAPH_POLICY_SHA256")
 [[ -n "$INPUT_DEPENDENCY_LOCK" ]] && args+=("--dependency-lock=$INPUT_DEPENDENCY_LOCK")
 [[ "$INPUT_ENGINES" != *$'\n'* && "$INPUT_ENGINES" != *$'\r'* ]] || fail "Invalid engine list."
 read -r -a engines <<< "${INPUT_ENGINES//,/ }"
