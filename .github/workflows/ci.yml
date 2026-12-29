@@ -59,7 +59,7 @@ jobs:
         run: |
           set -o pipefail
           set +e
-          codeaudit . --require-tests --design-checks --graph-policy config/self-architecture.json --engine ruff --engine bandit --engine mypy --fail-on high --html-report "$RUNNER_TEMP/codeaudit-engines.html" --format sarif > multi-engine-audit.sarif
+          python -I scripts/locked_self_audit.py "$RUNNER_TEMP/codeaudit-engines.html" > multi-engine-audit.sarif
           code=$?
           set -e
           python scripts/check_engine_evidence.py multi-engine-audit.sarif "$code" | tee multi-engine-summary.txt
