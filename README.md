@@ -863,6 +863,27 @@ The optional summary also works with `--html-report FILE`. Supply the summary
 from the intended revision. The CLI displays these external pilot counts
 without verifying their origin or using them to decide the audit verdict.
 
+### Mutation regression alerts
+
+After collecting a dashboard run, execute
+`python -I -B -S scripts/mutation_regression.py ../mutation-results`.
+The push and manual workflows run this automatically. The reference in
+`config/mutation-baseline.json` comes from Actions run 52517215589 at
+`0dca2339cba468c6a71bab209a1680103de8b2ae` (66/67 detected).
+
+Each profile compares the target path, target content hash and ordered
+operator locations and edits. Test changes are allowed. Actions warns for
+each previously detected edit that now survives, even if another detection
+offsets the loss. A different plan triggers a review warning with a separate
+lower-rate flag when applicable. Incomplete results fail the measurement
+and cannot generate a reference candidate. Regression warnings are advisory.
+
+The artifact includes `regression.json` with zero-based mutation indices.
+Complete runs also produce `candidate.json`. After reviewing any new survivors
+and plan changes, maintainers can replace the reference with that candidate
+in a reviewed change and update the source run above. CI never updates the
+reference automatically.
+
 ## Roadmap
 
 - Isolated test execution with restricted network, resource limits, hidden
