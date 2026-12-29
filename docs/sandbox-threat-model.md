@@ -263,7 +263,10 @@ ENETUNREACH for the fixed IPv4 route lookup in
 [push run 48637015903](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48637015903)
 and [PR run 48637060216](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/48637060216).
 The next fixed synthetic fixture checks the exact private cgroup view, CPU,
-PID, memory and swap limits before any resource exercise. It starts only two
+PID, memory and swap limits before any resource exercise. The PID check runs
+first so that exiting CPU workers cannot inflate its initial task count.
+An inflated baseline can leave the final creation attempt within the limit
+and prevent observation of the required rejection. The CPU check starts two
 finite hashing threads with a shared 0.8-second deadline and finite iteration
 caps, requiring both to complete and a positive delta in cpu.stat nr_throttled.
 CPU contention or insufficient parallel scheduling may make this test

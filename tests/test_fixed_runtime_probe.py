@@ -396,3 +396,18 @@ class FixedRuntimeProbeTest(unittest.TestCase):
             row["Image"] = "other"
             inspect.return_value = json.dumps([row]).encode()
             self.assertFalse(probe.exited_cleanly(identity))
+
+    def test_pid_probe_precedes_cpu_workers(self):
+        # Inspect the fixed fixture without starting threads or contacting Docker.
+        calls = sorted((node.lineno, node.func.id) for node in ast.walk(ast.parse(PROBE_CODE))
+                       if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                       and node.func.id in {"pid_behavior", "cpu_behavior"})
+        self.assertEqual([name for _, name in calls], ["pid_behavior", "cpu_behavior"])
+
+    def test_transient_pid_baseline_cannot_pass_on_peak_alone(self):
+        row = self.evidence()
+        row["pid_behavior"].update(baseline=3, peak=64, event_delta=0,
+                                   creation_rejected=False, recovered=False)
+        controls = validate_controls(row, SandboxPolicy(FIXTURE_IMAGE))
+        self.assertTrue(controls["pids_limit"])
+        self.assertFalse(controls["pid_behavior"])
