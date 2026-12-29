@@ -16,8 +16,12 @@ def _series(request: AuditRequest, report: Report) -> str:
     options = asdict(request)
     options["root"] = str(request.root.resolve())
     options["scope"] = report.scope
+    if request.graph_policy_sha256 is None:
+        options.pop("graph_policy_sha256")
     if request.graph_policy is not None:
         options["graph_policy"] = str(request.graph_policy.resolve())
+        options["loaded_graph_policy_sha256"] = report.graph_policy_sha256
+        options["graph_policy_pin_verified"] = report.graph_policy_pin_verified
     raw = json.dumps(options, sort_keys=True).encode()
     return hashlib.sha256(raw).hexdigest()
 

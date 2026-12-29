@@ -8,6 +8,16 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Trusted architecture policy pinning
+
+- Add optional exact-byte SHA-256 verification for an explicit trusted graph
+  policy in directory CLI and composite action runs. Unverified requested
+  pins fail closed before scanning or dependency advisory lookup; reject
+  duplicate JSON keys. Show the loaded digest and pin verification status in
+  text, JSON, SARIF and HTML, and separate history by policy digest and pin
+  status. The pin must come from independently protected configuration; it
+  is not a digital signature or a passing audit verdict.
+
 ### Test Intelligence — labeled regression benchmark
 
 - Add a separate 500-case synthetic benchmark for TST001–TST010: 50 named flagged/control pairs and 100 four-way mixed-rule groups. Expose the suite through the existing repeatable JSON evaluator, per-rule/micro scores, exact group counts, corpus digest and baseline comparison; verify labels and opt-in behavior in the regression suite and publish CI evidence. Keep core/full corpora and the production gate unchanged. This is not independently adjudicated or real-world accuracy evidence.

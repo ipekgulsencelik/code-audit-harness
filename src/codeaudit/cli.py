@@ -52,6 +52,7 @@ def main(argv: list[str] | None = None, *, service: AuditService | None = None) 
     parser.add_argument("--dependency-lock", help="Explicit online PyPI advisory lookup of a pinned inventory, relative to PATH.")
     parser.add_argument("--design-checks", action="store_true", help="Opt in to architecture and test-quality heuristics.")
     parser.add_argument("--graph-policy", type=Path, help="Explicit trusted JSON architecture policy; directory mode only.")
+    parser.add_argument("--graph-policy-sha256", help="Expected lowercase SHA-256 of the trusted graph policy's exact bytes.")
     parser.add_argument("--history-dir", type=Path, metavar="DIR",
                         help="Save local history and an offline dashboard outside the target.")
     parser.add_argument("--mutation-summary", type=Path, metavar="FILE",
@@ -71,7 +72,8 @@ def main(argv: list[str] | None = None, *, service: AuditService | None = None) 
                            engines=tuple(args.engine), dependency_lock=args.dependency_lock,
                            design_checks=args.design_checks, graph_policy=args.graph_policy,
                            git_trust_owner=args.git_trust_owner,
-                           allow_no_python_changes=args.allow_no_python_changes)
+                           allow_no_python_changes=args.allow_no_python_changes,
+                           graph_policy_sha256=args.graph_policy_sha256)
     try:
         report = service.execute(request)
     except InvalidAuditRequest as exc:
