@@ -181,6 +181,115 @@ class HistoricalReviewTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, 2)
         self.assertEqual(self.manifest.read_bytes(), original)
 
+    def second_review(self):
+        second = deepcopy(self.submission)
+        second["reviewer_id"] = "synthetic-second-reviewer"
+        return second
+
+    def panel(self, *others):
+        return review.compare_panel(self.root, [self.submission, *others], self.manifest)
+
+    def test_panel_unanimity_is_not_adjudication(self):
+        second = self.second_review()
+        with patch.object(historical, "analyze_ast", side_effect=AssertionError("analysis forbidden")):
+            report = self.panel(second)
+        self.assertEqual(report["schema"], review.PANEL_SCHEMA)
+        self.assertEqual(report["label_status"], historical.LABEL_STATUS)
+        self.assertEqual(report["independence"], "self_attested_not_verified")
+        self.assertEqual(report["state_counts"], {
+            "unanimous_agreement": 2, "unanimous_disagreement": 0,
+            "conflict": 0, "undecidable": 0,
+        })
+        self.assertEqual(report["observations"][0]["unanimous_lines"], [2])
+        self.assertEqual(report["observations"][1]["unanimous_lines"], [])
+        reverse = review.compare_panel(self.root, [second, self.submission], self.manifest)
+        self.assertEqual(report, reverse)
+
+    def test_panel_unanimous_differing_labels_do_not_replace_provisional(self):
+        second = self.second_review()
+        self.submission["revisions"][0]["lines"] = []
+        second["revisions"][0]["lines"] = []
+        original = self.manifest.read_bytes()
+        report = self.panel(second)
+        row = report["observations"][0]
+        self.assertEqual(row["state"], "unanimous_disagreement")
+        self.assertEqual(row["unanimous_lines"], [])
+        self.assertEqual(row["provisional_lines"], [2])
+        self.assertEqual(self.manifest.read_bytes(), original)
+
+    def test_panel_conflict_even_with_majority_and_undecidable(self):
+        second = self.second_review()
+        second["revisions"][0]["lines"] = []
+        third = self.second_review()
+        third["reviewer_id"] = "synthetic-third-reviewer"
+        fourth = self.second_review()
+        fourth["reviewer_id"] = "synthetic-fourth-reviewer"
+        fourth["revisions"][0]["lines"] = None
+        row = self.panel(second, third, fourth)["observations"][0]
+        self.assertEqual(row["state"], "conflict")
+        self.assertIsNone(row["unanimous_lines"])
+        self.assertEqual(row["decided_reviewers"], 3)
+        self.assertEqual(row["undecidable_reviewers"], 1)
+        self.assertEqual(len(row["judgments"]), 4)
+        self.assertTrue(all(judgment["rationale"] for judgment in row["judgments"]))
+
+    def test_panel_undecidable_blocks_unanimity(self):
+        second = self.second_review()
+        second["revisions"][0]["lines"] = None
+        report = self.panel(second)
+        row = report["observations"][0]
+        self.assertEqual(row["state"], "undecidable")
+        self.assertIsNone(row["unanimous_lines"])
+        self.submission["revisions"][0]["lines"] = None
+        row = self.panel(second)["observations"][0]
+        self.assertEqual(row["state"], "undecidable")
+        self.assertEqual(row["decided_reviewers"], 0)
+
+    def test_panel_duplicate_ids_rejected_case_insensitively(self):
+        second = self.second_review()
+        second["reviewer_id"] = "  " + self.submission["reviewer_id"].upper() + " "
+        with self.assertRaisesRegex(ValueError, "Duplicate reviewer ID"):
+            self.panel(second)
+
+    def test_panel_requires_every_submission_valid(self):
+        second = self.second_review()
+        second["rules_sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "Stale or modified"):
+            self.panel(second)
+        second = self.second_review()
+        second["revisions"][0]["lines"] = [999]
+        with self.assertRaisesRegex(ValueError, "Invalid review line"):
+            self.panel(second)
+        second = self.second_review()
+        second["attests_independent"] = False
+        with self.assertRaisesRegex(ValueError, "attestation"):
+            self.panel(second)
+
+    def test_panel_size_limits(self):
+        with self.assertRaisesRegex(ValueError, "Panel requires"):
+            self.panel()
+        with self.assertRaisesRegex(ValueError, "Panel requires"):
+            self.panel(*[self.second_review() for _ in range(review.MAX_REVIEWERS)])
+
+    def test_cli_panel_exit_codes(self):
+        second_path = self.root / "second.json"
+        self.review_path.write_text(json.dumps(self.submission))
+        second = self.second_review()
+        second_path.write_text(json.dumps(second))
+        args = ["--sources", str(self.root), "--manifest", str(self.manifest),
+                "--review", str(self.review_path), "--review", str(second_path)]
+        with redirect_stdout(StringIO()) as output:
+            self.assertEqual(review.main(args), 0)
+        self.assertEqual(json.loads(output.getvalue())["schema"], review.PANEL_SCHEMA)
+        second["revisions"][0]["lines"] = []
+        second_path.write_text(json.dumps(second))
+        with redirect_stdout(StringIO()) as output:
+            self.assertEqual(review.main(args), 1)
+        self.assertEqual(json.loads(output.getvalue())["state_counts"]["conflict"], 1)
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as caught:
+            review.main(args + ["--review", str(self.review_path)])
+        self.assertEqual(caught.exception.code, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

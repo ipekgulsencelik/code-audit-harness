@@ -16,10 +16,13 @@ else:
 
 SCHEMA = "historical-independent-review-v1"
 REPORT_SCHEMA = "historical-review-agreement-v1"
+PANEL_SCHEMA = "historical-review-panel-v1"
 RULES_DOC = Path(__file__).resolve().parents[1] / "docs" / "rules.md"
 LABEL_FIELDS = {"lines", "rationale"}
 REVIEW_FIELDS = {"reviewer_id", "attests_independent", "revisions"}
 MAX_REVIEW_BYTES = 2 * 1024 * 1024
+MAX_REVIEWERS = 20
+PANEL_STATES = ("unanimous_agreement", "unanimous_disagreement", "conflict", "undecidable")
 
 
 def source_record(root, pair, phase):
@@ -118,8 +121,7 @@ def compare_record(record, provisional):
     }
 
 
-def compare(root, submission, manifest_path=historical.MANIFEST):
-    form, provisional = prepare(root, manifest_path)
+def compare_prepared(form, provisional, submission):
     check_header(form, submission)
     rows = []
     for expected_record, record in zip(form["revisions"], submission["revisions"], strict=True):
@@ -136,6 +138,84 @@ def compare(root, submission, manifest_path=historical.MANIFEST):
         "agreed_revisions": sum(row["agreed"] is True for row in rows),
         "disagreed_revisions": sum(row["agreed"] is False for row in rows),
         "undecidable_revisions": sum(row["agreed"] is None for row in rows),
+        "observations": rows,
+    }
+
+
+def compare(root, submission, manifest_path=historical.MANIFEST):
+    form, provisional = prepare(root, manifest_path)
+    return compare_prepared(form, provisional, submission)
+
+
+def panel_observation(records, provisional):
+    """Classify exact line sets without majority voting or imputing unknowns."""
+    decided = {tuple(record["lines"]) for record in records if record["lines"] is not None}
+    unknown = sum(record["lines"] is None for record in records)
+    if len(decided) > 1:
+        state = "conflict"
+    elif unknown:
+        state = "undecidable"
+    elif next(iter(decided)) == tuple(provisional):
+        state = "unanimous_agreement"
+    else:
+        state = "unanimous_disagreement"
+    return {
+        "state": state,
+        "decided_reviewers": len(records) - unknown,
+        "undecidable_reviewers": unknown,
+        "provisional_lines": provisional,
+        "unanimous_lines": list(next(iter(decided))) if state.startswith("unanimous_") else None,
+    }
+
+
+def panel_reports(form, provisional, submissions):
+    reports = []
+    reviewer_ids = set()
+    for submission in submissions:
+        report = compare_prepared(form, provisional, submission)
+        identity = report["reviewer_id"].strip().casefold()
+        if identity in reviewer_ids:
+            raise ValueError("Duplicate reviewer ID in panel")
+        reviewer_ids.add(identity)
+        reports.append(report)
+    return sorted(reports, key=lambda report: report["reviewer_id"].strip().casefold())
+
+
+def panel_row(record, expected_lines, reports, index):
+    judgments = [
+        {
+            "reviewer_id": report["reviewer_id"],
+            "lines": report["observations"][index]["lines"],
+            "rationale": report["observations"][index]["rationale"],
+        }
+        for report in reports
+    ]
+    return {
+        **{field: value for field, value in record.items() if field not in LABEL_FIELDS},
+        **panel_observation(judgments, expected_lines),
+        "judgments": judgments,
+    }
+
+
+def compare_panel(root, submissions, manifest_path=historical.MANIFEST):
+    """Validate multiple forms against one pinned source and rule snapshot."""
+    if not 2 <= len(submissions) <= MAX_REVIEWERS:
+        raise ValueError(f"Panel requires 2-{MAX_REVIEWERS} reviews")
+    form, provisional = prepare(root, manifest_path)
+    reports = panel_reports(form, provisional, submissions)
+    rows = [
+        panel_row(record, provisional[revision_key(record)], reports, i)
+        for i, record in enumerate(form["revisions"])
+    ]
+    return {
+        "schema": PANEL_SCHEMA,
+        "manifest_sha256": form["manifest_sha256"],
+        "rules_sha256": form["rules_sha256"],
+        "reviewer_ids": [report["reviewer_id"] for report in reports],
+        "independence": "self_attested_not_verified",
+        "label_status": historical.LABEL_STATUS,
+        "revision_count": len(rows),
+        "state_counts": {state: sum(row["state"] == state for row in rows) for state in PANEL_STATES},
         "observations": rows,
     }
 
@@ -161,18 +241,27 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sources", required=True, type=Path)
     parser.add_argument("--manifest", type=Path, default=historical.MANIFEST)
-    parser.add_argument("--review", type=Path, help="Compare a completed review instead of exporting a form")
+    parser.add_argument("--review", type=Path, action="append",
+                        help="Compare completed reviews; repeat for a panel")
     args = parser.parse_args(argv)
     try:
         if args.review is None:
             form, _ = prepare(args.sources, args.manifest)
             print(json.dumps(form, indent=2, sort_keys=True, allow_nan=False))
             return 0
-        report = compare(args.sources, read_submission(args.review), args.manifest)
+        if len(args.review) > MAX_REVIEWERS:
+            raise ValueError(f"At most {MAX_REVIEWERS} reviews are supported")
+        submissions = [read_submission(path) for path in args.review]
+        if len(submissions) == 1:
+            report = compare(args.sources, submissions[0], args.manifest)
+            agreed_count = report["agreed_revisions"]
+        else:
+            report = compare_panel(args.sources, submissions, args.manifest)
+            agreed_count = report["state_counts"]["unanimous_agreement"]
     except (OSError, ValueError, SyntaxError, RuntimeError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, indent=2, sort_keys=True, allow_nan=False))
-    return int(report["agreed_revisions"] != report["revision_count"])
+    return int(agreed_count != report["revision_count"])
 
 
 if __name__ == "__main__":
