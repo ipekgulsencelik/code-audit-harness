@@ -564,8 +564,32 @@ the fix diffs and source review before running the analyzer, not from analyzer
 predictions.
 The label review is still provisional; this is not independent human adjudication.
 
-Supply the original bytes under `<sources>/<project>/<before|after>/<path>`
-using the manifest's respective commit IDs, for example:
+To prepare all pinned files from existing trusted local Git repositories,
+place each repository under `<repos>/<project>` using the manifest project
+names. Git and the exact commit, tree and blob objects must already be
+available locally (including the fix's first parent; a shallow or partial
+clone may be insufficient). Then run:
+
+```sh
+PYTHONPATH=src python tests/benchmark_historical_sources.py \
+  --repos /path/to/local-repos --sources /tmp/historical
+PYTHONPATH=src python tests/benchmark_historical_fixes.py \
+  --sources /tmp/historical > historical-fixes.json
+```
+
+The materializer uses raw Git object reads, checks commit hashes and the
+first-parent relationship, requires regular Git file entries at each pinned
+path, and verifies blob IDs, size, UTF-8 and SHA-256 before publishing the
+complete directory. It ignores dirty worktrees, inherited Git overrides and
+replacement refs. Git transport protocols are disabled; it does not clone,
+fetch, check out, run upstream code, or install dependencies. Use only trusted
+local Git repositories and a caller-controlled output parent without concurrent
+writers. The output directory must not exist; failed validation leaves no
+published source directory. The tool is opt-in and Git is required.
+
+Alternatively, supply the original bytes under
+`<sources>/<project>/<before|after>/<path>` using the manifest's respective
+commit IDs, for example:
 
 ```sh
 mkdir -p /tmp/historical/HeTu/{before,after}/tests
