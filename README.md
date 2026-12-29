@@ -782,7 +782,7 @@ This developer tool executes trusted Python in temporary copies. Interpreter
 isolation and a timeout do not sandbox untrusted code. The audit CLI does
 not invoke this tool or execute candidate projects.
 
-A clean baseline and identical test IDs are required. Each fresh copy
+A clean baseline and identical test IDs are required. By default each fresh copy
 changes one simple same-line comparison (strict versus inclusive boundary
 or equality versus inequality). Parenthesized or complex gaps can be skipped.
 The plan is capped at 64 sites and each worker has a 10-second timeout.
@@ -800,6 +800,28 @@ and the minimum of one evidence item. Tightening the rule ID length limit
 from eight to seven currently admits the same catalog. Reassess these
 cases if either contract changes. The score describes only this test suite
 and operator set, not repository-wide coverage.
+
+### Extended mutation run
+
+Run `python -I -B -S scripts/mutation_review.py --extended > extended.json`
+for a version 2 report. The default command retains the version 1 comparison
+report. The extended runner applies the same fixed file list, timeout and
+64-site total limit. Each variant starts from the unchanged source.
+
+- Arithmetic swaps addition with subtraction and multiplication with division,
+  including augmented assignments. It skips obvious nonnumeric literals and
+  complex operator gaps. Operand types are not inferred.
+- Logical edits toggle one `and` or `or` token at a time. Grouping may change
+  with operator precedence. Gaps containing comments are skipped.
+- Conditional edits negate one complete `if`, `elif` or conditional expression
+  guard, preserving the branches. The report omits guard text.
+
+The `by_family` field separates comparisons from the three new groups.
+An inconclusive result leaves the affected family and overall score null.
+With the 21-test suite, 15 of 17 comparisons, all 3 arithmetic edits, all
+18 logical edits and all 14 conditional edits were detected. The two
+comparison survivors remain visible. Both commands therefore exit 1.
+Compare results only for matching inputs, test suites and operator sets.
 
 ## Roadmap
 
