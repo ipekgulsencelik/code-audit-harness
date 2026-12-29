@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import re
 
 _DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
-_MAX_ENTRIES = 1024
+MAX_APPROVAL_PINS = 1024
 
 
 @dataclass(frozen=True)
@@ -32,7 +32,7 @@ class ApprovalTrustStore:
     pins: tuple[ApprovalPin, ...]
 
     def __post_init__(self) -> None:
-        if type(self.pins) is not tuple or not 1 <= len(self.pins) <= _MAX_ENTRIES:
+        if type(self.pins) is not tuple or not 1 <= len(self.pins) <= MAX_APPROVAL_PINS:
             raise ValueError("Invalid approval registry size or type.")
         if any(type(pin) is not ApprovalPin for pin in self.pins):
             raise ValueError("Invalid approval registry entry.")

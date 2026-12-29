@@ -111,6 +111,15 @@ marked **Breaking**.
 - Add opt-in low-severity SOL003 for direct local overrides introducing required keyword-only arguments, with numeric-only remediation and twelve regression tests. Static heuristic only; no runtime inspection or target execution. CI pending.
 - Initial CI and Codex found two P1 regressions: disallowed core collections imports and outdated strategy-composition expectation. Use typing and a linear dictionary count within the existing allowlist; exercise SOL003 in the composition fixture. No dependency guard or threshold change. Fresh CI pending.
 
+### Phase 3.4B.4b — pinned approval registry loader
+
+- Decode a bounded, strict JSON approval registry only after verifying exact
+  bytes against an independently supplied SHA-256 trust anchor. Enforce
+  schema version, explicit revocation, duplicate-key rejection, digest
+  uniqueness and existing validity/count limits. Test exact content
+  matching, expiry and revocation; no signer authentication, freshness
+  guarantee, replay protection or execution authorization.
+
 ### Phase 3.4B.3 — pinned run approval
 
 - Record PR #48's 466 passing tests across Python 3.11–3.13 and all 18 push/PR CI jobs. Add bounded strict JSON manifest verification against an independent protected SHA-256 pin, exact policy/request binding and actual bundle digest comparison. No implicit approval or execution authorization.
