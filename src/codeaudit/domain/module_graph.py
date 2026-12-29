@@ -7,6 +7,7 @@ import tokenize
 from typing import Mapping
 
 from .models import Finding, Severity
+from .graph_intelligence import fan_out_findings
 
 MAX_POLICY_BYTES = 65536
 
@@ -151,7 +152,8 @@ def cyclic_components(graph: Mapping[str, set[str]]) -> list[tuple[str, ...]]:
     return sorted(components)
 
 
-def analyze_graph(sources: Mapping[str, bytes], policy: GraphPolicy) -> list[Finding]:
+def analyze_graph(sources: Mapping[str, bytes], policy: GraphPolicy, *,
+                  design_checks: bool = False) -> list[Finding]:
     """Analyze in-memory Python sources keyed by snapshot-relative path."""
     modules, packages = index_modules(set(sources), policy)
     known = set(modules) | packages
@@ -184,4 +186,6 @@ def analyze_graph(sources: Mapping[str, bytes], policy: GraphPolicy) -> list[Fin
         findings.append(Finding("ARC003", Severity.MEDIUM, modules[members[0]], 1,
                                 "Static import graph contains a cycle: " + ", ".join(members),
                                 "Review the dependency cycle; extract a shared abstraction if needed."))
+    if design_checks:
+        findings.extend(fan_out_findings(graph, modules))
     return sorted(set(findings), key=lambda f: (f.path, f.line, f.rule, f.message))

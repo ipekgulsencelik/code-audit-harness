@@ -14,14 +14,20 @@ from codeaudit.presentation.html_report import render_html
 
 
 class HtmlReportTest(unittest.TestCase):
-    def run_cli(self, report: Report, *args: str) -> tuple[int, str, str]:
+    def run_cli(self, report: Report, *args: str, error: str | None = None,
+                fmt: str = "json") -> tuple[int, str, str]:
         service = Mock(engine_names=())
         service.execute.return_value = report
         stdout, stderr = StringIO(), StringIO()
         with redirect_stdout(stdout), redirect_stderr(stderr):
-            code = main(["--format", "json", *args], service=service)
+            code = main(["--format", fmt, *args], service=service)
         service.execute.assert_called_once()
-        self.assertEqual(json.loads(stdout.getvalue()), report.to_dict())
+        if fmt == "json":
+            expected = report.to_dict()
+            if error:
+                expected["errors"].append(error)
+                expected["status"] = "fail" if report.exit_code == 1 else "incomplete"
+            self.assertEqual(json.loads(stdout.getvalue()), expected)
         return code, stdout.getvalue(), stderr.getvalue()
 
     def test_automatic_reports_keep_prior_runs(self) -> None:
@@ -43,7 +49,7 @@ class HtmlReportTest(unittest.TestCase):
             report = Report((), (), 3, Severity.HIGH)
             self.assertEqual(self.run_cli(report, *args)[0], 0)
             before = target.read_bytes()
-            self.assertEqual(self.run_cli(Report((), (), 4, Severity.HIGH), *args)[0], 2)
+            self.assertEqual(self.run_cli(Report((), (), 4, Severity.HIGH), *args, error="Cannot save HTML report")[0], 2)
             self.assertEqual(target.read_bytes(), before)
             self.assertEqual(list(Path(tmp).iterdir()), [target])
 
@@ -62,4 +68,24 @@ class HtmlReportTest(unittest.TestCase):
             target = Path(tmp) / "fail.html"
             self.assertEqual(self.run_cli(report, "--html-report", str(target))[0], 1)
             self.assertEqual(target.read_text(encoding="utf-8"), page)
-            self.assertEqual(self.run_cli(report, "--html-report", str(target))[0], 1)
+            self.assertEqual(self.run_cli(report, "--html-report", str(target), error="Cannot save HTML report")[0], 1)
+
+    def test_history_failure_matches_exit_in_all_formats(self) -> None:
+        report = Report((), (), 1, Severity.HIGH)
+        with TemporaryDirectory() as tmp:
+            occupied = Path(tmp) / "occupied"
+            occupied.touch()
+            args = ("--history-dir", str(occupied))
+            self.assertEqual(self.run_cli(report, *args, error="Cannot save history")[0], 2)
+            code, output, _ = self.run_cli(report, *args, fmt="sarif")
+            run = json.loads(output)["runs"][0]
+            invocation = run["invocations"][0]
+            self.assertEqual(code, 2)
+            self.assertEqual(invocation["exitCode"], code)
+            self.assertFalse(invocation["executionSuccessful"])
+            self.assertEqual(run["properties"]["status"], "incomplete")
+            self.assertNotIn(str(occupied), output)
+            code, output, _ = self.run_cli(report, *args, fmt="text")
+            self.assertEqual(code, 2)
+            self.assertIn("INCOMPLETE |", output)
+            self.assertIn("Cannot save history", output)
