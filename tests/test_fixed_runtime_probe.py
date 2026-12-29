@@ -351,3 +351,47 @@ class FixedRuntimeProbeTest(unittest.TestCase):
             self.assertFalse(result["effective_controls_verified"])
             self.assertTrue(result["cleanup_verified"])
             self.assertTrue(result["discard_worker_required"])
+
+    def test_mount_options_reject_conflicting_modes(self):
+        for path, conflict in (("/", "rw"), ("/tmp", "ro")):
+            with self.subTest(path=path):
+                row = self.evidence()
+                row["mounts"][path]["options"].append(conflict)
+                controls = validate_controls(row, SandboxPolicy(FIXTURE_IMAGE))
+                self.assertFalse(controls["filesystem_mounts"])
+                self.assertTrue(controls["filesystem_behavior"])
+
+    def test_fractional_cpu_quota_requires_matching_policy(self):
+        row = self.evidence()
+        row["cpu_max"] = "25000 100000"
+        for millis, expected in ((250, True), (251, False)):
+            controls = validate_controls(row, SandboxPolicy(FIXTURE_IMAGE, cpu_millis=millis))
+            self.assertIs(controls["cpu_limit"], expected)
+            self.assertIs(controls["cpu_behavior"], expected)
+
+    def test_resource_diagnostics_are_all_or_nothing_at_upper_bound(self):
+        row = self.evidence()
+        row["pid_behavior"]["event_delta"] = 1000
+        self.assertEqual(resource_diagnostics(row)["event_delta"], 1000)
+        row["pid_behavior"]["event_delta"] = 1001
+        self.assertEqual(resource_diagnostics(row), {})
+
+    def test_clean_exit_requires_typed_state_and_matching_image(self):
+        identity = "a" * 64
+        state: dict[str, Any] = {"Status": "exited", "Running": False, "Pid": 0, "ExitCode": 0,
+                 "OOMKilled": False, "Error": ""}
+        row = {"Id": identity, "Name": "/fixture", "Image": "image", "State": state}
+        with patch("scripts.verify_runtime_probe._invoke_local") as inspect, \
+                patch.object(_RuntimeProbe, "_require_owned"):
+            probe = object.__new__(_RuntimeProbe)
+            probe._name = "fixture"
+            probe._image_id = "image"
+            inspect.return_value = json.dumps([row]).encode()
+            self.assertTrue(probe.exited_cleanly(identity))
+            state["ExitCode"] = False
+            inspect.return_value = json.dumps([row]).encode()
+            self.assertFalse(probe.exited_cleanly(identity))
+            state["ExitCode"] = 0
+            row["Image"] = "other"
+            inspect.return_value = json.dumps([row]).encode()
+            self.assertFalse(probe.exited_cleanly(identity))

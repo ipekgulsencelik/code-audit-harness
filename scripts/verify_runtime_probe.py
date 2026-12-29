@@ -55,6 +55,10 @@ def resource_diagnostics(evidence: object) -> dict[str, int | bool]:
     if (set(cpu) != {"workers_completed", "throttle_delta", "bounded_completion"}
             or set(pid) != {"baseline", "peak", "event_delta", "recovered", "creation_rejected"}):
         return {}
+    return _resource_values(cpu, pid)
+
+
+def _resource_values(cpu: dict, pid: dict) -> dict[str, int | bool]:
     details: dict[str, int | bool] = {}
     for row, bounds in ((cpu, {"workers_completed": 2, "throttle_delta": 1000}),
                         (pid, {"baseline": 64, "peak": 65, "event_delta": 1000})):
@@ -76,15 +80,62 @@ def _integer(value: object, expected: int) -> bool:
     return type(value) is int and value == expected
 
 
+def _mount_options(options: object, required: set[str]) -> bool:
+    conflicting = "rw" if "ro" in required else "ro"
+    return (isinstance(options, list) and all(isinstance(item, str) for item in options)
+            and required.issubset(options) and conflicting not in options)
+
+
 def _mount(value: object, required: set[str], *, filesystem: str | None = None) -> bool:
     if not isinstance(value, dict) or set(value) != {"options", "type"}:
         return False
-    options = value["options"]
-    return (isinstance(options, list) and all(isinstance(item, str) for item in options)
-            and required.issubset(options) and
-            (("rw" not in options) if "ro" in required else ("ro" not in options))
+    return (_mount_options(value["options"], required)
             and isinstance(value["type"], str) and bool(value["type"])
             and (filesystem is None or value["type"] == filesystem))
+
+
+def _cpu_limit(cpu: object, policy: SandboxPolicy) -> bool:
+    match = re.fullmatch(r"([0-9]{1,12}) ([0-9]{1,12})", cpu) if isinstance(cpu, str) else None
+    return match is not None and int(match[2]) > 0 and int(match[1]) * 1000 == int(match[2]) * policy.cpu_millis
+
+
+def _empty_capabilities(caps: object) -> bool:
+    return (isinstance(caps, dict) and set(caps) == set(CAPABILITIES)
+            and all(_integer(caps[key], 0) for key in CAPABILITIES))
+
+
+def _privileges(evidence: dict) -> bool:
+    groups = evidence["groups"]
+    return (all(_integer(evidence[key], 65532) for key in ("uid", "euid", "gid", "egid"))
+            and isinstance(groups, list) and all(_integer(group, 65532) for group in groups)
+            and _integer(evidence["no_new_privileges"], 1) and _integer(evidence["seccomp"], 2)
+            and _empty_capabilities(evidence["capabilities"]))
+
+
+def _filesystem_mounts(evidence: dict) -> bool:
+    mounts = evidence["mounts"]
+    if not isinstance(mounts, dict) or set(mounts) != {"/", "/workspace", "/tmp", "/dev/shm"}:
+        return False
+    return (_mount(mounts["/"], {"ro"}) and _mount(mounts["/workspace"], {"ro"})
+            and _mount(mounts["/tmp"], {"rw", "nosuid", "nodev", "noexec"}, filesystem="tmpfs")
+            and _mount(mounts["/dev/shm"], {"rw"}, filesystem="tmpfs")
+            and _integer(evidence["tmp_bytes"], 64 * 1024 * 1024)
+            and _integer(evidence["shm_bytes"], 16 * 1024 * 1024))
+
+
+def _pid_behavior(limit_ok: bool, resources: dict[str, int | bool], pids: int) -> bool:
+    return (limit_ok
+            and 0 < int(resources.get("baseline", 0)) < pids
+            and resources.get("peak") == pids
+            and resources.get("event_delta") == 1
+            and resources.get("creation_rejected") is True
+            and resources.get("recovered") is True)
+
+
+def _cpu_behavior(limit_ok: bool, resources: dict[str, int | bool]) -> bool:
+    return (limit_ok and resources.get("workers_completed") == 2
+            and resources.get("bounded_completion") is True
+            and int(resources.get("throttle_delta", 0)) > 0)
 
 
 def validate_controls(evidence: object, policy: SandboxPolicy) -> dict[str, bool]:
@@ -98,48 +149,31 @@ def validate_controls(evidence: object, policy: SandboxPolicy) -> dict[str, bool
                 "cpu_behavior", "pid_behavior"}
     if set(evidence) != expected:
         return {}
-    caps = evidence["capabilities"]
-    groups = evidence["groups"]
-    cpu = evidence["cpu_max"]
-    match = re.fullmatch(r"([0-9]{1,12}) ([0-9]{1,12})", cpu) if isinstance(cpu, str) else None
-    mounts = evidence["mounts"]
-    mount_shape = isinstance(mounts, dict) and set(mounts) == {"/", "/workspace", "/tmp", "/dev/shm"}
-    cpu_ok = match is not None and int(match[2]) > 0 and int(match[1]) * 1000 == int(match[2]) * policy.cpu_millis
-    privilege = (all(_integer(evidence[key], 65532) for key in ("uid", "euid", "gid", "egid"))
-                 and isinstance(groups, list) and all(_integer(group, 65532) for group in groups)
-                 and _integer(evidence["no_new_privileges"], 1) and _integer(evidence["seccomp"], 2)
-                 and isinstance(caps, dict) and set(caps) == set(CAPABILITIES)
-                 and all(_integer(caps[key], 0) for key in CAPABILITIES))
-    filesystems = False
-    if mount_shape:
-        filesystems = (_mount(mounts["/"], {"ro"}) and _mount(mounts["/workspace"], {"ro"})
-                       and _mount(mounts["/tmp"], {"rw", "nosuid", "nodev", "noexec"}, filesystem="tmpfs")
-                       and _mount(mounts["/dev/shm"], {"rw"}, filesystem="tmpfs")
-                       and _integer(evidence["tmp_bytes"], 64 * 1024 * 1024)
-                       and _integer(evidence["shm_bytes"], 16 * 1024 * 1024))
+    cpu_ok = _cpu_limit(evidence["cpu_max"], policy)
+    pids_ok = evidence["pids_max"] == str(policy.pids)
     network = network_diagnostics(evidence)
     resources = resource_diagnostics(evidence)
-    return {"privileges": privilege, "network_interfaces": evidence["interfaces"] == ["lo"],
+    return {"privileges": _privileges(evidence), "network_interfaces": evidence["interfaces"] == ["lo"],
             "network_behavior": (evidence["interfaces"] == ["lo"]
                                  and network.get("loopback_round_trip") is True
                                  and network.get("external_ipv4_route") == "network-unreachable"),
             "cgroup_namespace": evidence["cgroup"] == "0::/",
             "cpu_limit": cpu_ok,
-            "cpu_behavior": (cpu_ok and resources.get("workers_completed") == 2
-                             and resources.get("bounded_completion") is True
-                             and int(resources.get("throttle_delta", 0)) > 0),
-            "pid_behavior": (evidence["pids_max"] == str(policy.pids)
-                             and 0 < int(resources.get("baseline", 0)) < policy.pids
-                             and resources.get("peak") == policy.pids
-                             and resources.get("event_delta") == 1
-                             and resources.get("creation_rejected") is True
-                             and resources.get("recovered") is True),
+            "cpu_behavior": _cpu_behavior(cpu_ok, resources),
+            "pid_behavior": _pid_behavior(pids_ok, resources, policy.pids),
             "memory_limit": evidence["memory_max"] == str(policy.memory_mib * 1024 * 1024),
-            "swap_limit": evidence["swap_max"] == "0", "pids_limit": evidence["pids_max"] == str(policy.pids),
-            "filesystem_mounts": filesystems,
+            "swap_limit": evidence["swap_max"] == "0", "pids_limit": pids_ok,
+            "filesystem_mounts": _filesystem_mounts(evidence),
             "filesystem_behavior": (evidence["root_write"] == "read-only"
                                     and evidence["workspace_write"] == "read-only"
                                     and evidence["tmp_round_trip"] is True)}
+
+
+def _clean_exit_state(state: object) -> bool:
+    return (isinstance(state, dict)
+            and state.get("Status") == "exited" and state.get("Running") is False
+            and _integer(state.get("Pid"), 0) and _integer(state.get("ExitCode"), 0)
+            and state.get("OOMKilled") is False and state.get("Error") == "")
 
 
 class _RuntimeProbe(_StoppedProbe):
@@ -170,12 +204,8 @@ class _RuntimeProbe(_StoppedProbe):
         if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict):
             return False
         row = rows[0]
-        state = row.get("State")
         return (row.get("Id") == identity and row.get("Name") == "/" + self._name
-                and row.get("Image") == self._image_id and isinstance(state, dict)
-                and state.get("Status") == "exited" and state.get("Running") is False
-                and _integer(state.get("Pid"), 0) and _integer(state.get("ExitCode"), 0)
-                and state.get("OOMKilled") is False and state.get("Error") == "")
+                and row.get("Image") == self._image_id and _clean_exit_state(row.get("State")))
 
 
 def run_probe() -> dict:
