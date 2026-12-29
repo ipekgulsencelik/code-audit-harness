@@ -1,5 +1,5 @@
 """Audit request validation and application-level workflow."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 import re
 from typing import Protocol
@@ -135,6 +135,25 @@ class AuditService:
             report = self.git.run(git_request(request))
         else:
             report = self.directory.run(directory_request(request))
+        if request.graph_policy_sha256 is not None and not _pin_confirmed(request, report):
+            return _unverified_policy_report(request, report)
         if request.dependency_lock is not None:
             report = self.dependencies.run(report, request.root, request.dependency_lock)
         return report
+
+
+def _pin_confirmed(request: AuditRequest, report: Report) -> bool:
+    """Require the expected digest and an affirmative verification flag."""
+    return (report.graph_policy_pin_verified is True and
+            report.graph_policy_sha256 == request.graph_policy_sha256)
+
+
+def _unverified_policy_report(request: AuditRequest, report: Report) -> Report:
+    """Do not read dependency data or contact an advisory service after pin failure."""
+    statuses = dict(report.engine_status)
+    statuses["module-graph"] = "incomplete"
+    if request.dependency_lock is not None:
+        statuses["pip-audit"] = "incomplete"
+    return replace(report, errors=report.errors or ("Trusted graph policy pin not verified.",),
+                   engine_status=tuple(statuses.items()),
+                   graph_policy_sha256=None, graph_policy_pin_verified=False)

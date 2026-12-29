@@ -170,9 +170,13 @@ The pin must contain exactly 64 lowercase hexadecimal characters. Do not
 derive the expected hash from an untrusted checkout during the audit; doing
 so defeats the integrity check. Even whitespace changes alter the digest.
 The harness reads the bytes once, verifies the optional pin and parses those
-same bytes. A mismatch makes the run INCOMPLETE before scanning; duplicate
+same bytes. A mismatched or unverified requested pin makes the run INCOMPLETE before
+scanning and skips any optional dependency advisory lookup. Duplicate
 JSON fields are rejected even without a pin. This checks byte integrity, not
 publisher identity, and a matched pin does not imply the audited code passes.
+The composite action treats its empty optional pin input as unpinned. If
+your CI requires a pin, ensure the protected value is present before invoking
+the action; never silently substitute an empty value.
 
 For a successfully loaded policy, JSON reports include
 `graph_policy_sha256` and `graph_policy_pin_verified`; SARIF uses

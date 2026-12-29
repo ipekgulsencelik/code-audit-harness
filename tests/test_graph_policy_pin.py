@@ -107,6 +107,18 @@ class GraphPolicyPinTest(unittest.TestCase):
         self.assertNotIn("graph_policy_sha256", report)
         self.assertNotIn("graph_policy_pin_verified", report)
 
+    def test_mismatch_blocks_optional_dependency_lookup(self) -> None:
+        self.policy.write_bytes(self.raw + b"\n")
+        with patch("codeaudit.infrastructure.audit_adapters.lookup_advisories") as lookup:
+            code, output = self.audit_cli("--format", "json", "--graph-policy-sha256", self.pin,
+                                          "--dependency-lock", "pins.txt")
+            lookup.assert_not_called()
+        report = json.loads(output)
+        self.assertEqual(code, 2)
+        self.assertEqual(report["engine_status"]["pip-audit"], "incomplete")
+        self.assertEqual(len(report["errors"]), 1)
+        self.assertIn("SHA-256 mismatch", report["errors"][0])
+
     def test_pin_does_not_override_blocking_findings(self) -> None:
         (self.root / "src/app/a.py").write_text("import app.missing\n", encoding="utf-8")
         code, output = self.audit_cli("--format", "json", "--graph-policy-sha256", self.pin)

@@ -183,8 +183,9 @@ digest in the page policy. Without JavaScript all findings and runs stay
 visible. Standalone HTML reports without history remain script-free.
 
 The series uses the resolved project path, scope and CLI audit options.
-Changing policy contents at the same path or upgrading tools can change
-results within a series. Start a new directory for those changes. Only
+Loaded graph policy byte digests and pin verification status also identify
+separate series, even if the policy path stays the same. Upgrading tools can
+still change results within a series; start a new directory for such changes. Only
 consecutive complete directory scans are compared. Git and incomplete runs
 remain visible. Matching counts occurrences by rule, severity, file and
 line. A moved line may appear as both new and no longer observed.
