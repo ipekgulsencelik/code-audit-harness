@@ -36,7 +36,9 @@ exact manifest digest and local image ID. It reports the checks made, not
 permission to run. All other statuses carry no observation; error details
 and source paths are not exposed. `worker-untrusted`, `approval-unmatched`,
 `staging-unverified`, `prerequisites-unavailable` and `cleanup-unverified`
-distinguish the failed stages. An uncertain cleanup requires operator
+distinguish the failed stages. If staging fails before exposing its root,
+absence cannot be established and the result is `cleanup-unverified`.
+An uncertain cleanup requires operator
 investigation and discarding the disposable worker if necessary.
 
 The result never grants execution authorization, records actual execution,

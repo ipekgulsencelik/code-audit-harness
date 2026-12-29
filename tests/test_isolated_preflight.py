@@ -114,10 +114,10 @@ class IsolatedPreflightTest(PreflightFixture, unittest.TestCase):
             with self.assertRaises((ValueError, TypeError)):
                 replace(result, **flags)
 
-    def test_staging_failure_never_inspects_docker(self) -> None:
+    def test_entry_failure_cannot_confirm_cleanup_or_inspect_docker(self) -> None:
         with patch(MODULE + ".prepare_bundles", side_effect=MaterializationError("fixture")):
             result = self.assess()
-        self.assertIs(result.status, PreflightStatus.STAGING_UNVERIFIED)
+        self.assertIs(result.status, PreflightStatus.CLEANUP_UNVERIFIED)
         self.assertIsNone(result.observation)
         self.inspector.info.assert_not_called()
 

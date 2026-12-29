@@ -80,8 +80,9 @@ def _stage_and_observe(inputs: PreflightInputs,
             root = prepared.root
             outcome = _observe_staged(inputs, prepared, inspector)
     except Exception:
-        status = PreflightStatus.STAGING_UNVERIFIED if root is None else PreflightStatus.CLEANUP_UNVERIFIED
-        return PreflightAssessment(status)
+        # Entry can fail after writing files but before exposing the root.
+        # In that case even the absence of a staging directory is unconfirmed.
+        return PreflightAssessment(PreflightStatus.CLEANUP_UNVERIFIED)
     # Return no positive observation until the staging context has exited and
     # the exact staging root is confirmed absent on the trusted worker.
     if root is None or not _staging_absent(root):
