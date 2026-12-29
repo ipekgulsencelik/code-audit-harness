@@ -104,9 +104,15 @@ def _condition(test: ast.expr, source: bytes) -> Mutation:
     return Mutation(test.lineno, test.col_offset, segment, "not (" + segment + ")", "conditional")
 
 
-def plan(source: bytes, *, extended: bool = False) -> list[Mutation]:
+def plan(source: bytes, *, extended: bool = False, function: str | None = None) -> list[Mutation]:
     """Generate independent variants with byte offsets in the original UTF-8 source."""
-    tree = ast.parse(source)
+    module = ast.parse(source)
+    tree: ast.AST = module
+    if function is not None:
+        matches = [n for n in module.body if isinstance(n, ast.FunctionDef) and n.name == function]
+        if len(matches) != 1:
+            raise ValueError("Expected a unique top-level mutation target")
+        tree = matches[0]
     lines = source.splitlines(keepends=True)
     sites = _comparisons(tree, lines)
     if extended:
@@ -129,12 +135,23 @@ class Profile:
     target: str
     files: tuple[str, ...]
     suite: str
+    function: str | None = None
 
 
 _CORE = ("src/codeaudit/__init__.py", "src/codeaudit/domain/__init__.py",
          "src/codeaudit/domain/models.py", "src/codeaudit/domain/review_budget.py",
          "tests/__init__.py", "tests/test_core_mutation_contracts.py")
+_ENGINES = ("src/codeaudit/__init__.py", "tests/__init__.py", "tests/test_engine_mutations.py",
+            *(f"src/codeaudit/domain/{module}.py" for module in (
+                "__init__", "alias_scopes", "control_flow", "data_flow", "design_rules",
+                "dip_rules", "ocp_rules", "override_rules", "override_types", "semantic_rules")))
 PROFILES = {
+    "solid": Profile("src/codeaudit/domain/dip_rules.py", _ENGINES,
+                     "tests.test_engine_mutations.DependencyTest"),
+    "ast": Profile("src/codeaudit/domain/semantic_rules.py", _ENGINES,
+                   "tests.test_engine_mutations.MutableDefaultTest"),
+    "quality": Profile("src/codeaudit/domain/design_rules.py", _ENGINES,
+                       "tests.test_engine_mutations.MaintainabilityTest", "maintainability_violations"),
     "evidence": Profile(TARGET, FILES, "tests.test_review_evidence"),
     "budget": Profile("src/codeaudit/domain/review_budget.py", _CORE,
                       "tests.test_core_mutation_contracts.BudgetTest"),
@@ -209,7 +226,7 @@ def _summary(rows: list[dict[str, object]]) -> dict:
 def evaluate(files: dict[str, bytes], *, extended: bool = False, name: str = "evidence") -> dict:
     profile = PROFILES[name]
     source = files[profile.target]
-    sites = plan(source, extended=extended)
+    sites = plan(source, extended=extended, function=profile.function)
     baseline = run_suite(files, name)
     if not baseline["ids"] or baseline["errors"] or baseline["failures"] or baseline["target_errors"]:
         raise ValueError("A passing baseline is required")
@@ -260,6 +277,6 @@ if __name__ == "__main__":
     elif sys.argv[1:] == ["--extended"]:
         raise SystemExit(main(extended=True))
     elif sys.argv[1:]:
-        raise SystemExit("Usage: mutation_review.py [--extended [evidence|budget|verdict]]")
+        raise SystemExit("Usage: mutation_review.py [--extended [evidence|budget|verdict|solid|ast|quality]]")
     else:
         raise SystemExit(main())

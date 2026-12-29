@@ -833,6 +833,9 @@ version 2 report and the same timeout and mutation limit per target.
 ```sh
 python -I -B -S scripts/mutation_review.py --extended budget
 python -I -B -S scripts/mutation_review.py --extended verdict
+python -I -B -S scripts/mutation_review.py --extended solid
+python -I -B -S scripts/mutation_review.py --extended ast
+python -I -B -S scripts/mutation_review.py --extended quality
 ```
 
 The budget suite exercises provider counts and time limits in review_budget.py
@@ -840,11 +843,18 @@ The budget suite exercises provider counts and time limits in review_budget.py
 of blocking findings over incomplete evidence in models.py (3/3 detected).
 These commands accept only built-in profiles. No project paths are accepted.
 
+The solid profile checks explicit client construction and alias resolution
+in dip_rules.py (4/4). The ast profile covers mutable defaults in
+semantic_rules.py (3/3). The quality profile mutates only the top-level
+maintainability_violations function in design_rules.py (7/7), including
+nesting and parameter boundaries. All run on parsed fixtures. These selected
+checks do not measure every SOLID rule or the entire analyzer.
+
 ### Mutation dashboard
 
 The Mutation dashboard workflow runs on pushes and manual dispatch. Its job
 summary lists detected and surviving mutations. Download the
-`mutation-dashboard` artifact for the offline HTML audit of `src`, three
+`mutation-dashboard` artifact for the offline HTML audit of `src`, six
 detailed JSON reports and a compact `summary.json`. The combined rate divides
 all detections by all mutations. Survivors remain visible without failing the
 measurement. An incomplete profile suppresses the combined score and fails
@@ -870,6 +880,11 @@ After collecting a dashboard run, execute
 The push and manual workflows run this automatically. The reference in
 `config/mutation-baseline.json` comes from Actions run 52517215589 at
 `0dca2339cba468c6a71bab209a1680103de8b2ae` (66/67 detected).
+
+The three additional profiles were measured locally against engine sources
+from `7c05f6a81f8cec1ae666def13f1b9e97d61d5958` with the new focused tests.
+The six-profile reference is 80/81. Summary version 2 requires all six profiles.
+HTML rendering still accepts version 1 reports with the original three.
 
 Each profile compares the target path, target content hash and ordered
 operator locations and edits. Test changes are allowed. Actions warns for

@@ -167,3 +167,16 @@ class CoreProfileTest(unittest.TestCase):
             with self.assertRaises(KeyError):
                 runner.evaluate({}, name="../custom.py")
             run.assert_not_called()
+
+
+class ScopedPlanTest(unittest.TestCase):
+    def test_only_named_function_is_mutated_with_original_offsets(self):
+        source = b"def other(): return a > b\ndef target(): return a > b\n"
+        site, = runner.plan(source, extended=True, function="target")
+        self.assertEqual(site.line, 2)
+        self.assertEqual(site.apply(source), b"def other(): return a > b\ndef target(): return a >= b\n")
+
+    def test_missing_or_duplicate_definition_rejected(self):
+        for source in (b"def f(): return a > b", b"def target(): return a > b\n" * 2):
+            with self.assertRaises(ValueError):
+                runner.plan(source, extended=True, function="target")

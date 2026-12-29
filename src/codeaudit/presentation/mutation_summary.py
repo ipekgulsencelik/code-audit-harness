@@ -2,7 +2,9 @@
 from dataclasses import dataclass
 import json
 
-LABELS = {"evidence": "Review evidence", "budget": "Review budget", "verdict": "Report verdict"}
+LEGACY = {"evidence": "Review evidence", "budget": "Review budget", "verdict": "Report verdict"}
+LABELS = {**LEGACY, "solid": "SOLID · client construction", "ast": "AST · mutable defaults",
+          "quality": "Maintainability · nesting and parameters"}
 
 
 @dataclass(frozen=True)
@@ -26,12 +28,13 @@ class MutationSummary:
     @property
     def overall(self) -> Counts | None:
         complete = [row for row in self.rows if row is not None]
-        if len(complete) != len(LABELS):
+        if len(complete) != len(self.rows):
             return None
         return Counts(sum(row.killed for row in complete), sum(row.survived for row in complete))
 
     def table(self):
-        yield from zip(LABELS.values(), self.rows, strict=True)
+        labels = LEGACY if len(self.rows) == len(LEGACY) else LABELS
+        yield from zip(labels.values(), self.rows, strict=True)
         yield "Combined", self.overall
 
 
@@ -39,11 +42,14 @@ def parse_summary(data: bytes) -> MutationSummary:
     if len(data) > 4096:
         raise ValueError("Oversized mutation summary")
     doc = json.loads(data.decode("utf-8"))
-    if (not isinstance(doc, dict) or type(doc.get("version")) is not int or doc["version"] != 1
-            or not isinstance(doc.get("profiles"), dict) or doc["profiles"].keys() != LABELS.keys()):
+    if (not isinstance(doc, dict) or type(doc.get("version")) is not int or doc["version"] not in (1, 2)
+            or not isinstance(doc.get("profiles"), dict)):
+        raise ValueError("Invalid mutation summary")
+    labels = LEGACY if doc["version"] == 1 else LABELS
+    if doc["profiles"].keys() != labels.keys():
         raise ValueError("Invalid mutation profiles")
     rows: list[Counts | None] = []
-    for name in LABELS:
+    for name in labels:
         entry = doc["profiles"][name]
         if entry is None:
             rows.append(None)
@@ -58,7 +64,7 @@ def parse_summary(data: bytes) -> MutationSummary:
 
 def render_mutations(summary: MutationSummary) -> str:
     parts = ['<section><h2>CodeAudit mutation testing</h2>',
-             '<p>Three fixed CodeAudit suites · separate from the audit verdict</p>']
+             f'<p>{len(summary.rows)} fixed CodeAudit suites · separate from the audit verdict</p>']
     total = summary.overall
     if total is not None:
         parts.append(f'<meter aria-label="Mutations detected" max="{total.total}" '

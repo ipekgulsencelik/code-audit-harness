@@ -17,6 +17,21 @@
       "plan": "90dd6b4d597dea562c90ac99eb06a755748a04f984504c638d6fb45c94f6f737",
       "total": 3,
       "survivors": []
+    },
+    "solid": {
+      "plan": "3839713df013fe7b42ad902eade81d37e844676dad955c5175db1903dd4c7c0c",
+      "total": 4,
+      "survivors": []
+    },
+    "ast": {
+      "plan": "36dd9ec918a9c6827d60b00a9a5a641a8f32d49d680640e9f676b4d938ef7c98",
+      "total": 3,
+      "survivors": []
+    },
+    "quality": {
+      "plan": "8150bcd32beba5889302d2ea01271cf7d338bff5f8d3e8fd27bd237e2322f30f",
+      "total": 7,
+      "survivors": []
     }
   }
 }
