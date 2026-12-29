@@ -772,6 +772,35 @@ JSON report. The scope-boundary runner scores only the selected control
 lines; unreviewed lines remain separately disclosed. This is an opt-in
 calibration report, not a production quality gate or a CI prerequisite.
 
+## Mutation testing for maintainers
+
+From a trusted checkout with Python 3.11–3.13, run
+`python -I -B -S scripts/mutation_review.py > mutation.json`.
+The only target is CodeAudit's own `review_evidence.py` and the only suite
+is `tests.test_review_evidence`. No project paths or test commands are accepted.
+This developer tool executes trusted Python in temporary copies. Interpreter
+isolation and a timeout do not sandbox untrusted code. The audit CLI does
+not invoke this tool or execute candidate projects.
+
+A clean baseline and identical test IDs are required. Each fresh copy
+changes one simple same-line comparison (strict versus inclusive boundary
+or equality versus inequality). Parenthesized or complex gaps can be skipped.
+The plan is capped at 64 sites and each worker has a 10-second timeout.
+The JSON includes source hashes, 1-based lines and UTF-8 byte columns,
+operator edits, test IDs and counts. Assertion failures and unexpected
+ValueError or KeyError originating in the target count as detected changes.
+Other errors, skips, worker failures or changed test selection invalidate
+the score. Exit codes are 0 for all detected, 1 for survivors and 2 for an
+incomplete run. This optional measurement does not affect the audit gate.
+
+The initial 14-test suite detected 7 of 17 variants. Four more tests raised
+that to 15 of 17. Two variants still survive and are included in the denominator.
+Tightening the excluded-count upper limit is masked by the total-count limit
+and the minimum of one evidence item. Tightening the rule ID length limit
+from eight to seven currently admits the same catalog. Reassess these
+cases if either contract changes. The score describes only this test suite
+and operator set, not repository-wide coverage.
+
 ## Roadmap
 
 - Isolated test execution with restricted network, resource limits, hidden
