@@ -776,7 +776,7 @@ calibration report, not a production quality gate or a CI prerequisite.
 
 From a trusted checkout with Python 3.11–3.13, run
 `python -I -B -S scripts/mutation_review.py > mutation.json`.
-The only target is CodeAudit's own `review_evidence.py` and the only suite
+The default target is CodeAudit's own `review_evidence.py` and the default suite
 is `tests.test_review_evidence`. No project paths or test commands are accepted.
 This developer tool executes trusted Python in temporary copies. Interpreter
 isolation and a timeout do not sandbox untrusted code. The audit CLI does
@@ -839,6 +839,29 @@ The budget suite exercises provider counts and time limits in review_budget.py
 (12/12 detected). The verdict suite checks threshold equality and the precedence
 of blocking findings over incomplete evidence in models.py (3/3 detected).
 These commands accept only built-in profiles. No project paths are accepted.
+
+### Mutation dashboard
+
+The Mutation dashboard workflow runs on pushes and manual dispatch. Its job
+summary lists detected and surviving mutations. Download the
+`mutation-dashboard` artifact for the offline HTML audit of `src`, three
+detailed JSON reports and a compact `summary.json`. The combined rate divides
+all detections by all mutations. Survivors remain visible without failing the
+measurement. An incomplete profile suppresses the combined score and fails
+the measurement step while preserving available reports.
+
+To reproduce this on a trusted CodeAudit checkout, choose a fresh output
+directory and run:
+
+```sh
+python -I -B -S scripts/mutation_dashboard.py ../mutation-results
+PYTHONPATH=src python -m codeaudit src --history-dir ../audit-history \
+  --mutation-summary ../mutation-results/summary.json
+```
+
+The optional summary also works with `--html-report FILE`. Supply the summary
+from the intended revision. The CLI displays these external pilot counts
+without verifying their origin or using them to decide the audit verdict.
 
 ## Roadmap
 

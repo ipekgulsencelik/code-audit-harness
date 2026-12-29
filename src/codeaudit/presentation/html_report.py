@@ -4,6 +4,7 @@ from collections import Counter
 from ..domain.history import History
 from ..domain.models import Finding, Report, Severity
 from . import dashboard_controls as controls
+from .mutation_summary import MutationSummary, render_mutations
 from .solid_summary import render_solid_summary
 from .refactoring_summary import render_refactoring_summary
 from .technical_debt_summary import render_technical_debt_summary
@@ -105,7 +106,8 @@ def _timeline(history: History) -> str:
     return "".join(parts) + "</section>"
 
 
-def render_html(report: Report, *, history: History | None = None) -> str:
+def render_html(report: Report, *, history: History | None = None,
+                mutations: MutationSummary | None = None) -> str:
     """Use the domain verdict even when blocking findings coexist with errors."""
     status = ("PASS", "FAIL", "INCOMPLETE")[report.exit_code]
     total = len(report.findings)
@@ -123,6 +125,8 @@ def render_html(report: Report, *, history: History | None = None) -> str:
         f'{len(report.errors)} errors</p><p>Fail threshold {report.fail_on.name} · '
         f'Triage score {report.risk_score}/100</p></header>',
     ]
+    if mutations is not None:
+        parts.append(render_mutations(mutations))
     if history is not None:
         parts.append(_timeline(history))
     if report.errors:
