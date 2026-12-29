@@ -1,7 +1,7 @@
 {
   "schema": "historical-test-fixes-v1",
   "label_status": "upstream_fix_and_provisional_line_review",
-  "selection": "Convenience sample of public fixes explicitly repairing constant, uncalled, nonempty tuple, or literal-masked boolean assertion defects; Python 3 parseable before/after revisions, exact target-rule line labels recorded before analyzer run. No representative or independently human-adjudicated coverage claim.",
+  "selection": "Convenience sample of public fixes explicitly repairing constant, uncalled, self-comparison, nonempty tuple, or literal-masked boolean assertion defects; Python 3 parseable before/after revisions, exact target-rule line labels recorded before analyzer run. No representative or independently human-adjudicated coverage claim.",
   "pairs": [
     {
       "project": "FlyDSL",
@@ -134,6 +134,27 @@
         "expected_lines": []
       },
       "rationale": "The upstream change explicitly identifies an uncalled mock assertion and replaces the discarded attribute reference with a called assertion verifying the new pipeline retry interface."
+    },
+    {
+      "project": "bond-for_your_eyes_only",
+      "repo": "docxology/bond-for_your_eyes_only",
+      "path": "tests/test_mission.py",
+      "rule": "TST005",
+      "before": {
+        "commit": "f6433fac8c04f5ededa5100c155e6d434cc102b6",
+        "blob": "aeb2e4f5c8b857aaad43b6953e96732e3c421b7a",
+        "sha256": "ecadac52a13801a6c1ea7132b71592444c22c0b86d3b362f504ed0aaa7455116",
+        "expected_lines": [
+          116
+        ]
+      },
+      "after": {
+        "commit": "4ce78ec04a2be235ec36228b87e49c5ab8d99510",
+        "blob": "a14c2b03367de3f3d9154adc5dd930c8a03317d7",
+        "sha256": "eaba9b13960ef82f57c420dd5ef8437b3a4132ec483662cc34f7953591920e88",
+        "expected_lines": []
+      },
+      "rationale": "The upstream fix explicitly replaces a direct self-comparison with checks against a stored fingerprint, a different quorum, and the field range."
     }
   ]
 }
