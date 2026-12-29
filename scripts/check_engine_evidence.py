@@ -66,6 +66,9 @@ def main() -> int:
         print("Multi-engine self-audit evidence missing, invalid or incomplete.", file=sys.stderr)
         return 2
     print(json.dumps(summary, indent=2, ensure_ascii=True))
+    if summary["findings_by_rule"].get("MYPY-import-not-found", 0):
+        print("Locked self-audit could not resolve all imports.", file=sys.stderr)
+        return 1
     print("Multi-engine evidence complete; findings require review.")
     return 0
 
