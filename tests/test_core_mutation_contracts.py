@@ -30,3 +30,15 @@ class VerdictTest(unittest.TestCase):
             with self.subTest(severity=severity, errors=errors):
                 finding = Finding("TEST", severity, "example.py", 1, "", "")
                 self.assertEqual(Report((finding,), errors, 1, Severity.HIGH).exit_code, expected)
+
+    def test_policy_metadata_is_only_emitted_for_loaded_policy(self):
+        plain = Report((), (), 1, Severity.HIGH).to_dict()
+        self.assertNotIn("graph_policy_sha256", plain)
+        self.assertNotIn("graph_policy_pin_verified", plain)
+        digest = "a" * 64
+        for verified in (False, True):
+            result = Report((), (), 1, Severity.HIGH, graph_policy_sha256=digest,
+                            graph_policy_pin_verified=verified).to_dict()
+            self.assertEqual(result["graph_policy_sha256"], digest)
+            self.assertIs(result["graph_policy_pin_verified"], verified)
+            self.assertEqual(result["status"], plain["status"])
