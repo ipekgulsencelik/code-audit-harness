@@ -8,6 +8,8 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+## [0.3.0] - Pending release
+
 ### Trusted architecture policy pinning
 
 - Add optional exact-byte SHA-256 verification for an explicit trusted graph
