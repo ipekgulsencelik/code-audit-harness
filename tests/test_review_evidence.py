@@ -145,7 +145,7 @@ class ReviewEvidenceTest(unittest.TestCase):
         for count, excluded in ((1, 0), (1, MAX_REVIEW_FINDINGS - 1), (MAX_REVIEW_FINDINGS, 0)):
             candidate = replace(single, evidence=(replace(row, count=count),), excluded=excluded)
             self.assertEqual(validate_review_request(candidate), candidate)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "Review evidence exceeds bounds"):
             validate_review_request(replace(single, excluded=MAX_REVIEW_FINDINGS))
 
     def test_duplicate_request_rows_are_rejected(self):

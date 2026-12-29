@@ -124,10 +124,29 @@ def plan(source: bytes, *, extended: bool = False) -> list[Mutation]:
     return sorted(sites, key=lambda site: (site.line, site.column, site.family))
 
 
-def _worker() -> None:
+@dataclass(frozen=True)
+class Profile:
+    target: str
+    files: tuple[str, ...]
+    suite: str
+
+
+_CORE = ("src/codeaudit/__init__.py", "src/codeaudit/domain/__init__.py",
+         "src/codeaudit/domain/models.py", "src/codeaudit/domain/review_budget.py",
+         "tests/__init__.py", "tests/test_core_mutation_contracts.py")
+PROFILES = {
+    "evidence": Profile(TARGET, FILES, "tests.test_review_evidence"),
+    "budget": Profile("src/codeaudit/domain/review_budget.py", _CORE,
+                      "tests.test_core_mutation_contracts.BudgetTest"),
+    "verdict": Profile("src/codeaudit/domain/models.py", _CORE,
+                       "tests.test_core_mutation_contracts.VerdictTest"),
+}
+
+
+def _worker(profile: Profile) -> None:
     # Only the private copy is run in worker mode. No test discovery or target input.
     sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
-    suite = unittest.defaultTestLoader.loadTestsFromName("tests.test_review_evidence")
+    suite = unittest.defaultTestLoader.loadTestsFromName(profile.suite)
     ids: list[str] = []
     target_errors: list[str] = []
 
@@ -151,7 +170,7 @@ def _worker() -> None:
             while tb.tb_next is not None:
                 tb = tb.tb_next
             if (kind in (ValueError, KeyError) and test.id() in ids
-                    and Path(tb.tb_frame.f_code.co_filename) == ROOT / TARGET):
+                    and Path(tb.tb_frame.f_code.co_filename) == ROOT / profile.target):
                 target_errors.append(test.id())
             else:
                 super().addError(test, err)
@@ -164,17 +183,17 @@ def _worker() -> None:
                       "errors": [test.id() for test, _ in result.errors]}))
 
 
-def run_suite(files: dict[str, bytes]) -> dict:
+def run_suite(files: dict[str, bytes], name: str = "evidence") -> dict:
     with TemporaryDirectory() as directory:
         root = Path(directory)
-        for path in FILES:
+        for path in PROFILES[name].files:
             target = root / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(files[path])
         worker = root / "scripts" / "mutation_review.py"
         worker.parent.mkdir()
         worker.write_bytes(Path(__file__).read_bytes())
-        result = subprocess.run([sys.executable, "-I", "-B", "-S", str(worker), "--worker"],
+        result = subprocess.run([sys.executable, "-I", "-B", "-S", str(worker), "--worker", name],
                                 cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL, timeout=10, check=True)
         return json.loads(result.stdout)
@@ -187,16 +206,17 @@ def _summary(rows: list[dict[str, object]]) -> dict:
             "score": None if counts["error"] else counts["killed"] / len(rows)}
 
 
-def evaluate(files: dict[str, bytes], *, extended: bool = False) -> dict:
-    source = files[TARGET]
+def evaluate(files: dict[str, bytes], *, extended: bool = False, name: str = "evidence") -> dict:
+    profile = PROFILES[name]
+    source = files[profile.target]
     sites = plan(source, extended=extended)
-    baseline = run_suite(files)
+    baseline = run_suite(files, name)
     if not baseline["ids"] or baseline["errors"] or baseline["failures"] or baseline["target_errors"]:
         raise ValueError("A passing baseline is required")
     rows: list[dict[str, object]] = []
     for site in sites:
         variant = site.apply(source)
-        result = run_suite({**files, TARGET: variant})
+        result = run_suite({**files, profile.target: variant}, name)
         if result["ids"] != baseline["ids"]:
             raise ValueError("Test selection changed")
         detected = result["failures"] or result["target_errors"]
@@ -209,8 +229,8 @@ def evaluate(files: dict[str, bytes], *, extended: bool = False) -> dict:
                      "failures": result["failures"], "errors": result["errors"]})
     groups = {family: _summary([row for row in rows if row["family"] == family])
               for family in sorted({site.family for site in sites})}
-    report = {"schema_version": 2 if extended else 1, "target": TARGET, "tests": len(baseline["ids"]),
-              "input_sha256": {path: sha256(files[path]).hexdigest() for path in FILES},
+    report = {"schema_version": 2 if extended else 1, "target": profile.target, "tests": len(baseline["ids"]),
+              "input_sha256": {path: sha256(files[path]).hexdigest() for path in profile.files},
               **_summary(rows), "mutations": rows}
     if extended:
         report["by_family"] = groups
@@ -220,9 +240,11 @@ def evaluate(files: dict[str, bytes], *, extended: bool = False) -> dict:
     return report
 
 
-def main(*, extended: bool = False) -> int:
+def main(*, extended: bool = False, name: str = "evidence") -> int:
     try:
-        report = evaluate({path: (ROOT / path).read_bytes() for path in FILES}, extended=extended)
+        profile = PROFILES[name]
+        report = evaluate({path: (ROOT / path).read_bytes() for path in profile.files},
+                          extended=extended, name=name)
     except (OSError, ValueError, SyntaxError, KeyError, TypeError, subprocess.SubprocessError):
         print(json.dumps({"status": "incomplete", "score": None}))
         return 2
@@ -231,11 +253,13 @@ def main(*, extended: bool = False) -> int:
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--worker"]:
-        _worker()
+    if len(sys.argv) == 3 and sys.argv[1] == "--worker" and sys.argv[2] in PROFILES:
+        _worker(PROFILES[sys.argv[2]])
+    elif len(sys.argv) == 3 and sys.argv[1] == "--extended" and sys.argv[2] in PROFILES:
+        raise SystemExit(main(extended=True, name=sys.argv[2]))
     elif sys.argv[1:] == ["--extended"]:
         raise SystemExit(main(extended=True))
     elif sys.argv[1:]:
-        raise SystemExit("Usage: mutation_review.py [--extended]")
+        raise SystemExit("Usage: mutation_review.py [--extended [evidence|budget|verdict]]")
     else:
         raise SystemExit(main())
