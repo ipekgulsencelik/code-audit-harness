@@ -49,8 +49,10 @@ cli.py ──► bootstrap.py (composition root)
 | `infrastructure/snapshot.py` | `temporary_snapshot`: Python-only temporary copy used by engines and the module graph; unreadable entries are skipped and replayed as errors |
 | `infrastructure/review_response.py` | Bounded strict JSON decoding for advisory data |
 | `infrastructure/review_quota.py` | Atomic run-local call/token/cost reservations; no refunds or persistence |
+| `infrastructure/approval_replay_ledger.py` | [Explicit single-host approval claim storage](approval-replay-ledger.md) with transactional duplicate rejection; no execution authorization |
 | `infrastructure/review_transport.py` | Opt-in canonical egress check and bounded stream reading over an injected transport; no actual network |
 | `infrastructure/graph_policy.py` | Reads a trusted policy file |
+| `infrastructure/approval_registry.py` | Validates exact registry bytes against an independently supplied SHA-256 pin; no execution or trust-anchor discovery |
 | `infrastructure/git_reader.py` | `GitReader`: hardened `git` subprocess adapter |
 | `infrastructure/process.py` | `LocalProcessRunner`: `python -I -m <tool>` with timeout and filtered environment |
 | `infrastructure/static_tools.py` | Ruff, Bandit and mypy strategies and their output parsers |
@@ -282,3 +284,10 @@ are future prerequisites.
 ### Phase 3.4B.3 — pinned run approval
 
 `infrastructure/run_approval_manifest.py` verifies bounded raw JSON bytes against a mandatory external protected digest before strict decoding and request construction. `application/run_approval.py` compares that independently approved request with the complete candidate and actual target/suite bundle digests. The result distinguishes a content approval match from execution authorization, runtime verification and the static quality gate; the latter flags are always false by construction. The pure application assessor has no I/O and depends inward on the existing bundle contract. No CLI, concrete runner or pin provisioning mechanism is wired. Authentication of approvers and safe runtime handoff remain future prerequisites.
+
+
+## Non-consuming isolated preparation observation
+
+See [Phase 3.4C.1](isolated-preflight.md): a library-only registered-approval,
+private-staging and read-only prerequisite dry run with cleanup verification.
+It returns no mount path, consumes no approval and grants no runtime authority.

@@ -5,7 +5,7 @@ import unittest
 
 from codeaudit.domain.models import Finding, Report, Severity
 from codeaudit.domain.review_evidence import (
-    MAX_REVIEW_FINDINGS, build_review_request, validate_review_order,
+    MAX_REVIEW_FINDINGS, build_review_request, validate_review_order, validate_review_request,
 )
 
 
@@ -91,8 +91,8 @@ class ReviewEvidenceTest(unittest.TestCase):
         request = build_review_request(report(item("SEC001"), item("SEC002")))
         for order in (("SEC001",), ("SEC001", "SEC001"), ("SEC001", "SEC003"),
                       ("SEC001", ["SEC002"])):
-            with self.subTest(order=order), self.assertRaises(ValueError):
-                validate_review_order(request, response(request, *order))
+            with self.subTest(order=order):
+                self.check_invalid_order(request, response(request, *order))
 
     def test_free_text_and_gate_override_rejected(self):
         request = build_review_request(report(item("SEC001")))
@@ -115,8 +115,14 @@ class ReviewEvidenceTest(unittest.TestCase):
             {**valid, "request_digest": 1},
         )
         for invalid in invalid_responses:
-            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
-                validate_review_order(request, invalid)
+            with self.subTest(invalid=invalid):
+                self.check_invalid_order(request, invalid)
+
+    def check_invalid_order(self, request, invalid):
+        # A leaked container/type exception is a failed validation contract.
+        with self.assertRaises((ValueError, TypeError, KeyError)) as caught:
+            validate_review_order(request, invalid)
+        self.assertIsInstance(caught.exception, ValueError)
 
     def test_original_report_never_modified(self):
         data = report(item("SEC001"), item("SEC002"))
@@ -125,3 +131,55 @@ class ReviewEvidenceTest(unittest.TestCase):
         validate_review_order(request, response(request, "SEC002", "SEC001"))
         self.assertEqual(data.to_dict(), before)
         self.assertEqual(data.exit_code, 1)
+
+    def test_completed_engine_required_even_when_report_has_no_errors(self):
+        data = report(item("SEC001"))
+        complete = replace(data, engine_status=(("mypy", "completed"),))
+        self.assertEqual(build_review_request(complete), build_review_request(data))
+        with self.assertRaises(ValueError):
+            build_review_request(replace(data, engine_status=(("mypy", "incomplete"),)))
+
+    def test_exact_request_count_boundaries(self):
+        single = build_review_request(report(item("SEC001")))
+        row = single.evidence[0]
+        for count, excluded in ((1, 0), (1, MAX_REVIEW_FINDINGS - 1), (MAX_REVIEW_FINDINGS, 0)):
+            candidate = replace(single, evidence=(replace(row, count=count),), excluded=excluded)
+            self.assertEqual(validate_review_request(candidate), candidate)
+        with self.assertRaisesRegex(ValueError, "Review evidence exceeds bounds"):
+            validate_review_request(replace(single, excluded=MAX_REVIEW_FINDINGS))
+
+    def test_duplicate_request_rows_are_rejected(self):
+        request = build_review_request(report(item("SEC001")))
+        with self.assertRaises(ValueError):
+            validate_review_request(replace(request, evidence=request.evidence * 2))
+
+    def test_complete_catalog_request(self):
+        from codeaudit.domain.rule_catalog import RULES
+        findings = [item(rule.code, rule.severity) for rule in RULES.values()]
+        findings.extend((item("ARC002"), item("ARC003", Severity.MEDIUM),
+                         item("MOD001"), item("INT004", Severity.LOW)))
+        request = build_review_request(report(*findings))
+        self.assertEqual(len(request.evidence), len(findings))
+        self.assertEqual(validate_review_request(request), request)
+
+    def test_request_requires_tuple_and_integer_excluded(self):
+        request = build_review_request(report(item("SEC001")))
+        for change in ({"evidence": list(request.evidence)}, {"excluded": False}, {"excluded": -1}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                validate_review_request(replace(request, **change))
+
+    def test_rule_and_count_types_are_strict(self):
+        class RuleName(str):
+            pass
+
+        request = build_review_request(report(item("SEC001")))
+        for change in ({"rule": RuleName("SEC001")}, {"count": True}, {"count": 0},
+                       {"severity": Severity.LOW}, {"rule": "UNKNOWN"}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                row = replace(request.evidence[0], **change)
+                validate_review_request(replace(request, evidence=(row,)))
+
+    def test_order_requires_a_list_even_for_a_complete_tuple(self):
+        request = build_review_request(report(item("SEC001")))
+        data = response(request, "SEC001")
+        self.check_invalid_order(request, {**data, "rule_order": ("SEC001",)})

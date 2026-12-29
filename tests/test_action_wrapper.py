@@ -1,4 +1,6 @@
 """Exercise the trusted composite-action wrapper without running target code."""
+from hashlib import sha256
+import json
 from pathlib import Path
 import shlex
 import shutil
@@ -121,3 +123,22 @@ class ActionWrapperTest(unittest.TestCase):
         result, outputs = self.run_wrapper(PYTHONPATH=str(self.workspace))
         self.assertEqual(result.returncode, 0)
         self.assertEqual(outputs["status"], "PASS")
+
+    def test_policy_pin_forwarded_and_mismatch_incomplete(self):
+        policy = self.root / "trusted.json"
+        raw = b'{"package":"app","source_root":"."}'
+        policy.write_bytes(raw)
+        (self.workspace / "app").mkdir()
+        (self.workspace / "app" / "a.py").write_text("value = 1\n")
+        pin = sha256(raw).hexdigest()
+        for expected, status in ((pin, "PASS"), ("0" * 64, "INCOMPLETE")):
+            result, outputs = self.run_wrapper(INPUT_GRAPH_POLICY=str(policy),
+                                               INPUT_GRAPH_POLICY_SHA256=expected)
+            self.assertEqual(result.returncode, 0)
+            self.assertEqual(outputs["status"], status)
+            report = json.loads(Path(outputs["report-file"]).read_text())
+            if status == "PASS":
+                self.assertEqual(report["graph_policy_sha256"], pin)
+                self.assertIs(report["graph_policy_pin_verified"], True)
+            else:
+                self.assertNotIn("graph_policy_pin_verified", report)

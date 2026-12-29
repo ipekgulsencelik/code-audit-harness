@@ -8,6 +8,48 @@ marked **Breaking**.
 
 ## [Unreleased]
 
+### Trusted architecture policy pinning
+
+- Add optional exact-byte SHA-256 verification for an explicit trusted graph
+  policy in directory CLI and composite action runs. Unverified requested
+  pins fail closed before scanning or dependency advisory lookup; reject
+  duplicate JSON keys. Show the loaded digest and pin verification status in
+  text, JSON, SARIF and HTML, and separate history by policy digest and pin
+  status. The pin must come from independently protected configuration; it
+  is not a digital signature or a passing audit verdict.
+
+### Test Intelligence — TST005
+
+- Extend opt-in self-comparison detection to seven collection and text methods and the named `expr` form of `self.assertTrue`. Keep computed operands and ambiguous argument shapes out of scope.
+
+### Test Intelligence — labeled regression benchmark
+
+- Add a separate 500-case synthetic benchmark for TST001–TST010: 50 named flagged/control pairs and 100 four-way mixed-rule groups. Expose the suite through the existing repeatable JSON evaluator, per-rule/micro scores, exact group counts, corpus digest and baseline comparison; verify labels and opt-in behavior in the regression suite and publish CI evidence. Keep core/full corpora and the production gate unchanged. This is not independently adjudicated or real-world accuracy evidence.
+
+### Test Intelligence — literal-masked Boolean assertions
+
+- Add opt-in medium-severity TST010 for direct positive OR checks with a truthy literal, negative AND checks with a falsey literal, and a single outer not that reverses the required truth. Support bare asserts and conventional unittest truth-check calls; preserve meaningful alternatives and avoid deeper Boolean inference. No default gate or execution change.
+
+### Test Intelligence — nonempty container truth checks
+
+- Add opt-in medium-severity TST009 for bare assertions and direct unittest assertTrue calls that truth-check guaranteed nonempty tuple, list, set or dictionary literals. Require at least one explicit element or key; exclude unpack-only containers, computed containers and independent comparisons. No default gate or execution change.
+
+### Test Intelligence — swallowed assertion failures
+
+- Add opt-in medium-severity TST008 for direct checks in a simple top-level try whose sole explicit AssertionError handler silently passes or returns. Keep broader catches, expected-exception operations and complex handlers outside this heuristic. No default gate or execution change.
+
+### Test Intelligence — early return verification
+
+- Add opt-in medium-severity TST007 for a simple early-return guard that may bypass all recognized later assertions. Preserve explicit skips, prior checks, the narrower conditional-return scope and recognized early-success/failure contracts. No default gate change or runtime inference.
+
+### Test Intelligence — conditional verification
+
+- Add opt-in medium-severity TST006 for a terminal conditional which may bypass all recognized assertions after simple local setup. Require a narrow syntactic guard and direct checks; preserve explicit alternatives and document limitations. No default gate change or runtime inference.
+
+### Test Intelligence — independent expectations
+
+- Add opt-in medium-severity TST005 for direct assertions that compare the same name or dotted attribute reference. Recognize selected unittest methods, preserve TST001 literal handling, and avoid computed operands. Document intentional reflexivity and dynamic comparison limitations. No default gate or runtime execution change.
+
 ### LLM-assisted review — offline permit and transport reservation
 
 - Base PR #69 head 98bcb88 passed all seven workflows, 747 regression tests and the gate (155 files); Codex reported no findings. Add exact canonical egress revalidation, trusted digest/route/token-cap permit, atomic run quota with conservative integer micro-US dollar reservations, and bounded context-managed response reads with deadline and EOF checks. Twenty-three offline regression tests including concurrent reservations and a shared multi-provider quota. No concrete provider/endpoint, credentials, network I/O, forced cancellation, persistent approval, actual billing measurement, CLI or gate changes. Fresh CI/review pending.
@@ -73,6 +115,15 @@ marked **Breaking**.
 - Add opt-in low-severity SOL003 for direct local overrides introducing required keyword-only arguments, with numeric-only remediation and twelve regression tests. Static heuristic only; no runtime inspection or target execution. CI pending.
 - Initial CI and Codex found two P1 regressions: disallowed core collections imports and outdated strategy-composition expectation. Use typing and a linear dictionary count within the existing allowlist; exercise SOL003 in the composition fixture. No dependency guard or threshold change. Fresh CI pending.
 
+### Phase 3.4B.4b — pinned approval registry loader
+
+- Decode a bounded, strict JSON approval registry only after verifying exact
+  bytes against an independently supplied SHA-256 trust anchor. Enforce
+  schema version, explicit revocation, duplicate-key rejection, digest
+  uniqueness and existing validity/count limits. Test exact content
+  matching, expiry and revocation; no signer authentication, freshness
+  guarantee, replay protection or execution authorization.
+
 ### Phase 3.4B.3 — pinned run approval
 
 - Record PR #48's 466 passing tests across Python 3.11–3.13 and all 18 push/PR CI jobs. Add bounded strict JSON manifest verification against an independent protected SHA-256 pin, exact policy/request binding and actual bundle digest comparison. No implicit approval or execution authorization.
@@ -95,10 +146,26 @@ marked **Breaking**.
 - Record PR #45's verified cooperative timeout and cleanup evidence. Add an immutable digest-bound request, typed reported outcomes, reserved runner protocol and pure fail-closed report consistency assessor.
 - Add thirteen regression tests for request binding, case accounting, exact safety flags, normalized exit codes, skipped tests and incomplete execution. The assessment cannot grant runtime or static quality-gate approval. Retain previous real Docker CI gates; no concrete execution adapter or CLI integration. New CI pending.
 
+### Phase 3.4B.4c — approval replay claim ledger
+
+- Introduce a non-authorizing replay-claim port and owner-private Linux SQLite
+  implementation, explicit new-ledger provisioning, strict schema validation,
+  serialized single-use exact manifest digest claims and fail-closed unavailable
+  results. Claim only after the existing registered approval and bundle match.
+  No target execution, distributed anti-rollback guarantee or automatic reset.
+
 ### Fixed runtime timeout acceptance
 
 - Record PR #44's successful live OOM and cleanup evidence. Add a separate finite timeout fixture, three-second bounded Docker wait, verified owned running state after timeout, explicit SIGTERM with two-second stop grace and exact graceful exit evidence. Recheck owned inactive state before non-force cleanup.
 - Permit shorter bounded private transport deadlines without raising the ten-second cap. Add twelve regression tests and a separate hosted workflow. Live timeout evidence pending; no arbitrary target execution or general cancellation attestation.
+
+### Phase 3.4C.1 — non-consuming isolated preparation observation
+
+- Compose registered approval and verified private staging with read-only
+  daemon/image prerequisite evidence. Recheck staged bytes after inspection
+  and require known staging-root cleanup before reporting a bound observation.
+  Reject incomplete or inconsistent reports, retain no staging path, consume
+  no approval and grant no execution, runtime or quality-gate authority.
 
 ### Fixed runtime OOM acceptance
 

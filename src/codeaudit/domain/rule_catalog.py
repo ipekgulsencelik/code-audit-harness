@@ -57,6 +57,22 @@ RULES = {
                             "Review whether sharing state across calls is intentional; otherwise initialize a fresh value inside the function."),
     "trivial_test": Rule("TST001", Severity.MEDIUM, "Constant assertion is always true.", "Assert an observable result or behavior instead."),
     "empty_test": Rule("TST002", Severity.HIGH, "Test body contains only placeholders or literal returns.", "Implement an independent behavioral check or explicitly mark the test skipped."),
+    "uncalled_assertion": Rule("TST003", Severity.MEDIUM, "Test references an assertion method without calling it.",
+                               "Call the assertion method with the expected arguments and verify that the test can fail."),
+    "missing_exception": Rule("TST004", Severity.MEDIUM, "Test may pass when the expected exception is not raised.",
+                              "Wrap the operation in with pytest.raises(...) or with self.assertRaises(...) to require the exception."),
+    "self_comparison": Rule("TST005", Severity.MEDIUM, "Test compares the same reference on both sides of an assertion.",
+                            "Compare the observed result with an independent expected value or document an intentional reflexivity check."),
+    "conditional_test": Rule("TST006", Severity.MEDIUM, "Test may finish without reaching assertions in its final conditional branch.",
+                             "Require the intended precondition or verify both outcomes so the expected behavior cannot be silently skipped."),
+    "early_return_test": Rule("TST007", Severity.MEDIUM, "Test may return successfully before reaching its assertions.",
+                            "Assert the required precondition or explicitly skip or verify the early-return outcome."),
+    "swallowed_assertion": Rule("TST008", Severity.MEDIUM, "Test may silently suppress an assertion failure in an AssertionError handler.",
+                               "Let unexpected assertion failures propagate; use an explicit exception expectation for operations intended to raise."),
+    "truthy_container_test": Rule("TST009", Severity.MEDIUM, "Test truth-checks a nonempty container literal rather than its contents.",
+                                  "Assert the actual condition separately; for assert messages use assert condition, message without a surrounding tuple."),
+    "masked_boolean_test": Rule("TST010", Severity.MEDIUM, "Test truth check may be satisfied by a literal operand that masks its intended condition.",
+                                "Remove the truthy OR or falsey AND operand and assert the actual expected behavior; use the assertion message argument for diagnostics."),
     "tests": Rule("QA001", Severity.HIGH, "No conventionally named Python test files found.", "Add tests or configure an independent test gate."),
 }
 
@@ -64,5 +80,3 @@ def finding(key: str, path: str, line: int = 1) -> Finding:
     """Build a finding for catalog ``key`` at ``path``; lines below 1 become 1."""
     rule = RULES[key]
     return Finding(rule.code, rule.severity, path, max(1, line), rule.message, rule.remediation)
-
-

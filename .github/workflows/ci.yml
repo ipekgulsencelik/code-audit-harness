@@ -18,6 +18,8 @@ jobs:
       - name: Install verified locked dependencies
         run: bash scripts/install_locked_verification.sh
       - run: python -m unittest discover -s tests -v
+      - name: Evaluate Test Intelligence benchmark
+        run: PYTHONPATH=src python tests/benchmark_evaluation.py --suite test-intelligence --repeats 5 > test-intelligence-benchmark.json
       - name: Architecture and design self-audit
         run: codeaudit . --require-tests --design-checks --graph-policy config/self-architecture.json --fail-on high --html-report "$RUNNER_TEMP/codeaudit-architecture.html" --format sarif > audit.sarif
       - name: Verify self-audit evidence
@@ -39,6 +41,7 @@ jobs:
             audit.sarif
             multi-engine-audit.sarif
             multi-engine-summary.txt
+            test-intelligence-benchmark.json
           if-no-files-found: warn
 
       - name: Upload offline HTML audit reports

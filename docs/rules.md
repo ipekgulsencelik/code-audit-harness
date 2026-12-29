@@ -66,10 +66,216 @@ prove SOLID compliance or test adequacy.
 | SOL009 | low | One uniform `if`/`elif` chain explicitly dispatches on at least three distinct simple type names for one subject |
 | SOL010 | low | A conventional inner layer directly calls an explicitly imported, recognized infrastructure client constructor or factory |
 | INT001 | medium | First statement after a direct return, raise, break or continue in the same statement suite |
-| INT002 | low | Consecutive direct function-body assignments of literal constants to the same simple local name |
+| INT002 | low | Consecutive local function or loop body assignments of literal constants to the same simple local name |
 | INT003 | medium | Direct list, dict, set or corresponding comprehension used as a function or lambda default argument |
 | TST001 | medium | Always-true assertion in a test (`assert True`, `assert 1 == 1`, `assertTrue(True)`, `assertEqual(1, 1)`) |
 | TST002 | high | Test function whose body is only `pass`, docstrings, constants or literal returns |
+| TST003 | medium | A recognized assertion method appears alone or directly as the condition of a Python assert |
+| TST004 | medium | Discarded exception context or a terminal try block that may silently succeed |
+| TST005 | medium | Direct equality, identity or inclusive-order assertion comparing the same name or dotted attribute chain |
+| TST006 | medium | Assertions confined to a final top-level conditional with no alternate branch after simple setup |
+| TST007 | medium | A simple top-level early-return guard may bypass later direct checks after local setup |
+| TST008 | medium | Direct checks in a simple test try are protected by a silent explicit AssertionError handler |
+| TST009 | medium | Positive truth check of a guaranteed nonempty container literal rather than its contents |
+| TST010 | medium | Direct Boolean truth check can be satisfied by a truthy OR or falsey AND literal operand |
+
+TST003 runs under `--design-checks` inside sync or async `test_*` functions
+in recognized test files. Examples include `sender.assert_called_once`,
+`assert client.send.assert_awaited` and `self.assertEqual`. A bound method
+can be truthy even when the expected call never happened. Invoke the method
+with its intended arguments. For example, use `sender.assert_called_once()`.
+
+The rule recognizes selected unittest methods directly on `self` and mock
+assertion names on a simple name or attribute chain. It does not resolve
+receiver types. Custom attributes sharing these names may produce false
+positives. Calls, callbacks, assigned references and computed receivers are
+outside this check. A clean result cannot prove that a test covers its target.
+
+TST004 uses the same opt-in test scope. It flags discarded calls to
+`pytest.raises`, `self.assertRaises` and `self.assertRaisesRegex` with
+context-manager arguments. Passing a callable, using a context manager
+or saving the result does not trigger this check.
+
+It also checks a final top-level `try` with one standalone call or awaited
+call and one typed handler containing only assertions, selected unittest
+checks, pass or an empty return. There must be no else or finally clause.
+Direct literal-false assertions (including empty collection literals and
+negated truthy constants) and literal failures in `self.assertTrue` or
+`self.assertFalse` (positional or named `expr`) are excluded, like explicit
+`self.fail()` calls.
+If the operation returns normally, the handler checks never run. For example,
+replace a final `try: parse(data)` / `except ValueError: pass` with
+
+```python
+with pytest.raises(ValueError):
+    parse(data)
+```
+
+Calls are matched by syntax. Aliases and more complex control flow can be
+missed. Tests that intentionally accept both outcomes may be flagged.
+Review intent before changing the test.
+
+TST005 uses the same opt-in test scope. It reviews direct assertions such as
+`assert result == result`, `assert obj.state is obj.state`, and
+`assert count >= count`. It also recognizes direct calls to `self.assertEqual`,
+`self.assertIs`, `self.assertGreaterEqual`, `self.assertLessEqual` and the
+`self` methods `assertListEqual`, `assertTupleEqual`, `assertDictEqual`,
+`assertSetEqual`, `assertSequenceEqual`, `assertCountEqual` and
+`assertMultiLineEqual` with two positional operands. For `self.assertTrue`,
+the comparison can be positional or supplied as `expr`. For example,
+`self.assertTrue(expr=result.id == result.id)` is flagged.
+Binary keyword operands, unpacking and extra options such as `seq_type`
+are excluded.
+An optional positional or keyword `msg` is supported. Prefer an independent
+expected value, for example `assert result == expected`.
+
+This is a syntactic review signal, not a claim that every match always passes:
+custom comparison methods, non-reflexive values (such as NaN), dynamic
+attributes and intentional reflexivity tests can make these assertions meaningful.
+Calls, subscripts, chained or compound comparisons, literal-only checks
+(covered separately by TST001), strict comparisons and inequality are outside
+TST005. Aliases, custom assertion methods and equivalent but differently written
+references are not resolved. Review intent before changing a flagged test.
+
+TST006 uses the same opt-in test scope. It flags a final top-level `if`
+with no `else` or `elif`, preceded only by string literals or simple local
+assignments, when its body consists of direct non-literal assertions or
+recognized unittest/mock assertion calls. The guard must be a simple name,
+dotted attribute, negation of either, a single comparison of such references
+or literals, or a false literal. For example:
+
+```python
+def test_total():
+    result = calculate()
+    if result:
+        assert result.amount == 42
+```
+
+If `result` is false, the assertion may never execute. If a result is required,
+assert that separately, then assert its amount without the conditional. If
+both outcomes are valid, test the expected behavior for each instead.
+
+Prior standalone calls, control flow, recognized checks in setup expressions,
+alternate branches, unconditional true literal guards, computed guards,
+explicit literal failure assertions and direct opposite-condition checks
+(using bare assertions or `self.assertTrue`/`self.assertFalse` in recognized
+forms) are excluded, including direct ordered pairs such as `<` / `>=`
+and `>` / `<=` with the same operands. This is a syntactic exclusion, not
+proof about custom ordering behavior or non-reflexive values. The rule does
+not infer types, values, call behavior or general path coverage. Valid conditional contracts and checks hidden inside setup calls
+may still produce findings; more complex skipped checks may be missed.
+
+TST007 uses the same opt-in test scope. It checks the first non-setup
+statement for a top-level `if` with no alternate branch and a body containing
+only `return` or `return None`. The guard must be a simple reference,
+negated reference, direct comparison, or a recognized truthy literal; known
+false literals are excluded. The remaining statements must consist of simple
+local setup and at least one direct recognized assertion (including selected
+unittest or mock checks, and named `expr` truth checks). For example:
+
+```python
+def test_total():
+    result = calculate()
+    if result is None:
+        return
+    assert result.amount == 42
+```
+
+Require a result with `assert result is not None` before checking its amount,
+or verify the expected alternative result. Use an explicit test-framework skip
+if the test genuinely cannot execute. A sole direct assertion immediately after
+the guard that repeats the same condition is excluded, including supported
+unittest comparison forms and opposite truth checks: it may implement a valid
+early-success/failure contract. A preceding check, standalone helper call,
+compound control flow, explicit skip, non-None return, and an unconditional
+return are outside TST007.
+
+This is a review signal, not path-coverage proof: intentional conditional
+contracts, dynamic comparisons and hidden setup-call checks can affect intent;
+more complex control flow and unrecognized assertion forms may be missed.
+
+TST008 uses the same opt-in test scope. It reviews each top-level
+`try` in a test where the body consists only of simple local setup and direct
+recognized checks, with at least one such check. Supported checks include
+nontrivial bare asserts (and literal failure asserts), selected unittest
+and mock checks, and explicit literal failures in unary unittest truth
+checks. The sole handler must catch `AssertionError` or
+`builtins.AssertionError` directly and contain only `pass`, `...`, `return`
+or `return None`. The try must have no else or finally clause.
+
+```python
+def test_total():
+    result = calculate()
+    try:
+        assert result.amount == 42
+    except AssertionError:
+        pass
+```
+
+A wrong amount may cause this test to pass. Let the assertion failure
+propagate instead. If an operation is actually expected to raise, verify it
+using `pytest.raises` or `self.assertRaises`. TST008 reports once at the
+handler line even when several assertions are protected by it. Broader catches
+(some are already reviewed by REL001), tuple handlers, nested try statements,
+ordinary calls expected to raise, re-raises, explicit skips, and more complex
+handlers are outside its scope. The rule does not resolve exception or receiver
+types, aliases, or test intent; an intentionally caught assertion failure
+can be valid, and more complex suppression can be missed.
+
+TST009 uses the same opt-in test scope. It checks bare `assert`
+statements and direct conventional `self.assertTrue` calls (one positional
+operand with optional positional or keyword message, or named `expr` with
+optional `msg`). The checked expression must be a tuple, list, set or
+dictionary literal with at least one explicit non-starred element or explicit
+key. For example:
+
+```python
+def test_total():
+    result = calculate()
+    assert (result.amount == 42, "unexpected amount")
+```
+
+If the tuple is constructed successfully, it is truthy regardless of the
+comparison result. Write `assert result.amount == 42, "unexpected amount"`
+instead. Mixed unpacking with an explicit element or key is also covered;
+unpack-only containers may be empty and are excluded. Empty containers,
+comprehensions, constructors, variables, comparisons, negations and
+`assertFalse` are outside this rule. It does not duplicate TST001's constant
+scalar assertions or infer types or evaluate elements. Element evaluation can
+still raise, and deliberate checks of container construction or custom
+assertion methods can be valid; review intent before changing a test.
+
+TST010 uses the same opt-in test scope. It reviews direct `assert`
+statements and conventional `self.assertTrue` / `self.assertFalse` calls
+with the same positional and named operand forms as TST009. For an expected
+true result it checks a top-level `or` with at least one recognized truthy
+literal; for an expected false result it checks a top-level `and` with
+at least one recognized falsey literal. A single outer `not` reverses the
+expected truth. Direct literal operands may appear in any position.
+Recognized literals include scalar constants, immediate negations of scalar
+constants, empty collection literals and guaranteed nonempty collection
+literals as described for TST009.
+
+```python
+def test_total():
+    result = calculate()
+    assert result.amount == 42 or "unexpected amount"
+```
+
+The nonempty string can satisfy the assertion even when the comparison fails.
+Use `assert result.amount == 42, "unexpected amount"` to supply a diagnostic
+message without changing the condition. Similarly,
+`self.assertFalse(result.error and False)` can pass without verifying that
+`result.error` is false. Remove the masking literal. A direct assertion of a
+scalar or container is handled independently by TST001 or TST009 where
+applicable. Opposite-polarity expressions (for example `condition or False`
+for a positive check), meaningful alternatives with no recognized masking
+literal, deeper Boolean expressions, multiple outer negations, comparisons
+of Boolean results, constructors and aliases are excluded. The analysis is
+syntactic: operand evaluation may raise or have side effects, custom
+truthiness may change between evaluations, and custom assertion methods or
+intentional tests can have different semantics. Review intent before changing
+the test; this is not a guarantee of runtime success.
 
 The maintainability checks skip recognized test files. DES003 counts
 if, loops, with, try and match blocks, including async forms. An elif chain
@@ -165,8 +371,11 @@ of compound statements. Recognized test files are skipped. It runs only
 with `--design-checks`, with no model, network or target execution.
 
 INT002 reviews consecutive single-target assignments of AST constants to
-one simple name in a direct function body (including async functions).
-The first store is reported. Module/class bodies, compound statement suites,
+one simple name directly in a function body or in the same local `for`,
+`async for` or `while` body. Nested loops are visited independently, including
+loops inside branches and handlers. No comparison spans iterations or suites.
+The first store is reported. Module/class bodies, direct statements of other
+suites (including loop `else` clauses),
 nonliteral expressions, annotated, chained, unpacking and attribute/subscript
 assignments, the discard name `_`, and names declared global/nonlocal anywhere
 in that function's AST are skipped. It does not infer liveness across
