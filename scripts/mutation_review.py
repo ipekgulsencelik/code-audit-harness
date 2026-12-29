@@ -26,22 +26,20 @@ class Mutation:
     column: int
     original: str
     replacement: str
+    family: str = "comparison"
 
     def apply(self, source: bytes) -> bytes:
         lines = source.splitlines(keepends=True)
-        line = lines[self.line - 1]
-        end = self.column + len(self.original)
-        if line[self.column:end] != self.original.encode():
+        start = sum(map(len, lines[:self.line - 1])) + self.column
+        end = start + len(self.original.encode())
+        if source[start:end] != self.original.encode():
             raise ValueError("Mutation site changed")
-        lines[self.line - 1] = line[:self.column] + self.replacement.encode() + line[end:]
-        return b"".join(lines)
+        return source[:start] + self.replacement.encode() + source[end:]
 
 
-def plan(source: bytes) -> list[Mutation]:
-    """Change one unambiguous, same-line operator per variant. AST offsets are bytes."""
-    lines = source.splitlines(keepends=True)
+def _comparisons(tree: ast.AST, lines: list[bytes]) -> list[Mutation]:
     sites: list[Mutation] = []
-    for node in ast.walk(ast.parse(source)):
+    for node in ast.walk(tree):
         if not isinstance(node, ast.Compare):
             continue
         for left, op, right in zip([node.left, *node.comparators], node.ops, node.comparators):
@@ -53,9 +51,77 @@ def plan(source: bytes) -> list[Mutation]:
             if gap.strip() == old.encode():
                 column = left.end_col_offset + gap.index(old.encode())
                 sites.append(Mutation(right.lineno, column, old, new))
+    return sites
+
+
+_ARITHMETIC: dict[type[ast.operator], tuple[str, str]] = {
+    ast.Add: ("+", "-"), ast.Sub: ("-", "+"), ast.Mult: ("*", "/"), ast.Div: ("/", "*"),
+}
+
+
+def _arithmetic(node: ast.BinOp | ast.AugAssign, lines: list[bytes]) -> Mutation | None:
+    left, right = (node.left, node.right) if isinstance(node, ast.BinOp) else (node.target, node.value)
+    pair = _ARITHMETIC.get(type(node.op))
+    if pair is None or left.end_lineno != right.lineno or left.end_col_offset is None:
+        return None
+    # Avoid obvious concatenation and repetition. No runtime type inference.
+    for operand in (left, right):
+        if isinstance(operand, (ast.List, ast.Tuple, ast.JoinedStr)):
+            return None
+        if isinstance(operand, ast.Constant) and type(operand.value) not in (int, float, complex):
+            return None
+    suffix = "=" if isinstance(node, ast.AugAssign) else ""
+    old, new = pair[0] + suffix, pair[1] + suffix
+    gap = lines[right.lineno - 1][left.end_col_offset:right.col_offset]
+    if gap.strip() != old.encode():
+        return None
+    return Mutation(right.lineno, left.end_col_offset + gap.index(old.encode()), old, new, "arithmetic")
+
+
+def _logical(node: ast.BoolOp, lines: list[bytes]) -> list[Mutation]:
+    old, new = ("and", "or") if isinstance(node.op, ast.And) else ("or", "and")
+    sites = []
+    for left, right in zip(node.values, node.values[1:]):
+        if left.end_lineno is None or left.end_col_offset is None:
+            continue
+        gap = lines[left.end_lineno - 1:right.lineno]
+        gap[-1] = gap[-1][:right.col_offset]
+        gap[0] = gap[0][left.end_col_offset:]
+        if b"".join(gap).strip(b"() \t\r\n") != old.encode():
+            continue
+        for index, part in enumerate(gap):
+            if old.encode() in part:
+                column = part.index(old.encode()) + (left.end_col_offset if index == 0 else 0)
+                sites.append(Mutation(left.end_lineno + index, column, old, new, "logical"))
+                break
+    return sites
+
+
+def _condition(test: ast.expr, source: bytes) -> Mutation:
+    segment = ast.get_source_segment(source.decode("utf-8"), test)
+    if not segment:
+        raise ValueError("Missing guard location")
+    return Mutation(test.lineno, test.col_offset, segment, "not (" + segment + ")", "conditional")
+
+
+def plan(source: bytes, *, extended: bool = False) -> list[Mutation]:
+    """Generate independent variants with byte offsets in the original UTF-8 source."""
+    tree = ast.parse(source)
+    lines = source.splitlines(keepends=True)
+    sites = _comparisons(tree, lines)
+    if extended:
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.BinOp, ast.AugAssign)):
+                edit = _arithmetic(node, lines)
+                if edit is not None:
+                    sites.append(edit)
+            elif isinstance(node, ast.BoolOp):
+                sites.extend(_logical(node, lines))
+            elif isinstance(node, (ast.If, ast.IfExp)):
+                sites.append(_condition(node.test, source))
     if not 1 <= len(sites) <= LIMIT:
-        raise ValueError("Expected 1 to 64 comparison sites")
-    return sorted(sites, key=lambda site: (site.line, site.column))
+        raise ValueError("Expected 1 to 64 mutation sites")
+    return sorted(sites, key=lambda site: (site.line, site.column, site.family))
 
 
 def _worker() -> None:
@@ -114,9 +180,16 @@ def run_suite(files: dict[str, bytes]) -> dict:
         return json.loads(result.stdout)
 
 
-def evaluate(files: dict[str, bytes]) -> dict:
+def _summary(rows: list[dict[str, object]]) -> dict:
+    counts = {key: sum(row["outcome"] == key for row in rows)
+              for key in ("killed", "survived", "error")}
+    return {"total": len(rows), **counts,
+            "score": None if counts["error"] else counts["killed"] / len(rows)}
+
+
+def evaluate(files: dict[str, bytes], *, extended: bool = False) -> dict:
     source = files[TARGET]
-    sites = plan(source)
+    sites = plan(source, extended=extended)
     baseline = run_suite(files)
     if not baseline["ids"] or baseline["errors"] or baseline["failures"] or baseline["target_errors"]:
         raise ValueError("A passing baseline is required")
@@ -128,22 +201,28 @@ def evaluate(files: dict[str, bytes]) -> dict:
             raise ValueError("Test selection changed")
         detected = result["failures"] or result["target_errors"]
         outcome = "error" if result["errors"] else "killed" if detected else "survived"
-        rows.append({"line": site.line, "byte_column": site.column + 1,
-                     "before": site.original, "after": site.replacement,
+        guard = site.family == "conditional"
+        rows.append({"family": site.family, "line": site.line, "byte_column": site.column + 1,
+                     "before": "condition" if guard else site.original,
+                     "after": "not (condition)" if guard else site.replacement,
                      "outcome": outcome, "target_errors": result["target_errors"],
                      "failures": result["failures"], "errors": result["errors"]})
-    counts = {key: sum(row["outcome"] == key for row in rows)
-              for key in ("killed", "survived", "error")}
-    return {"schema_version": 1, "target": TARGET, "tests": len(baseline["ids"]),
-            "input_sha256": {path: sha256(files[path]).hexdigest() for path in FILES},
-            "total": len(rows), **counts,
-            "score": None if counts["error"] else counts["killed"] / len(rows),
-            "mutations": rows}
+    groups = {family: _summary([row for row in rows if row["family"] == family])
+              for family in sorted({site.family for site in sites})}
+    report = {"schema_version": 2 if extended else 1, "target": TARGET, "tests": len(baseline["ids"]),
+              "input_sha256": {path: sha256(files[path]).hexdigest() for path in FILES},
+              **_summary(rows), "mutations": rows}
+    if extended:
+        report["by_family"] = groups
+    else:
+        for row in rows:
+            del row["family"]
+    return report
 
 
-def main() -> int:
+def main(*, extended: bool = False) -> int:
     try:
-        report = evaluate({path: (ROOT / path).read_bytes() for path in FILES})
+        report = evaluate({path: (ROOT / path).read_bytes() for path in FILES}, extended=extended)
     except (OSError, ValueError, SyntaxError, KeyError, TypeError, subprocess.SubprocessError):
         print(json.dumps({"status": "incomplete", "score": None}))
         return 2
@@ -154,7 +233,9 @@ def main() -> int:
 if __name__ == "__main__":
     if sys.argv[1:] == ["--worker"]:
         _worker()
+    elif sys.argv[1:] == ["--extended"]:
+        raise SystemExit(main(extended=True))
     elif sys.argv[1:]:
-        raise SystemExit("No arguments expected")
+        raise SystemExit("Usage: mutation_review.py [--extended]")
     else:
         raise SystemExit(main())

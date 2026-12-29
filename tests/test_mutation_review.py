@@ -83,3 +83,69 @@ class MutationReviewTest(unittest.TestCase):
         self.assertGreater(report["tests"], 0)
         self.assertEqual(report["killed"], 1)
         self.assertEqual(report["error"], 0)
+
+
+class ExtendedMutationTest(unittest.TestCase):
+    def variants(self, source, family):
+        return [s.apply(source) for s in runner.plan(source, extended=True) if s.family == family]
+
+    def test_arithmetic_one_edit_per_copy(self):
+        source = b"count += 1\nx = a - b\ny = x * 2\nz = y / 3\n"
+        self.assertEqual(self.variants(source, "arithmetic"), [
+            source.replace(b"+=", b"-="), source.replace(b" - ", b" + "),
+            source.replace(b"*", b"/"), source.replace(b"/", b"*")])
+
+    def test_non_numeric_literals_and_comments(self):
+        source = b"prefix = b'abc' + data\n# a + b\ns = 'ok' * 2\nx = value + 1"
+        self.assertEqual(self.variants(source, "arithmetic"), [source.replace(b"value +", b"value -")])
+
+    def test_boolean_chain_and_utf8_offsets(self):
+        source = "ready = (été and valid\r\n         and enabled) or force".encode()
+        self.assertEqual(self.variants(source, "logical"), [
+            source.replace(b"and valid", b"or valid"),
+            source.replace(b"and enabled", b"or enabled"),
+            source.replace(b"or force", b"and force")])
+
+    def test_multiline_guard_does_not_change_body(self):
+        source = b"if (valid\r\n    or ready):\r\n    submit()\r\n"
+        self.assertEqual(self.variants(source, "conditional"),
+                         [b"if (not (valid\r\n    or ready)):\r\n    submit()\r\n"])
+
+    def test_conditional_expression_and_elif(self):
+        source = b"if a: pass\nelif b: x = 1 if enabled else 0"
+        self.assertEqual(self.variants(source, "conditional"), [
+            source.replace(b"if a", b"if not (a)"), source.replace(b"elif b", b"elif not (b)"),
+            source.replace(b"if enabled", b"if not (enabled)")])
+
+    def test_default_report_retains_legacy_shape(self):
+        files = snapshot(b"if a < b and c: x += 1")
+        with patch.object(runner, "run_suite", return_value=result()):
+            old = runner.evaluate(files)
+            new = runner.evaluate(files, extended=True)
+        self.assertEqual(old["schema_version"], 1)
+        self.assertNotIn("by_family", old)
+        self.assertNotIn("family", old["mutations"][0])
+        self.assertEqual(old["total"], 1)
+        self.assertEqual(new["schema_version"], 2)
+        self.assertEqual(new["total"], 4)
+        self.assertEqual(new["by_family"]["comparison"]["score"], old["score"])
+
+    def test_incomplete_family_invalidates_overall_score(self):
+        outcomes = [result(), result(errors=["test_a"]), result(failures=["test_a"])]
+        with patch.object(runner, "run_suite", side_effect=outcomes):
+            report = runner.evaluate(snapshot(b"if sensitive_guard: x += 1"), extended=True)
+        self.assertIsNone(report["score"])
+        self.assertIsNone(report["by_family"]["conditional"]["score"])
+        self.assertEqual(report["by_family"]["arithmetic"]["score"], 1)
+        self.assertNotIn("sensitive_guard", json.dumps(report))
+
+    def test_real_sites_are_distinct_and_parse(self):
+        source = (runner.ROOT / runner.TARGET).read_bytes()
+        variants = [site.apply(source) for site in runner.plan(source, extended=True)]
+        self.assertEqual(len(variants), len(set(variants)))
+        for variant in variants:
+            compile(variant, runner.TARGET, "exec")
+
+    def test_limit_applies_across_families(self):
+        with self.assertRaises(ValueError):
+            runner.plan(b"if a and b: x += 1\n" * 22, extended=True)
