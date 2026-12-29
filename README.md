@@ -743,6 +743,35 @@ partial report. No majority vote, imputation, automated label promotion, or
 accuracy estimate is produced. Unanimity does not establish actual reviewer
 independence or correctness; resolve conflicts and differing labels separately.
 
+### Combined calibration evidence (opt-in)
+
+Run the four existing Test Intelligence evaluations in a single command
+after preparing their respective external source directories as described
+above:
+
+```sh
+PYTHONPATH=src python tests/benchmark_calibration_bundle.py \
+  --real-sources /tmp/calibration \
+  --historical-sources /tmp/historical \
+  --boundary-sources /tmp/tst008-boundaries \
+  --repeats 1 > calibration-bundle.json
+```
+
+The bundle recomputes the full synthetic Test Intelligence suite, file/rule
+real-project calibration, historical line-level evaluation, and TST008
+scope-boundary controls. It retains the four complete reports (including
+their corpus or manifest SHA-256 digests), the rule-document digest, individual
+agreement results, uncovered historical rules and unreviewed boundary lines.
+It does not read precomputed reports, pool denominators, calculate an overall
+precision or accuracy, or claim independent human review. Agreement is with
+authored or provisional labels, not proof of real-world effectiveness.
+
+Exit 0 means all four suites match their respective expected labels; exit 1
+means one or more suites disagree; exit 2 means invalid input, with no partial
+JSON report. The scope-boundary runner scores only the selected control
+lines; unreviewed lines remain separately disclosed. This is an opt-in
+calibration report, not a production quality gate or a CI prerequisite.
+
 ## Roadmap
 
 - Isolated test execution with restricted network, resource limits, hidden
