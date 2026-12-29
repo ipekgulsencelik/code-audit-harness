@@ -1,7 +1,7 @@
 {
   "schema": "historical-test-fixes-v1",
   "label_status": "upstream_fix_and_provisional_line_review",
-  "selection": "Convenience sample of public fixes explicitly repairing constant, uncalled, self-comparison, nonempty tuple, or literal-masked boolean assertion defects; Python 3 parseable before/after revisions, exact target-rule line labels recorded before analyzer run. No representative or independently human-adjudicated coverage claim.",
+  "selection": "Convenience sample of public fixes explicitly repairing constant, placeholder, uncalled, self-comparison, nonempty tuple, or literal-masked boolean test defects; Python 3 parseable before/after revisions, exact target-rule line labels recorded before analyzer run. No representative or independently human-adjudicated coverage claim.",
   "pairs": [
     {
       "project": "FlyDSL",
@@ -155,6 +155,27 @@
         "expected_lines": []
       },
       "rationale": "The upstream fix explicitly replaces a direct self-comparison with checks against a stored fingerprint, a different quorum, and the field range."
+    },
+    {
+      "project": "Asclexis",
+      "repo": "BrooklynD23/Asclexis",
+      "path": "src/backend/tests/test_extraction_pipeline.py",
+      "rule": "TST002",
+      "before": {
+        "commit": "871963cbcf242aaed1e93f031c06ece3be3d5060",
+        "blob": "4471b3005427eace585a4aba3cb466ad3c736000",
+        "sha256": "2815edede27522fbb344fedcc59230f2d478a335734ea9f22a109f7cabdbd0be",
+        "expected_lines": [
+          113
+        ]
+      },
+      "after": {
+        "commit": "2c6d7c262ee70cdb0ce3fc0ef89b83c11a42be3b",
+        "blob": "04a35b3d73e6185ceba94427d5e0bc55df734201",
+        "sha256": "bef7928d68a49be46f51a651761668ffc89d5bdfe1b83eae1bf84c764d5cee02",
+        "expected_lines": []
+      },
+      "rationale": "The merged upstream PR explicitly replaces a vacuously passing async test containing only a docstring and pass with behavioral checks of the extraction pipeline's document status and output."
     }
   ]
 }

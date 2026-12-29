@@ -537,7 +537,7 @@ step is independent human adjudication and a broader set with confirmed
 positive and negative cases. This optional external calibration does not gate
 CI or change production verdicts; offline runner unit tests cover its behavior.
 
-### Historical upstream test fixes (7 paired revisions)
+### Historical upstream test fixes (8 paired revisions)
 
 The [historical manifest](tests/benchmark_historical_fixes.json) is a separate,
 line-level calibration of real Python test defects documented and repaired in
@@ -546,11 +546,13 @@ upstream commits from [FlyDSL](https://github.com/ROCm/FlyDSL/commit/fbc5f2de450
 [gridmarthe](https://github.com/manlaya/gridmarthe/commit/0e9a4daa44c64bf6bb813a3147739fbbb477a2c4),
 [AP-GUI](https://github.com/Scag95/AP-GUI/commit/64f58d115a6135b2d88e74b38f489ec13fb9d20d),
 [Agentic-browser](https://github.com/applejuice093/Agentic-browser/commit/ebafb04256a76948315902fe76cac480cb7c13f3),
-[purrf](https://github.com/Circle-Cat/purrf/commit/b974d104b718ee9284c5752a4ef090729f305481)
-and [bond-for_your_eyes_only](https://github.com/docxology/bond-for_your_eyes_only/commit/4ce78ec04a2be235ec36228b87e49c5ab8d99510).
+[purrf](https://github.com/Circle-Cat/purrf/commit/b974d104b718ee9284c5752a4ef090729f305481),
+[bond-for_your_eyes_only](https://github.com/docxology/bond-for_your_eyes_only/commit/4ce78ec04a2be235ec36228b87e49c5ab8d99510)
+and [Asclexis](https://github.com/BrooklynD23/Asclexis/pull/565).
 Each pair pins the fix commit and its parent, source paths, file hashes and
 the target rule's exact expected line numbers. The upstream changes address
-constant true assertions (TST001), uncalled assertion methods (TST003),
+constant true assertions (TST001), placeholder tests (TST002),
+uncalled assertion methods (TST003),
 self-comparison assertions (TST005), always-true tuple assertions (TST009)
 and literal-masked boolean assertions (TST010); line labels were derived from
 the fix diffs and source review before running the analyzer, not from analyzer
@@ -564,26 +566,26 @@ using the manifest's respective commit IDs, for example:
 mkdir -p /tmp/historical/HeTu/{before,after}/tests
 git -C /path/to/HeTu show 4c2cdaefb54d5ab2339dddd9a1c3b9bc7e39c403:tests/test_backend_session_basic.py > /tmp/historical/HeTu/before/tests/test_backend_session_basic.py
 git -C /path/to/HeTu show f651a6fe3785e29827dc9b8c7c7f8feaf819f2f3:tests/test_backend_session_basic.py > /tmp/historical/HeTu/after/tests/test_backend_session_basic.py
-# Supply the other six pairs at their pinned revisions.
+# Supply the other seven pairs at their pinned revisions.
 PYTHONPATH=src python tests/benchmark_historical_fixes.py --sources /tmp/historical > historical-fixes.json
 ```
 
 The runner reuses the byte-verification and nonexecution safeguards of the
 real-project calibration. It accepts conventional `test_*.py` and
-`*_test.py` filenames within `tests/` only. It compares exact target-rule
-line sets for both revisions and reports matched, missed and unexpected
+`*_test.py` filenames under a `tests/` directory at any safe relative depth
+(including monorepos). It compares exact target-rule line sets for both revisions and reports matched, missed and unexpected
 lines, exact pairs and out-of-scope rule IDs. The per-rule summary includes only evaluated rules,
 with unobserved rules explicitly listed as uncovered (not passing). Invalid
 inputs, including unparseable source, fail closed. Exit 0 means exact
 agreement for every pair; 1 means mismatch; 2 means invalid input. Compiler warnings for historic tuple assertions may
 appear on stderr; JSON evidence is on stdout.
 
-The expanded run matched all thirteen labeled defective lines, found no
-unexpected target-rule lines, and passed all seven before/after pairs
-(TST001: 1 line in 1 pair; TST003: 1 line in 1 pair; TST005: 1 line in 1 pair;
-TST009: 8 lines in 3 pairs; TST010: 2 lines in 1 pair). Five TST rules have no
-historical labels in this convenience sample. Unlabeled findings are not
-evaluated here. Do not infer general precision,
+The expanded run matched all fourteen labeled defective lines, found no
+unexpected target-rule lines, and passed all eight before/after pairs
+(TST001: 1 line in 1 pair; TST002: 1 line in 1 pair; TST003: 1 line in 1 pair;
+TST005: 1 line in 1 pair; TST009: 8 lines in 3 pairs; TST010: 2 lines in 1 pair).
+Four TST rules have no historical labels in this convenience sample.
+Unlabeled findings are not evaluated here. Do not infer general precision,
 recall, accuracy or runtime adequacy from it, or combine these correlated
 lines with other benchmark denominators. Python 2-only source and unrelated
 assertion changes were excluded. Third-party source files are not vendored

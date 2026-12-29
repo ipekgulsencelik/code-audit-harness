@@ -49,7 +49,7 @@ def validate_pair_identity(pair):
         raise ValueError("Invalid repository")
     if pair["repo"].split("/")[1] != pair["project"]:
         raise ValueError("Repository and project directory disagree")
-    if not matches(pair["path"], r"tests/(?:[A-Za-z0-9_-]+/)*(?:test_[A-Za-z0-9_]+|[A-Za-z0-9_]+_test)\.py"):
+    if not matches(pair["path"], r"(?:[A-Za-z0-9_-]+/)*tests/(?:[A-Za-z0-9_-]+/)*(?:test_[A-Za-z0-9_]+|[A-Za-z0-9_]+_test)\.py"):
         raise ValueError("Invalid test path")
 
 
