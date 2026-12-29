@@ -602,6 +602,57 @@ assertion changes were excluded. Third-party source files are not vendored
 or executed, and this opt-in calibration is not a production verdict or CI
 gate; offline regression tests cover its runner.
 
+### Independent historical label review (opt-in)
+
+The separate review utility creates a **label-blind** form for every pinned
+revision, without provisional expected lines, fix rationales, before/after
+markers, or analyzer predictions. It verifies both source hashes and uses
+commit-sorted revision identities rather than phase order. The form binds the
+manifest and [rule definitions](docs/rules.md) by SHA-256. No upstream code
+is executed, and source bytes are not embedded in the form.
+
+```sh
+PYTHONPATH=src python tests/benchmark_historical_review.py \
+  --sources /tmp/historical > review-form.json
+```
+
+Give each independent reviewer an untouched copy of the form and the exact
+version of `docs/rules.md` (verify its hash). For each record, retrieve the
+specified public repository's source at the exact `commit:path`, verify the
+Git blob ID and SHA-256, then inspect the whole file against the specified
+rule's documented scope. Do not share the historical manifest, fix diffs,
+provisional labels, analyzer findings, or other reviewers' responses before
+label submission. The commit metadata is visible and may reveal chronology;
+this is label blinding, not guaranteed phase blinding.
+
+- Enter a reviewer ID (a pseudonym is sufficient) and set
+  `attests_independent` to true only if the reviewer worked independently.
+- Set every revision's `lines` to sorted, unique, 1-based finding lines
+  (not necessarily the changed lines). Use the reported construct's line:
+  function definition for TST002, guard for TST006/TST007, handler for
+  TST008, terminal try or discarded call for TST004, assertion or method
+  expression for the remaining rules. Use `[]` if no in-scope defect is
+  present; use `null` if undecidable and explain why.
+- Provide a nonempty `rationale` for each revision, including negative and
+  undecidable judgments. Do not modify revision identities, ordering, or hashes.
+
+Compare each returned form separately:
+
+```sh
+PYTHONPATH=src python tests/benchmark_historical_review.py \
+  --sources /tmp/historical --review completed-review.json > review-agreement.json
+```
+
+Exit 0 means every revision's submitted lines match the provisional lines;
+exit 1 means disagreement or undecidable judgments; exit 2 means invalid,
+incomplete, stale or modified input. The comparison reports reviewer-only
+and provisional-only lines, and separates undecidable revisions from both
+agreement and disagreement. It neither runs the analyzer nor modifies the
+manifest. Agreement is **not** an accuracy estimate, and the tool cannot
+verify reviewer identity or actual independence: attestation is self-reported.
+Resolve disputes with a separate reviewer before changing labels or claiming
+adjudication. No independent reviews are supplied by this repository.
+
 ## Roadmap
 
 - Isolated test execution with restricted network, resource limits, hidden
