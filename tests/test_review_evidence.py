@@ -5,7 +5,7 @@ import unittest
 
 from codeaudit.domain.models import Finding, Report, Severity
 from codeaudit.domain.review_evidence import (
-    MAX_REVIEW_FINDINGS, build_review_request, validate_review_order,
+    MAX_REVIEW_FINDINGS, build_review_request, validate_review_order, validate_review_request,
 )
 
 
@@ -125,3 +125,33 @@ class ReviewEvidenceTest(unittest.TestCase):
         validate_review_order(request, response(request, "SEC002", "SEC001"))
         self.assertEqual(data.to_dict(), before)
         self.assertEqual(data.exit_code, 1)
+
+    def test_completed_engine_required_even_when_report_has_no_errors(self):
+        data = report(item("SEC001"))
+        complete = replace(data, engine_status=(("mypy", "completed"),))
+        self.assertEqual(build_review_request(complete), build_review_request(data))
+        with self.assertRaises(ValueError):
+            build_review_request(replace(data, engine_status=(("mypy", "incomplete"),)))
+
+    def test_exact_request_count_boundaries(self):
+        single = build_review_request(report(item("SEC001")))
+        row = single.evidence[0]
+        for count, excluded in ((1, 0), (1, MAX_REVIEW_FINDINGS - 1), (MAX_REVIEW_FINDINGS, 0)):
+            candidate = replace(single, evidence=(replace(row, count=count),), excluded=excluded)
+            self.assertEqual(validate_review_request(candidate), candidate)
+        with self.assertRaises(ValueError):
+            validate_review_request(replace(single, excluded=MAX_REVIEW_FINDINGS))
+
+    def test_duplicate_request_rows_are_rejected(self):
+        request = build_review_request(report(item("SEC001")))
+        with self.assertRaises(ValueError):
+            validate_review_request(replace(request, evidence=request.evidence * 2))
+
+    def test_complete_catalog_request(self):
+        from codeaudit.domain.rule_catalog import RULES
+        findings = [item(rule.code, rule.severity) for rule in RULES.values()]
+        findings.extend((item("ARC002"), item("ARC003", Severity.MEDIUM),
+                         item("MOD001"), item("INT004", Severity.LOW)))
+        request = build_review_request(report(*findings))
+        self.assertEqual(len(request.evidence), len(findings))
+        self.assertEqual(validate_review_request(request), request)
