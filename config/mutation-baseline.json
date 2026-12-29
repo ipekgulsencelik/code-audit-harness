@@ -2,10 +2,10 @@
   "version": 1,
   "profiles": {
     "evidence": {
-      "plan": "80bbb5d67b3cd6361c48220ed694b6d59062352e266b43b6a274267d41e86a89",
+      "plan": "171977b35844289de54be20835f4d47e64675afb69f912b0c614c75fd5f5290b",
       "total": 52,
       "survivors": [
-        22
+        25
       ]
     },
     "budget": {
