@@ -55,9 +55,9 @@ class HistoricalFixBenchmarkTests(unittest.TestCase):
     def test_committed_manifest(self):
         data = json.loads(benchmark.MANIFEST.read_text(encoding="utf-8"))
         pairs = benchmark.validate_manifest(data)
-        self.assertEqual(len(pairs), 6)
-        self.assertEqual(sum(len(p["before"]["expected_lines"]) for p in pairs), 12)
-        self.assertEqual({p["rule"] for p in pairs}, {"TST001", "TST003", "TST009", "TST010"})
+        self.assertEqual(len(pairs), 7)
+        self.assertEqual(sum(len(p["before"]["expected_lines"]) for p in pairs), 13)
+        self.assertEqual({p["rule"] for p in pairs}, {"TST001", "TST003", "TST005", "TST009", "TST010"})
 
     def test_exact_before_after(self):
         result = self.run_benchmark()
@@ -65,6 +65,20 @@ class HistoricalFixBenchmarkTests(unittest.TestCase):
         self.assertEqual(result["matched_lines"], 1)
         self.assertEqual(result["missed_lines"], 0)
         self.assertEqual(result["unexpected_lines"], 0)
+
+    def test_self_comparison_before_after(self):
+        self.pair["rule"] = "TST005"
+        self.pair["before"] = self.revision(
+            "before", "def test_bad():\n    assert value == value\n", [2],
+        )
+        self.pair["after"] = self.revision(
+            "after", "def test_bad():\n    assert value == expected\n", [],
+        )
+        result = self.run_benchmark()
+        self.assertEqual(result["exact_pairs"], 1)
+        self.assertEqual(result["matched_lines"], 1)
+        self.assertEqual(result["observations"][0]["before"]["actual_lines"], [2])
+        self.assertEqual(result["observations"][0]["after"]["actual_lines"], [])
 
     def test_suffix_test_filename_supported(self):
         old_path = self.pair["path"]
