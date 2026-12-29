@@ -1,7 +1,7 @@
 {
   "schema": "historical-test-fixes-v1",
   "label_status": "upstream_fix_and_provisional_line_review",
-  "selection": "Convenience sample of public fixes explicitly repairing constant, nonempty tuple, or literal-masked boolean assertion defects; Python 3 parseable before/after revisions, exact target-rule line labels recorded before analyzer run. No representative or independently human-adjudicated coverage claim.",
+  "selection": "Convenience sample of public fixes explicitly repairing constant, uncalled, nonempty tuple, or literal-masked boolean assertion defects; Python 3 parseable before/after revisions, exact target-rule line labels recorded before analyzer run. No representative or independently human-adjudicated coverage claim.",
   "pairs": [
     {
       "project": "FlyDSL",
@@ -113,6 +113,27 @@
         "expected_lines": []
       },
       "rationale": "The upstream fix removes two always-passing OR-true assertions from browser event tests while retaining independently meaningful event and diff checks."
+    },
+    {
+      "project": "purrf",
+      "repo": "Circle-Cat/purrf",
+      "path": "tests/backend_test/utils_test/microsoft_chat_message_util_test.py",
+      "rule": "TST003",
+      "before": {
+        "commit": "cd9ad6ae8776ea8cb9619ccb85129c8d7494cc50",
+        "blob": "44f9af8ba1235150f5fc1200102ebdac90ba9694",
+        "sha256": "6cec450f25ece488c476bb051f319462affab23b5c7b1e9670f388dd73e9b1a9",
+        "expected_lines": [
+          510
+        ]
+      },
+      "after": {
+        "commit": "b974d104b718ee9284c5752a4ef090729f305481",
+        "blob": "df4dd7e1baef64baf295d30e4f7f8cca650700cb",
+        "sha256": "879a651c70d4142388467ed54a34839fa96ad96d609b9cd16aac79fecd71d6c5",
+        "expected_lines": []
+      },
+      "rationale": "The upstream change explicitly identifies an uncalled mock assertion and replaces the discarded attribute reference with a called assertion verifying the new pipeline retry interface."
     }
   ]
 }

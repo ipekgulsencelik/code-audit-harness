@@ -55,9 +55,9 @@ class HistoricalFixBenchmarkTests(unittest.TestCase):
     def test_committed_manifest(self):
         data = json.loads(benchmark.MANIFEST.read_text(encoding="utf-8"))
         pairs = benchmark.validate_manifest(data)
-        self.assertEqual(len(pairs), 5)
-        self.assertEqual(sum(len(p["before"]["expected_lines"]) for p in pairs), 11)
-        self.assertEqual({p["rule"] for p in pairs}, {"TST001", "TST009", "TST010"})
+        self.assertEqual(len(pairs), 6)
+        self.assertEqual(sum(len(p["before"]["expected_lines"]) for p in pairs), 12)
+        self.assertEqual({p["rule"] for p in pairs}, {"TST001", "TST003", "TST009", "TST010"})
 
     def test_exact_before_after(self):
         result = self.run_benchmark()
@@ -65,6 +65,17 @@ class HistoricalFixBenchmarkTests(unittest.TestCase):
         self.assertEqual(result["matched_lines"], 1)
         self.assertEqual(result["missed_lines"], 0)
         self.assertEqual(result["unexpected_lines"], 0)
+
+    def test_suffix_test_filename_supported(self):
+        old_path = self.pair["path"]
+        new_path = "tests/nested/example_test.py"
+        for phase in ("before", "after"):
+            directory = self.root / "example" / phase
+            (directory / old_path).rename(directory / new_path)
+        self.pair["path"] = new_path
+        result = self.run_benchmark()
+        self.assertEqual(result["exact_pairs"], 1)
+        self.assertEqual(result["matched_lines"], 1)
 
     def test_coverage_does_not_treat_unobserved_rules_as_passing(self):
         result = self.run_benchmark()
@@ -115,7 +126,13 @@ class HistoricalFixBenchmarkTests(unittest.TestCase):
     def test_invalid_pair_rejected_before_reading(self):
         original = deepcopy(self.pair)
         for key, value in (
-            ("path", "tests/../../test_escape.py"), ("project", ".."),
+            ("path", "tests/../../test_escape.py"),
+            ("path", "tests/nested/../example_test.py"),
+            ("path", "/tests/example_test.py"),
+            ("path", "tests/nested/example.py"),
+            ("path", "src/example_test.py"),
+            ("path", "tests\\nested\\example_test.py"),
+            ("project", ".."),
             ("repo", "org/another"), ("rule", "TST999"), ("rationale", ""),
         ):
             with self.subTest(key=key, value=value):
