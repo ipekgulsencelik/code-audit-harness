@@ -1,0 +1,97 @@
+{
+  "schema": "real-test-intelligence-v1",
+  "label_status": "provisional_ai_source_review",
+  "selection": "Three shortest direct tests/test_*.py files by byte size (path tie-break) in each of three selected public Python projects at pinned commits; selected before scanning. Convenience sample, not representative.",
+  "cases": [
+    {
+      "project": "packaging",
+      "repo": "pypa/packaging",
+      "commit": "219904a1428b96bf7031d11738dc45b42c241b2b",
+      "path": "tests/test_musllinux.py",
+      "blob": "3d4348f2c6929c23b1846a04b882b5de694ceb96",
+      "sha256": "50f3cd726b2e95a09b6fea194e4daade6a34facaa652bad22e2353d01f1160c9",
+      "expected": [],
+      "label_rationale": "Checks parsed versions and recorded calls; the conditional constructs expected data before an unconditional assertion."
+    },
+    {
+      "project": "packaging",
+      "repo": "pypa/packaging",
+      "commit": "219904a1428b96bf7031d11738dc45b42c241b2b",
+      "path": "tests/test_elffile.py",
+      "blob": "d160412253a7c215b5408e3845d92734d0585661",
+      "sha256": "da69abc000880fd01b4c47860ce06d258bc7da94d457519a630f478b23b9e3ee",
+      "expected": [],
+      "label_rationale": "Checks parsed fields and interpreter behavior; invalid inputs use pytest.raises, not a permissive try/except."
+    },
+    {
+      "project": "packaging",
+      "repo": "pypa/packaging",
+      "commit": "219904a1428b96bf7031d11738dc45b42c241b2b",
+      "path": "tests/test_tokenizer.py",
+      "blob": "6fbfbf021c83ae96915e06dbfb1c1f87f1750f09",
+      "sha256": "1da83b945c7c2a53f14bd8af2f87e6cf4e59085ab25787ec89ae864c3e3ccea9",
+      "expected": [],
+      "label_rationale": "Checks token positions, values and parsed requirements; assertions compare distinct observations and expected results."
+    },
+    {
+      "project": "click",
+      "repo": "pallets/click",
+      "commit": "fb0a8e1a6283e5267478120a6cc0a01909fff3b0",
+      "path": "tests/test_command_decorators.py",
+      "blob": "cfdab3c31f944e8532899bda170e325b2b708504",
+      "sha256": "6afa94ee0496cf622aa30d820c4517579e2e4ca9436c427c713867a713440791",
+      "expected": [],
+      "label_rationale": "Tests check invocation exceptions, output and parameter names; placeholder command callbacks are not test bodies."
+    },
+    {
+      "project": "click",
+      "repo": "pallets/click",
+      "commit": "fb0a8e1a6283e5267478120a6cc0a01909fff3b0",
+      "path": "tests/test_imports.py",
+      "blob": "1fda25cc115148ad29d9edf9842dbb5c9e459c7b",
+      "sha256": "32312bed2264ad83f2d7def5ad56ae645e967543da083480d23dbff6677d72aa",
+      "expected": [],
+      "label_rationale": "Checks collected imports against an allowlist; loop filtering is outside the final-conditional, early-return and other ten-rule defect patterns."
+    },
+    {
+      "project": "click",
+      "repo": "pallets/click",
+      "commit": "fb0a8e1a6283e5267478120a6cc0a01909fff3b0",
+      "path": "tests/test_normalization.py",
+      "blob": "53a0c0ce3ba067b68a2391f95dafd33dbbee8547",
+      "sha256": "f15b5466697afaf3f5c408ffbf35fe0827e89e2c37a64d173c75b034704d75bd",
+      "expected": [],
+      "label_rationale": "Checks command outputs, exit codes and messages; placeholder command callbacks are not test bodies."
+    },
+    {
+      "project": "dateutil",
+      "repo": "dateutil/dateutil",
+      "commit": "b06a4e661a5439e7214497413363c81686d8e1e0",
+      "path": "tests/test_import_star.py",
+      "blob": "29e96900b812a2b3ca46fdadeb8a180cd4414b01",
+      "sha256": "2162bf7f1c780bbee11b7de647a4eeca9dec5f8d294c50843601e5ff21a2bb63",
+      "expected": [],
+      "label_rationale": "Checks imported modules against separately collected names and that the remaining mapping is empty."
+    },
+    {
+      "project": "dateutil",
+      "repo": "dateutil/dateutil",
+      "commit": "b06a4e661a5439e7214497413363c81686d8e1e0",
+      "path": "tests/test_utils.py",
+      "blob": "704f7dc719cbf3c0ceac65e0b2cf93871e8f9061",
+      "sha256": "f88dae8c0227cd2f263df5b77e502c4c47d3dffcb814814a84888e5823ee5d29",
+      "expected": [],
+      "label_rationale": "Checks date/time results, timezone identity and timedelta behavior against distinct expected values."
+    },
+    {
+      "project": "dateutil",
+      "repo": "dateutil/dateutil",
+      "commit": "b06a4e661a5439e7214497413363c81686d8e1e0",
+      "path": "tests/test_internals.py",
+      "blob": "bba139fa1150c8974a963f63d336d4436906925d",
+      "sha256": "257adfcc0d03585a7a897e072d14b74c4a08493339c82d5565b543c99e2f26fb",
+      "expected": [],
+      "label_rationale": "Checks parser properties and independently computed timedeltas; warning context managers are not swallowed assertion failures."
+    }
+  ]
+}

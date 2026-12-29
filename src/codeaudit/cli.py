@@ -1,5 +1,6 @@
 """CLI composition and argument parsing; auditing is an application use case."""
 import argparse
+from dataclasses import replace
 import os
 import sqlite3
 import sys
@@ -8,10 +9,19 @@ from pathlib import Path
 
 from .application.audit import AuditRequest, AuditService, InvalidAuditRequest
 from .bootstrap import default_audit_service
-from .domain.models import Severity
+from .domain.models import Report, Severity
 from .infrastructure.history import record
+from .presentation.mutation_summary import parse_summary
 from .presentation.html_report import render_html
 from .presentation.formatters import FORMATTERS, render_report
+
+
+def _publish(report: Report, format_name: str, error: str | None = None) -> int:
+    """Emit one verdict after the requested output operations have finished."""
+    if error:
+        report = replace(report, errors=(*report.errors, error))
+    print(render_report(report, format_name))
+    return report.exit_code
 
 
 def main(argv: list[str] | None = None, *, service: AuditService | None = None) -> int:
@@ -42,34 +52,46 @@ def main(argv: list[str] | None = None, *, service: AuditService | None = None) 
     parser.add_argument("--dependency-lock", help="Explicit online PyPI advisory lookup of a pinned inventory, relative to PATH.")
     parser.add_argument("--design-checks", action="store_true", help="Opt in to architecture and test-quality heuristics.")
     parser.add_argument("--graph-policy", type=Path, help="Explicit trusted JSON architecture policy; directory mode only.")
+    parser.add_argument("--graph-policy-sha256", help="Expected lowercase SHA-256 of the trusted graph policy's exact bytes.")
     parser.add_argument("--history-dir", type=Path, metavar="DIR",
                         help="Save local history and an offline dashboard outside the target.")
+    parser.add_argument("--mutation-summary", type=Path, metavar="FILE",
+                        help="Include a CodeAudit mutation summary in HTML output.")
     args = parser.parse_args(argv)
+    mutations = None
+    if args.mutation_summary is not None:
+        if not (args.html_report or args.history_dir or os.environ.get("CODEAUDIT_HTML_DIR")):
+            parser.error("--mutation-summary requires an HTML output")
+        try:
+            with args.mutation_summary.open("rb") as stream:
+                mutations = parse_summary(stream.read(4097))
+        except (OSError, ValueError, RecursionError):
+            parser.error("Cannot load mutation summary")
     request = AuditRequest(root=Path(args.path), severity=Severity[args.fail_on.upper()],
                            require_tests=args.require_tests, git_base=args.git_base,
                            engines=tuple(args.engine), dependency_lock=args.dependency_lock,
                            design_checks=args.design_checks, graph_policy=args.graph_policy,
                            git_trust_owner=args.git_trust_owner,
-                           allow_no_python_changes=args.allow_no_python_changes)
+                           allow_no_python_changes=args.allow_no_python_changes,
+                           graph_policy_sha256=args.graph_policy_sha256)
     try:
         report = service.execute(request)
     except InvalidAuditRequest as exc:
         parser.error(str(exc))
-    print(render_report(report, args.format))
     directory = os.environ.get("CODEAUDIT_HTML_DIR")
     if args.history_dir is not None:
         try:
             history = record(args.history_dir, request, report)
             with NamedTemporaryFile(mode="w", encoding="utf-8", dir=args.history_dir,
                                     prefix="dashboard-", suffix=".html", delete=False) as page:
-                page.write(render_html(report, history=history))
+                page.write(render_html(report, history=history, mutations=mutations))
             print(f"Audit dashboard: {ascii(page.name)}", file=sys.stderr)
         except (OSError, sqlite3.Error, ValueError, RuntimeError) as exc:
             print(f"Cannot save history: {ascii(str(exc))}", file=sys.stderr)
-            return report.exit_code or 2
+            return _publish(report, args.format, "Cannot save history")
     if args.html_report is not None or directory:
         try:
-            document = render_html(report)
+            document = render_html(report, mutations=mutations)
             if args.html_report is not None:
                 with args.html_report.open("x", encoding="utf-8") as output:
                     output.write(document)
@@ -81,8 +103,8 @@ def main(argv: list[str] | None = None, *, service: AuditService | None = None) 
                 print(f"HTML report: {ascii(saved)}", file=sys.stderr)
         except (OSError, ValueError) as exc:
             print(f"Cannot save HTML report: {ascii(str(exc))}", file=sys.stderr)
-            return report.exit_code or 2
-    return report.exit_code
+            return _publish(report, args.format, "Cannot save HTML report")
+    return _publish(report, args.format)
 
 
 if __name__ == "__main__":

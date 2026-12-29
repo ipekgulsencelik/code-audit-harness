@@ -79,7 +79,8 @@ class SnapshotTest(unittest.TestCase):
     def test_new_file_is_not_executed(self):
         (self.root / "new.py").write_text("raise RuntimeError()\nassert flag\n", encoding="utf-8")
         result = review(self.root, self.base, self.commit())
-        self.assertEqual([(f.path, f.line) for f in result.findings], [("new.py", 2)])
+        self.assertEqual([(f.rule, f.path, f.line) for f in result.findings],
+                         [("INT001", "new.py", 2), ("REL002", "new.py", 2)])
 
     def test_repeated_finding_emitted_once(self):
         self.file.write_text("assert ready\nassert valid\n", encoding="utf-8")

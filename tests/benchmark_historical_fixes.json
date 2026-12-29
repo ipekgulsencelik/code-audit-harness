@@ -1,0 +1,244 @@
+{
+  "schema": "historical-test-fixes-v1",
+  "label_status": "upstream_fix_and_provisional_line_review",
+  "selection": "Convenience sample of public fixes explicitly repairing constant, placeholder, uncalled, missing-exception, self-comparison, conditional-only assertion, silent early-return, nonempty tuple, or literal-masked boolean test defects; Python 3 parseable before/after revisions, exact target-rule line labels recorded before analyzer run. No representative or independently human-adjudicated coverage claim.",
+  "pairs": [
+    {
+      "project": "FlyDSL",
+      "repo": "ROCm/FlyDSL",
+      "path": "tests/kernels/test_gpu_with_rocir_coords.py",
+      "rule": "TST009",
+      "before": {
+        "commit": "8c6a7d5db6b42724a082e662bda4619b5bd00d2c",
+        "blob": "18dd2215c2dea6d29748b0b5c2bdf82f5e38b806",
+        "sha256": "e9b2f9f8b06be6a494de931c8bcc0c403a99911d47c0b6acc62e7ebda52dd8f0",
+        "expected_lines": [
+          119
+        ]
+      },
+      "after": {
+        "commit": "fbc5f2de450f9f9f574a33dc14d8dfb4f613a4fc",
+        "blob": "5267c99ec0c93b7ef5f9431ad852f9119dab128e",
+        "sha256": "f76e23d99c1a395ffb75566e983cd1d2c762af26a77c78ba55fa355c10628100",
+        "expected_lines": []
+      },
+      "rationale": "The upstream change removes the tuple around the comparison and diagnostic message after a pytest warning."
+    },
+    {
+      "project": "HeTu",
+      "repo": "Heerozh/HeTu",
+      "path": "tests/test_backend_session_basic.py",
+      "rule": "TST009",
+      "before": {
+        "commit": "4c2cdaefb54d5ab2339dddd9a1c3b9bc7e39c403",
+        "blob": "eda48e377ed4228e53d1adfabfc3946a6d6e19fe",
+        "sha256": "1b5f13081e7416dc14cf5d61c3bb3fd89f52823c8a8f77c773357ac231c97f13",
+        "expected_lines": [
+          190
+        ]
+      },
+      "after": {
+        "commit": "f651a6fe3785e29827dc9b8c7c7f8feaf819f2f3",
+        "blob": "a8be69e07ee93838051be76a7ca5809ff54d792e",
+        "sha256": "784f47832e1c6a68fe4acba7365f744f1b1b0ae89c34571cdf0fb4ec910b30ec",
+        "expected_lines": []
+      },
+      "rationale": "The upstream change separates the asynchronous lookup comparison from its diagnostic message instead of truth-checking a nonempty tuple."
+    },
+    {
+      "project": "gridmarthe",
+      "repo": "manlaya/gridmarthe",
+      "path": "tests/test_io_write_raster.py",
+      "rule": "TST009",
+      "before": {
+        "commit": "92a926b6064253299fe66ffb8f5a8cd30db7ddcd",
+        "blob": "54877ab1bc4393a88799d7678819d7d98fbc0151",
+        "sha256": "408e34e5b9dfa8b5b41bddcb140033f7333ddd487199b92527f523ccaff5a7cb",
+        "expected_lines": [
+          20,
+          35,
+          39,
+          49,
+          59,
+          63
+        ]
+      },
+      "after": {
+        "commit": "0e9a4daa44c64bf6bb813a3147739fbbb477a2c4",
+        "blob": "676c72793d2e6188a74295b3d87e146bda9e4ab8",
+        "sha256": "5d765cb650545840078de6272318d3837b9c17afc42aaa6622cab539a3ef1b02",
+        "expected_lines": []
+      },
+      "rationale": "The upstream change repairs six tuple assertions that were reported as always true by pytest; the fixes make file existence the actual asserted condition."
+    },
+    {
+      "project": "AP-GUI",
+      "repo": "Scag95/AP-GUI",
+      "path": "tests/test_engine.py",
+      "rule": "TST001",
+      "before": {
+        "commit": "2841c0c27d3507f57c78c581dc14528b1ebe44a3",
+        "blob": "ac8687841d238661df58b42f3f88ca92fa9f92da",
+        "sha256": "76c78af10e2e6496c448ed19937c450e964df32cf98b5139452b9ad384e2ae3b",
+        "expected_lines": [
+          138
+        ]
+      },
+      "after": {
+        "commit": "64f58d115a6135b2d88e74b38f489ec13fb9d20d",
+        "blob": "1c77eeba57ffb16909af5aa71b9960ad53714a1d",
+        "sha256": "3d719569037449a194094d7d01da3cc2654eb8474a00705e50b6d493df06015f",
+        "expected_lines": []
+      },
+      "rationale": "The upstream fix replaces a literal true assertion in a model tag uniqueness test with explicit checks of node and element tag sequences."
+    },
+    {
+      "project": "Agentic-browser",
+      "repo": "applejuice093/Agentic-browser",
+      "path": "tests/test_events_page.py",
+      "rule": "TST010",
+      "before": {
+        "commit": "916376bfa5e2c9b39dbab15f803f68da3075f79d",
+        "blob": "00e667aad1a5e3c4905f03e7b9bc16bf838b9503",
+        "sha256": "bbc6cf3c06a2d84e2ec8372ff8f553e3d13e828e4538cd694f0edcb07a92de7c",
+        "expected_lines": [
+          49,
+          71
+        ]
+      },
+      "after": {
+        "commit": "ebafb04256a76948315902fe76cac480cb7c13f3",
+        "blob": "0a8487c639906a9faa6f773177552e4d49d338a3",
+        "sha256": "2a0bd591baf7f833f2c54ddf2f4638db2a9e0af8e054c65596578c260150b407",
+        "expected_lines": []
+      },
+      "rationale": "The upstream fix removes two always-passing OR-true assertions from browser event tests while retaining independently meaningful event and diff checks."
+    },
+    {
+      "project": "purrf",
+      "repo": "Circle-Cat/purrf",
+      "path": "tests/backend_test/utils_test/microsoft_chat_message_util_test.py",
+      "rule": "TST003",
+      "before": {
+        "commit": "cd9ad6ae8776ea8cb9619ccb85129c8d7494cc50",
+        "blob": "44f9af8ba1235150f5fc1200102ebdac90ba9694",
+        "sha256": "6cec450f25ece488c476bb051f319462affab23b5c7b1e9670f388dd73e9b1a9",
+        "expected_lines": [
+          510
+        ]
+      },
+      "after": {
+        "commit": "b974d104b718ee9284c5752a4ef090729f305481",
+        "blob": "df4dd7e1baef64baf295d30e4f7f8cca650700cb",
+        "sha256": "879a651c70d4142388467ed54a34839fa96ad96d609b9cd16aac79fecd71d6c5",
+        "expected_lines": []
+      },
+      "rationale": "The upstream change explicitly identifies an uncalled mock assertion and replaces the discarded attribute reference with a called assertion verifying the new pipeline retry interface."
+    },
+    {
+      "project": "bond-for_your_eyes_only",
+      "repo": "docxology/bond-for_your_eyes_only",
+      "path": "tests/test_mission.py",
+      "rule": "TST005",
+      "before": {
+        "commit": "f6433fac8c04f5ededa5100c155e6d434cc102b6",
+        "blob": "aeb2e4f5c8b857aaad43b6953e96732e3c421b7a",
+        "sha256": "ecadac52a13801a6c1ea7132b71592444c22c0b86d3b362f504ed0aaa7455116",
+        "expected_lines": [
+          116
+        ]
+      },
+      "after": {
+        "commit": "4ce78ec04a2be235ec36228b87e49c5ab8d99510",
+        "blob": "a14c2b03367de3f3d9154adc5dd930c8a03317d7",
+        "sha256": "eaba9b13960ef82f57c420dd5ef8437b3a4132ec483662cc34f7953591920e88",
+        "expected_lines": []
+      },
+      "rationale": "The upstream fix explicitly replaces a direct self-comparison with checks against a stored fingerprint, a different quorum, and the field range."
+    },
+    {
+      "project": "Asclexis",
+      "repo": "BrooklynD23/Asclexis",
+      "path": "src/backend/tests/test_extraction_pipeline.py",
+      "rule": "TST002",
+      "before": {
+        "commit": "871963cbcf242aaed1e93f031c06ece3be3d5060",
+        "blob": "4471b3005427eace585a4aba3cb466ad3c736000",
+        "sha256": "2815edede27522fbb344fedcc59230f2d478a335734ea9f22a109f7cabdbd0be",
+        "expected_lines": [
+          113
+        ]
+      },
+      "after": {
+        "commit": "2c6d7c262ee70cdb0ce3fc0ef89b83c11a42be3b",
+        "blob": "04a35b3d73e6185ceba94427d5e0bc55df734201",
+        "sha256": "bef7928d68a49be46f51a651761668ffc89d5bdfe1b83eae1bf84c764d5cee02",
+        "expected_lines": []
+      },
+      "rationale": "The merged upstream PR explicitly replaces a vacuously passing async test containing only a docstring and pass with behavioral checks of the extraction pipeline's document status and output."
+    },
+    {
+      "project": "verenigingen",
+      "repo": "nlvegan/verenigingen",
+      "path": "verenigingen/tests/member/test_member_service_coverage.py",
+      "rule": "TST006",
+      "before": {
+        "commit": "d1399b3dda307f853becdf765ee0eaeb7dfdb4fd",
+        "blob": "944ca750ff14faed4977eab6943949981be22c7f",
+        "sha256": "c2815a8a9cfb5653c9d0d2a9776885bb858db0f83a2e8f259f1b27a1965dae4a",
+        "expected_lines": [
+          919
+        ]
+      },
+      "after": {
+        "commit": "ae594e8b0505c8d2218817d308c89f7715351db5",
+        "blob": "d9cb8dffc2202e28976dc4247a95c019ba701158",
+        "sha256": "f87244db63e2e4533fe9c96030f4717607870748d61ecb1518adb709c8c13cad",
+        "expected_lines": []
+      },
+      "rationale": "The merged upstream PR documents a vacuously passing item-creation test: the terminal if guarded both assertions. The fix requires a non-None item and asserts its fields unconditionally."
+    },
+    {
+      "project": "pygeon",
+      "repo": "compgeo-mox/pygeon",
+      "path": "tests/discretizations/fem/vec_hdiv/test_vechdiv.py",
+      "rule": "TST007",
+      "before": {
+        "commit": "897c0df53bda062492675bb7e9e80439308dfcea",
+        "blob": "f71be6d697a73df83ae21065e7647f1a79666ccc",
+        "sha256": "51e174632c478c56b273034c07af87ad5726db20141f546b501ad7da159b9045",
+        "expected_lines": [
+          20
+        ]
+      },
+      "after": {
+        "commit": "889e150ef75d4b05ec69e1196d1636f960bfa3d2",
+        "blob": "260d9ca83969e42598971b0bea78b5a6140b412d",
+        "sha256": "d777277ce384ee22133f289e6a44f1d46441d725c95e83df6c599b06db819f64",
+        "expected_lines": []
+      },
+      "rationale": "Upstream PR #318 documents inapplicable parametrizations falsely reported as passing: test_range returned before any check for a 1D grid. The fix explicitly reports that case as skipped, preserving the direct range-class assertion for applicable inputs."
+    },
+    {
+      "project": "salt",
+      "repo": "saltstack/salt",
+      "path": "tests/pytests/unit/utils/test_cloud.py",
+      "rule": "TST004",
+      "before": {
+        "commit": "51c01a6b8c10792ebe09cfa89e8879c82492e664",
+        "blob": "ae5ed3a95a0e1706333b5ca26572da1b043adb82",
+        "sha256": "995e2fce4c00434067145d70039cf876fabe7d0e4c9a85dca25e94f7537f5d3b",
+        "expected_lines": [
+          815
+        ]
+      },
+      "after": {
+        "commit": "793952a6af7b50e0e3931aead7425c6ec3e5b04c",
+        "blob": "aeca4259ee93f5cba73314d9e848e0b699169280",
+        "sha256": "b06e0337f2f9f6cc638d4840500418d894d8d60738310c9d444dc7c265862bf3",
+        "expected_lines": []
+      },
+      "rationale": "Upstream PR #70872 documents that the terminal try/except in test_salt_cloud_force_asciii could pass without checking the exception if the encoding operation did not raise. It replaces that block with pytest.raises and checks the captured exception afterwards. The original fixed input does raise; the PR reports that substituting a non-raising string now fails explicitly."
+    }
+  ]
+}

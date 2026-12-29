@@ -166,3 +166,30 @@ publisher configuration is unchanged. The initial Python and pip bootstrap,
 editable test installation's build backend, composite action installation,
 other platforms, live advisory checks and cross-host reproducibility are
 still outside this guarantee.
+
+## LLM advisory boundary (offline only)
+
+The review contract aggregates exact allowlisted rule IDs, severities and
+counts; it rejects incomplete evidence and validates advisory ordering only.
+A narrow provider interface is disabled by default; only synthetic in-memory
+providers are used in tests. No concrete provider or network transport is
+implemented. Raw response bytes, nesting, JSON fields and semantic ordering
+are checked; failures disclose no provider strings and never replace static
+evidence. The byte bound is post-return, not a transport-level read limit.
+Multi-provider review additionally requires explicit opt-in, unique local adapter
+labels and distinct adapter objects, bounded sequential calls and individually
+validated unanimous ordering. Disagreement and failures stop the sequence.
+An injected monotonic clock limits accepted results and subsequent calls,
+but cannot cancel synchronous I/O. Adapter labels are not model provenance;
+consensus is not correctness, authorization or a static gate override.
+The offline transport boundary revalidates canonical evidence against a
+trusted exact digest/route/cap permit and reserves configured call/token/cost
+maxima in a shared in-memory ledger before opening the injected transport.
+The route label and permit do not authenticate the operator or destination.
+Response chunks, EOF, size and deadlines are checked, but enforceable
+network cancellation, pre-allocation limits, provider tokenization/costs,
+protected approval provisioning and endpoint/credential binding remain
+prerequisites for live transport.
+Aggregate metadata may still be sensitive. Any future transmission requires explicit approval and protected
+configuration. The deterministic verdict remains authoritative. See
+[LLM review model](llm-review-model.md).

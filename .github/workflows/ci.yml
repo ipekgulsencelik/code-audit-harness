@@ -62,6 +62,8 @@ jobs:
         env:
           CODEAUDIT_REQUIRE_ED25519: '1'
         run: python -m unittest discover -s tests -v
+      - name: Evaluate Test Intelligence benchmark
+        run: PYTHONPATH=src python tests/benchmark_evaluation.py --suite test-intelligence --repeats 5 > test-intelligence-benchmark.json
       - name: Verify real PostgreSQL replay authority
         timeout-minutes: 5
         run: bash scripts/verify_postgres_replay.sh
@@ -87,6 +89,7 @@ jobs:
             audit.sarif
             multi-engine-audit.sarif
             multi-engine-summary.txt
+            test-intelligence-benchmark.json
           if-no-files-found: warn
 
       - name: Upload offline HTML audit reports
