@@ -149,3 +149,21 @@ class ExtendedMutationTest(unittest.TestCase):
     def test_limit_applies_across_families(self):
         with self.assertRaises(ValueError):
             runner.plan(b"if a and b: x += 1\n" * 22, extended=True)
+
+
+class CoreProfileTest(unittest.TestCase):
+    def test_fixed_core_suites_run_in_isolation(self):
+        for name, expected in (("budget", "review_budget.py"), ("verdict", "models.py")):
+            with self.subTest(name=name):
+                profile = runner.PROFILES[name]
+                files = {path: (runner.ROOT / path).read_bytes() for path in profile.files}
+                report = runner.evaluate(files, extended=True, name=name)
+                self.assertEqual(report["target"], "src/codeaudit/domain/" + expected)
+                self.assertGreater(report["total"], 0)
+                self.assertEqual(report["killed"], report["total"])
+
+    def test_arbitrary_target_rejected_before_execution(self):
+        with patch.object(runner, "run_suite") as run:
+            with self.assertRaises(KeyError):
+                runner.evaluate({}, name="../custom.py")
+            run.assert_not_called()
