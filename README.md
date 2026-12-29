@@ -794,11 +794,13 @@ the score. Exit codes are 0 for all detected, 1 for survivors and 2 for an
 incomplete run. This optional measurement does not affect the audit gate.
 
 The initial 14-test suite detected 7 of 17 variants. Four more tests raised
-that to 15 of 17. Two variants still survive and are included in the denominator.
-Tightening the excluded-count upper limit is masked by the total-count limit
-and the minimum of one evidence item. Tightening the rule ID length limit
-from eight to seven currently admits the same catalog. Reassess these
-cases if either contract changes. The score describes only this test suite
+that to 15 of 17. The current suite detects 16 of 17.
+At exactly 10,000 excluded items, a positive evidence count forces rejection.
+The stricter mutation rejects earlier and changes the diagnostic from a total
+overflow to an invalid request bound. The boundary test checks this distinction.
+The remaining mutation changes the rule ID limit from eight to seven. All 42
+current IDs have at most seven characters. Keep this survivor in the denominator
+and reassess when adding an eight-character ID. The score describes only this test suite
 and operator set, not repository-wide coverage.
 
 ### Extended mutation run
@@ -818,10 +820,25 @@ report. The extended runner applies the same fixed file list, timeout and
 
 The `by_family` field separates comparisons from the three new groups.
 An inconclusive result leaves the affected family and overall score null.
-With the 21-test suite, 15 of 17 comparisons, all 3 arithmetic edits, all
-18 logical edits and all 14 conditional edits were detected. The two
-comparison survivors remain visible. Both commands therefore exit 1.
+With the 21-test suite, 16 of 17 comparisons, all 3 arithmetic edits, all
+18 logical edits and all 14 conditional edits were detected. The single
+comparison survivor remains visible. Both commands therefore exit 1.
 Compare results only for matching inputs, test suites and operator sets.
+
+### Additional offline targets
+
+Run each fixed suite separately. Each command uses the extended operators,
+version 2 report and the same timeout and mutation limit per target.
+
+```sh
+python -I -B -S scripts/mutation_review.py --extended budget
+python -I -B -S scripts/mutation_review.py --extended verdict
+```
+
+The budget suite exercises provider counts and time limits in review_budget.py
+(12/12 detected). The verdict suite checks threshold equality and the precedence
+of blocking findings over incomplete evidence in models.py (3/3 detected).
+These commands accept only built-in profiles. No project paths are accepted.
 
 ## Roadmap
 
