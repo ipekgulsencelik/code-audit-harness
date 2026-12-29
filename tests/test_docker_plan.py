@@ -128,3 +128,27 @@ class DockerPlanTest(unittest.TestCase):
         self.assertIn("bind-recursive=readonly", mount)
         self.assertNotIn("bind-recursive=writable", mount)
         self.assertNotIn("bind-propagation=shared", mount)
+
+    def test_snapshot_rejects_ascii_control_boundaries(self):
+        for code in (0, 31, 127):
+            with self.subTest(code=code), self.assertRaisesRegex(ValueError, "snapshot path"):
+                self.args(snapshot=SNAPSHOT / ("part" + chr(code)))
+
+    def test_snapshot_preserves_unicode_and_spaces(self):
+        path = SNAPSHOT / "örnek proje"
+        argv = self.args(snapshot=path)
+        self.assertIn(f"src={path}", argv[argv.index("--mount") + 1].split(","))
+
+    def test_matching_digest_does_not_hide_invalid_entry(self):
+        evidence = [{"Id": "sha256:" + "c" * 64, "RepoDigests": [IMAGE, None],
+                     "Os": "linux", "Architecture": "amd64", "Config": {"Volumes": None}}]
+        with self.assertRaisesRegex(ValueError, "repository digest"):
+            validate_image_evidence(SandboxPolicy(IMAGE), evidence)
+
+    def test_falsy_non_mapping_volumes_rejected(self):
+        values: tuple[object, ...] = (False, 0, "", [])
+        for value in values:
+            evidence = [{"Id": "sha256:" + "c" * 64, "RepoDigests": [IMAGE],
+                         "Os": "linux", "Architecture": "amd64", "Config": {"Volumes": value}}]
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "invalid volume evidence"):
+                validate_image_evidence(SandboxPolicy(IMAGE), evidence)
