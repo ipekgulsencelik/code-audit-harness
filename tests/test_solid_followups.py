@@ -48,7 +48,8 @@ class OptionConstraintTest(unittest.TestCase):
                     AuditRequest(Path("."), **options).validate()
 
     def test_every_git_constraint(self):
-        values: dict[str, Any] = {"graph_policy": Path("p.json"), "dependency_lock": "r.txt",
+        values: dict[str, Any] = {"graph_policy": Path("p.json"), "graph_policy_sha256": "0" * 64,
+                  "dependency_lock": "r.txt",
                   "engines": ("ruff",), "require_tests": True}
         for field, message in GIT_MODE_CONSTRAINTS:
             with self.subTest(field=field):

@@ -4,6 +4,7 @@ Every collaborator is injected by the composition root (``bootstrap.py``);
 this module depends only on application use cases, domain contracts and
 infrastructure types, never on the legacy compatibility facades.
 """
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import Callable
@@ -16,15 +17,15 @@ from ..application.source_audit import audit_sources
 from ..application.verification import EngineRegistry
 from ..domain.ast_rules import RuleSet
 from ..domain.models import Report
-from ..domain.module_graph import GraphPolicy
 from ..domain.ports import InventoryReader, ProcessRunner, SnapshotFactory, SourceProvider
 from .advisories import lookup_advisories
 from .git_reader import GitReader
+from .graph_policy import LoadedGraphPolicy, PolicyPinMismatch
 
 
 class LocalDirectoryAudit:
     def __init__(self, registry: EngineRegistry, rules: RuleSet,
-                 policy_loader: Callable[[Path], GraphPolicy],
+                 policy_loader: Callable[[Path, str | None], LoadedGraphPolicy],
                  snapshot_factory: SnapshotFactory,
                  source_provider: Callable[[Path], SourceProvider]):
         self.registry = registry
@@ -33,18 +34,33 @@ class LocalDirectoryAudit:
         self.snapshot_factory = snapshot_factory
         self.source_provider = source_provider
 
+    def _load_policy(self, request: DirectoryAuditRequest) -> LoadedGraphPolicy | None:
+        loaded = (self.policy_loader(request.graph_policy, request.graph_policy_sha256)
+                  if request.graph_policy is not None else None)
+        if (request.graph_policy_sha256 is not None and
+                (loaded is None or loaded.sha256 != request.graph_policy_sha256)):
+            raise PolicyPinMismatch()
+        return loaded
+
     def run(self, request: DirectoryAuditRequest) -> Report:
         try:
-            policy = self.policy_loader(request.graph_policy) if request.graph_policy is not None else None
+            loaded = self._load_policy(request)
+        except PolicyPinMismatch:
+            return Report((), ("Trusted graph policy SHA-256 mismatch.",), 0, request.severity,
+                          engine_status=(("module-graph", "incomplete"),))
         except (OSError, ValueError, TypeError, KeyError):
             return Report((), ("Invalid or unreadable trusted graph policy.",), 0, request.severity,
                           engine_status=(("module-graph", "incomplete"),))
         strategies = self.rules(request.design_checks)
-        if request.engines or policy is not None:
-            return audit_snapshot(request.root, request.severity, request.require_tests,
-                                  request.engines, request.design_checks, policy,
-                                  snapshot_factory=self.snapshot_factory,
-                                  registry=self.registry, strategies=strategies)
+        if request.engines or loaded is not None:
+            report = audit_snapshot(request.root, request.severity, request.require_tests,
+                                    request.engines, request.design_checks, loaded.policy if loaded else None,
+                                    snapshot_factory=self.snapshot_factory,
+                                    registry=self.registry, strategies=strategies)
+            if loaded is not None:
+                return replace(report, graph_policy_sha256=loaded.sha256,
+                               graph_policy_pin_verified=request.graph_policy_sha256 is not None)
+            return report
         return audit_sources(self.source_provider(request.root), request.severity,
                              request.require_tests, request.design_checks, strategies=strategies)
 

@@ -6,7 +6,7 @@ from .domain.ports import ProcessRunner
 from .infrastructure.advisories import read_pins
 from .infrastructure.audit_adapters import LocalDirectoryAudit, LocalGitAudit, PinnedDependencyAudit
 from .infrastructure.git_reader import GitReader
-from .infrastructure.graph_policy import load_policy
+from .infrastructure.graph_policy import load_policy_evidence
 from .infrastructure.process import LocalProcessRunner
 from .infrastructure.snapshot import temporary_snapshot
 from .infrastructure.source_provider import FilesystemSourceProvider
@@ -41,7 +41,7 @@ def default_audit_service() -> AuditService:
     """The fully wired AuditService used by the CLI."""
     registry = default_registry()
     return AuditService(
-        LocalDirectoryAudit(registry, default_strategies, load_policy,
+        LocalDirectoryAudit(registry, default_strategies, load_policy_evidence,
                             temporary_snapshot, FilesystemSourceProvider),
         LocalGitAudit(default_strategies, GitReader),
         PinnedDependencyAudit(default_advisory_runner(), read_pins),

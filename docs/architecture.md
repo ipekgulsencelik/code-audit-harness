@@ -52,6 +52,7 @@ cli.py ──► bootstrap.py (composition root)
 | `infrastructure/approval_replay_ledger.py` | [Explicit single-host approval claim storage](approval-replay-ledger.md) with transactional duplicate rejection; no execution authorization |
 | `infrastructure/review_transport.py` | Opt-in canonical egress check and bounded stream reading over an injected transport; no actual network |
 | `infrastructure/graph_policy.py` | Reads a trusted policy file |
+| `infrastructure/approval_registry.py` | Validates exact registry bytes against an independently supplied SHA-256 pin; no execution or trust-anchor discovery |
 | `infrastructure/git_reader.py` | `GitReader`: hardened `git` subprocess adapter |
 | `infrastructure/process.py` | `LocalProcessRunner`: `python -I -m <tool>` with timeout and filtered environment |
 | `infrastructure/static_tools.py` | Ruff, Bandit and mypy strategies and their output parsers |

@@ -37,7 +37,7 @@ FAIL | files=1 | risk=100/100 | findings=4
   Python-only snapshot with fixed arguments; pip-audit checks an explicit
   pinned inventory.
 - **Architecture checks:** opt-in layer and test-quality heuristics, plus a
-  trusted, explicit module-graph policy.
+  trusted, explicit module-graph policy with optional SHA-256 pinning.
 - **CI-ready output:** text, JSON and SARIF 2.1.0.
 
 ## Installation
@@ -183,8 +183,9 @@ digest in the page policy. Without JavaScript all findings and runs stay
 visible. Standalone HTML reports without history remain script-free.
 
 The series uses the resolved project path, scope and CLI audit options.
-Changing policy contents at the same path or upgrading tools can change
-results within a series. Start a new directory for those changes. Only
+Loaded graph policy byte digests and pin verification status also identify
+separate series, even if the policy path stays the same. Upgrading tools can
+still change results within a series; start a new directory for such changes. Only
 consecutive complete directory scans are compared. Git and incomplete runs
 remain visible. Matching counts occurrences by rule, severity, file and
 line. A moved line may appear as both new and no longer observed.
@@ -771,6 +772,133 @@ means one or more suites disagree; exit 2 means invalid input, with no partial
 JSON report. The scope-boundary runner scores only the selected control
 lines; unreviewed lines remain separately disclosed. This is an opt-in
 calibration report, not a production quality gate or a CI prerequisite.
+
+## Mutation testing for maintainers
+
+From a trusted checkout with Python 3.11–3.13, run
+`python -I -B -S scripts/mutation_review.py > mutation.json`.
+The default target is CodeAudit's own `review_evidence.py` and the default suite
+is `tests.test_review_evidence`. No project paths or test commands are accepted.
+This developer tool executes trusted Python in temporary copies. Interpreter
+isolation and a timeout do not sandbox untrusted code. The audit CLI does
+not invoke this tool or execute candidate projects.
+
+A clean baseline and identical test IDs are required. By default each fresh copy
+changes one simple same-line comparison (strict versus inclusive boundary
+or equality versus inequality). Parenthesized or complex gaps can be skipped.
+The plan is capped at 64 sites and each worker has a 10-second timeout.
+The JSON includes source hashes, 1-based lines and UTF-8 byte columns,
+operator edits, test IDs and counts. Assertion failures and unexpected
+ValueError or KeyError originating in the target count as detected changes.
+Other errors, skips, worker failures or changed test selection invalidate
+the score. Exit codes are 0 for all detected, 1 for survivors and 2 for an
+incomplete run. This optional measurement does not affect the audit gate.
+
+The initial 14-test suite detected 7 of 17 variants. Four more tests raised
+that to 15 of 17. The current suite detects 16 of 17.
+At exactly 10,000 excluded items, a positive evidence count forces rejection.
+The stricter mutation rejects earlier and changes the diagnostic from a total
+overflow to an invalid request bound. The boundary test checks this distinction.
+The remaining mutation changes the rule ID limit from eight to seven. All 42
+current IDs have at most seven characters. Keep this survivor in the denominator
+and reassess when adding an eight-character ID. The score describes only this test suite
+and operator set, not repository-wide coverage.
+
+### Extended mutation run
+
+Run `python -I -B -S scripts/mutation_review.py --extended > extended.json`
+for a version 2 report. The default command retains the version 1 comparison
+report. The extended runner applies the same fixed file list, timeout and
+64-site total limit. Each variant starts from the unchanged source.
+
+- Arithmetic swaps addition with subtraction and multiplication with division,
+  including augmented assignments. It skips obvious nonnumeric literals and
+  complex operator gaps. Operand types are not inferred.
+- Logical edits toggle one `and` or `or` token at a time. Grouping may change
+  with operator precedence. Gaps containing comments are skipped.
+- Conditional edits negate one complete `if`, `elif` or conditional expression
+  guard, preserving the branches. The report omits guard text.
+
+The `by_family` field separates comparisons from the three new groups.
+An inconclusive result leaves the affected family and overall score null.
+With the 21-test suite, 16 of 17 comparisons, all 3 arithmetic edits, all
+18 logical edits and all 14 conditional edits were detected. The single
+comparison survivor remains visible. Both commands therefore exit 1.
+Compare results only for matching inputs, test suites and operator sets.
+
+### Additional offline targets
+
+Run each fixed suite separately. Each command uses the extended operators,
+version 2 report and the same timeout and mutation limit per target.
+
+```sh
+python -I -B -S scripts/mutation_review.py --extended budget
+python -I -B -S scripts/mutation_review.py --extended verdict
+python -I -B -S scripts/mutation_review.py --extended solid
+python -I -B -S scripts/mutation_review.py --extended ast
+python -I -B -S scripts/mutation_review.py --extended quality
+```
+
+The budget suite exercises provider counts and time limits in review_budget.py
+(12/12 detected). The verdict suite checks threshold equality and the precedence
+of blocking findings over incomplete evidence in models.py (3/3 detected).
+These commands accept only built-in profiles. No project paths are accepted.
+
+The solid profile checks explicit client construction and alias resolution
+in dip_rules.py (4/4). The ast profile covers mutable defaults in
+semantic_rules.py (3/3). The quality profile mutates only the top-level
+maintainability_violations function in design_rules.py (7/7), including
+nesting and parameter boundaries. All run on parsed fixtures. These selected
+checks do not measure every SOLID rule or the entire analyzer.
+
+### Mutation dashboard
+
+The Mutation dashboard workflow runs on pushes and manual dispatch. Its job
+summary lists detected and surviving mutations. Download the
+`mutation-dashboard` artifact for the offline HTML audit of `src`, six
+detailed JSON reports and a compact `summary.json`. The combined rate divides
+all detections by all mutations. Survivors remain visible without failing the
+measurement. An incomplete profile suppresses the combined score and fails
+the measurement step while preserving available reports.
+
+To reproduce this on a trusted CodeAudit checkout, choose a fresh output
+directory and run:
+
+```sh
+python -I -B -S scripts/mutation_dashboard.py ../mutation-results
+PYTHONPATH=src python -m codeaudit src --history-dir ../audit-history \
+  --mutation-summary ../mutation-results/summary.json
+```
+
+The optional summary also works with `--html-report FILE`. Supply the summary
+from the intended revision. The CLI displays these external pilot counts
+without verifying their origin or using them to decide the audit verdict.
+
+### Mutation regression alerts
+
+After collecting a dashboard run, execute
+`python -I -B -S scripts/mutation_regression.py ../mutation-results`.
+The push and manual workflows run this automatically. The reference in
+`config/mutation-baseline.json` comes from Actions run 52517215589 at
+`0dca2339cba468c6a71bab209a1680103de8b2ae` (66/67 detected).
+
+The three additional profiles were measured locally against engine sources
+from `7c05f6a81f8cec1ae666def13f1b9e97d61d5958` with the new focused tests.
+The six-profile reference is 80/81. Summary version 2 requires all six profiles.
+HTML rendering still accepts version 1 reports with the original three.
+
+Each profile compares the target path, target content hash and ordered
+operator locations and edits. Test changes are allowed. Actions warns for
+each previously detected edit that now survives, even if another detection
+offsets the loss. A different plan triggers a review warning with a separate
+lower-rate flag when applicable. Incomplete results fail the measurement
+and cannot generate a reference candidate. Regression warnings are advisory.
+
+The artifact includes `regression.json` with zero-based mutation indices.
+Complete runs also produce `candidate.json`. After reviewing any new survivors
+and plan changes, maintainers can replace the reference with that candidate
+in a reviewed change and update the source run above. CI never updates the
+reference automatically.
 
 ## Roadmap
 
