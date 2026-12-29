@@ -17,18 +17,26 @@ from scripts.verify_runtime_probe import ACKNOWLEDGEMENT, FIXTURE_IMAGE
 MEMORY_MIB = 128
 
 
+def _matches_fixture(row: dict, identity: str, name: str, image_id: str) -> bool:
+    return (row.get("Id") == identity and row.get("Name") == "/" + name
+            and row.get("Image") == image_id)
+
+
+def _has_expected_exit(state: dict) -> bool:
+    return (state.get("Status") == "exited" and state.get("Running") is False
+            and type(state.get("Pid")) is int and state["Pid"] == 0
+            and type(state.get("ExitCode")) is int and state["ExitCode"] == 137
+            and state.get("Error") == "")
+
+
 def _exit_observation(document: object, identity: str, name: str, image_id: str) -> str:
     """A nonzero exit alone cannot establish a kernel OOM kill."""
     if not isinstance(document, list) or len(document) != 1 or not isinstance(document[0], dict):
         return "invalid-document"
     row = document[0]
     state = row.get("State")
-    if not (row.get("Id") == identity and row.get("Name") == "/" + name
-            and row.get("Image") == image_id and isinstance(state, dict)
-            and state.get("Status") == "exited" and state.get("Running") is False
-            and type(state.get("Pid")) is int and state["Pid"] == 0
-            and type(state.get("ExitCode")) is int and state["ExitCode"] == 137
-            and state.get("Error") == ""):
+    if not (_matches_fixture(row, identity, name, image_id)
+            and isinstance(state, dict) and _has_expected_exit(state)):
         return "invalid-exit-or-identity"
     if state.get("OOMKilled") is False:
         return "oom-flag-false"
@@ -77,6 +85,20 @@ class _OOMProbe(_StoppedProbe):
         return False
 
 
+def _remove_and_verify(probe: _OOMProbe, identity: str) -> bool:
+    try:
+        probe.remove(identity)
+        return probe.absent(identity) is True
+    except Exception:
+        return False
+
+
+def _probe_passed(result: dict) -> bool:
+    return (result["configuration_verified"] and result["wait_exit_137"]
+            and result["oom_exit_verified"] and result["cleanup_verified"]
+            and "failure_stage" not in result)
+
+
 def run_oom_probe() -> dict:
     policy = SandboxPolicy(FIXTURE_IMAGE, memory_mib=MEMORY_MIB)
     result: dict = {"schema_version": 1, "status": "incomplete", "memory_mib": MEMORY_MIB,
@@ -112,16 +134,10 @@ def run_oom_probe() -> dict:
             result["exit_inspections"] = probe.inspections
             result["exit_observation"] = probe.observation
             if identity is not None:
-                try:
-                    probe.remove(identity)
-                    result["cleanup_verified"] = probe.absent(identity) is True
-                    if not result["cleanup_verified"]:
-                        result["failure_stage"] = "cleanup"
-                except Exception:
+                result["cleanup_verified"] = _remove_and_verify(probe, identity)
+                if not result["cleanup_verified"]:
                     result["failure_stage"] = "cleanup"
-    if (result["configuration_verified"] and result["wait_exit_137"]
-            and result["oom_exit_verified"] and result["cleanup_verified"]
-            and "failure_stage" not in result):
+    if _probe_passed(result):
         result["status"] = "fixed-oom-probe-cleaned"
     else:
         result["discard_worker_required"] = result["creation_attempted"]
