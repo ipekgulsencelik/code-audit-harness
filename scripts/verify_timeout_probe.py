@@ -88,6 +88,16 @@ class _TimeoutProbe(_StoppedProbe):
         super().remove(container_id)
 
 
+def _cleanup_probe(probe: _TimeoutProbe, identity: str, result: dict) -> None:
+    try:
+        probe.remove(identity)
+        result["cleanup_verified"] = probe.absent(identity) is True
+    except Exception:
+        result["cleanup_verified"] = False
+    if not result["cleanup_verified"]:
+        result["failure_stage"] = "cleanup"
+
+
 def run_timeout_probe() -> dict:
     policy = SandboxPolicy(FIXTURE_IMAGE, timeout_seconds=WAIT_SECONDS)
     result: dict = {"schema_version": 1, "status": "incomplete", "image_reference": FIXTURE_IMAGE,
@@ -132,13 +142,7 @@ def run_timeout_probe() -> dict:
             result["failure_stage"] = stage
         finally:
             if identity is not None:
-                try:
-                    probe.remove(identity)
-                    result["cleanup_verified"] = probe.absent(identity) is True
-                    if not result["cleanup_verified"]:
-                        result["failure_stage"] = "cleanup"
-                except Exception:
-                    result["failure_stage"] = "cleanup"
+                _cleanup_probe(probe, identity, result)
     required = ("configuration_verified", "wait_timed_out", "running_after_timeout",
                 "termination_verified", "cleanup_verified")
     if all(result[key] is True for key in required) and "failure_stage" not in result:

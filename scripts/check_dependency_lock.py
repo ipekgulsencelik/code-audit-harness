@@ -12,8 +12,7 @@ LINE = re.compile(r"([a-z0-9]+(?:-[a-z0-9]+)*)==([0-9]+(?:\.[0-9]+)*) --hash=sha
 MAX_LOCK_BYTES = 128_000
 
 
-def validate_lock(content: str, expected: dict[str, str]) -> dict[str, str]:
-    """Reject options, duplicate pins, missing hashes and drift in direct pins."""
+def _parse_pins(content: str) -> dict[str, str]:
     pins: dict[str, str] = {}
     for line in content.splitlines():
         if not line or line.startswith("#"):
@@ -25,6 +24,12 @@ def validate_lock(content: str, expected: dict[str, str]) -> dict[str, str]:
         if name != canonical(name) or name in pins or len(pins) >= 500:
             raise ValueError("Duplicate or oversized inventory.")
         pins[name] = version
+    return pins
+
+
+def validate_lock(content: str, expected: dict[str, str]) -> dict[str, str]:
+    """Reject options, duplicate pins, missing hashes and drift in direct pins."""
+    pins = _parse_pins(content)
     if not expected or any(pins.get(name) != version for name, version in expected.items()):
         raise ValueError("Lock does not match required direct pins.")
     return pins

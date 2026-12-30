@@ -180,3 +180,30 @@ class ScopedPlanTest(unittest.TestCase):
         for source in (b"def f(): return a > b", b"def target(): return a > b\n" * 2):
             with self.assertRaises(ValueError):
                 runner.plan(source, extended=True, function="target")
+
+
+class MutationBoundaryTest(unittest.TestCase):
+    def test_boolean_constants_excluded_on_either_side(self):
+        source = b"left = True + x\nright = y * False\ncount += 1\n"
+        site, = runner.plan(source, extended=True)
+        self.assertEqual(site.apply(source), source.replace(b"+=", b"-="))
+
+    def test_combined_families_accept_exact_site_limit(self):
+        source = b"if a and b: x += 1\n" * 21 + b"x = a < b\n"
+        sites = runner.plan(source, extended=True)
+        self.assertEqual(len(sites), 64)
+        self.assertEqual(sites[-1].family, "comparison")
+
+    def test_target_error_in_baseline_stops_before_variants(self):
+        with patch.object(runner, "run_suite", return_value=result(target_errors=["test_a"])) as run:
+            with self.assertRaisesRegex(ValueError, "A passing baseline is required"):
+                runner.evaluate(snapshot(b"x = a < b"))
+            run.assert_called_once()
+
+    def test_infrastructure_error_takes_precedence_over_detection(self):
+        mixed = result(errors=["test_a"], failures=["test_a"], target_errors=["test_a"])
+        with patch.object(runner, "run_suite", side_effect=[result(), mixed]):
+            report = runner.evaluate(snapshot(b"if flag: pass"), extended=True)
+        self.assertEqual(report["mutations"][0]["outcome"], "error")
+        self.assertEqual(report["killed"], 0)
+        self.assertIsNone(report["by_family"]["conditional"]["score"])

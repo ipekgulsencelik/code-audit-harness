@@ -47,7 +47,11 @@ def dynamic_name(node: ast.Call, aliases: Mapping[str, str] | None = None) -> st
         prefix = dotted(node.args[0]) if aliases is None else resolve(node.args[0], aliases)
         attr = literal_str_arg(node, 1)
         return f"{prefix}.{attr}" if prefix and attr and attr.isidentifier() else ""
-    module = literal_str_arg(node, 0)
+    return _imported_module(func, literal_str_arg(node, 0))
+
+
+def _imported_module(func: str, module: str | None) -> str:
+    """Keep the distinct return conventions of the two import functions."""
     if not module or not all(part.isidentifier() for part in module.split(".")):
         return ""
     if func in {"__import__", "builtins.__import__"}:
@@ -304,15 +308,27 @@ def tls_assignment(target, value, context):
             and value.value is False)
 
 
+SQL_CALLS = frozenset({"execute", "executemany", "executescript"})
+
+
+def _query_argument(node: ast.AST) -> ast.expr | None:
+    """The first positional query for either form of the SQL rule."""
+    if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and node.func.attr in SQL_CALLS and node.args):
+        return node.args[0]
+    return None
+
+
 @node_rule("sql")
 def sql(node, context):
-    """SEC006: ``execute``-style calls whose first argument is built inline."""
+    """SEC006: execute-style calls whose first argument is built inline."""
+    query = _query_argument(node)
+    return query is not None and unsafe_sql(query)
+
+
+def _format_with_arguments(node: ast.AST) -> bool:
     return (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-            and node.func.attr in {"execute", "executemany", "executescript"}
-            and bool(node.args) and unsafe_sql(node.args[0]))
-
-
-SQL_CALLS = frozenset({"execute", "executemany", "executescript"})
+            and node.func.attr == "format" and bool(node.args or node.keywords))
 
 
 def interpolated(node: ast.AST) -> bool:
@@ -324,27 +340,34 @@ def interpolated(node: ast.AST) -> bool:
     if isinstance(node, ast.JoinedStr):
         return any(isinstance(part, ast.FormattedValue) for part in node.values)
     if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Mod)):
-        return interpolated(node.left) or interpolated(node.right) or not all(
-            isinstance(side, ast.Constant) or isinstance(side, (ast.JoinedStr, ast.BinOp))
-            for side in (node.left, node.right))
-    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "format":
-        return bool(node.args or node.keywords)
-    return False
+        # Recurse only into compound string expressions. Other non-literals
+        # (including an argument-free call) count when used as operands.
+        for side in (node.left, node.right):
+            if isinstance(side, (ast.JoinedStr, ast.BinOp)):
+                if interpolated(side):
+                    return True
+            elif not isinstance(side, ast.Constant):
+                return True
+        return False
+    return _format_with_arguments(node)
+
+
+def _query_targets(node: ast.AST) -> Iterable[ast.expr]:
+    """Select assignment targets while preserving augmented assignment semantics."""
+    if isinstance(node, ast.Assign) and interpolated(node.value):
+        return node.targets
+    if isinstance(node, ast.AnnAssign) and node.value is not None and interpolated(node.value):
+        return (node.target,)
+    if (isinstance(node, ast.AugAssign) and isinstance(node.op, (ast.Add, ast.Mod))
+            and not isinstance(node.value, ast.Constant)):
+        return (node.target,)
+    return ()
 
 
 def tainted_names(scope: ast.AST) -> set[str]:
     """Local names that a scope assigns an interpolated string to."""
-    names: set[str] = set()
-    for node in local_nodes(scope):
-        if isinstance(node, ast.Assign) and interpolated(node.value):
-            names.update(t.id for t in node.targets if isinstance(t, ast.Name))
-        elif isinstance(node, ast.AnnAssign) and node.value is not None and interpolated(node.value):
-            if isinstance(node.target, ast.Name):
-                names.add(node.target.id)
-        elif (isinstance(node, ast.AugAssign) and isinstance(node.op, (ast.Add, ast.Mod))
-              and isinstance(node.target, ast.Name) and not isinstance(node.value, ast.Constant)):
-            names.add(node.target.id)
-    return names
+    return {target.id for node in local_nodes(scope) for target in _query_targets(node)
+            if isinstance(target, ast.Name)}
 
 
 @dataclass(frozen=True)
@@ -367,9 +390,8 @@ class SqlVariableRule:
             if not tainted:
                 continue
             for node in local_nodes(scope):
-                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                        and node.func.attr in SQL_CALLS and node.args
-                        and isinstance(node.args[0], ast.Name) and node.args[0].id in tainted):
+                query = _query_argument(node)
+                if isinstance(query, ast.Name) and query.id in tainted:
                     output.append(finding(self.key, context.path, node.lineno))
         return tuple(output)
 
@@ -380,6 +402,19 @@ builtin_strategy(SqlVariableRule())
 ENV_SETTERS = frozenset({"os.putenv", "os.environ.setdefault"})
 
 
+def _secret_argument(call: ast.Call, context: RuleContext) -> bool:
+    if resolve(call.func, context.aliases_for(call.func)) in ENV_SETTERS and len(call.args) == 2:
+        name = literal_str_arg(call, 0)
+        if name and secret_name(name) and secret_value(call.args[1]):
+            return True
+    return any(k.arg and secret_name(k.arg) and secret_value(k.value) for k in call.keywords)
+
+
+def _secret_entry(key: ast.expr | None, value: ast.expr) -> bool:
+    return (isinstance(key, ast.Constant) and isinstance(key.value, str)
+            and secret_name(key.value) and secret_value(value))
+
+
 @node_rule("secret")
 def secret(node, context):
     """SEC005: credential literals in assignments, keyword arguments and dict literals."""
@@ -388,18 +423,9 @@ def secret(node, context):
     if isinstance(node, ast.AnnAssign):
         return credential(node.target, node.value)
     if isinstance(node, ast.Call):
-        # os.putenv("API_KEY", "...") and os.environ.setdefault("TOKEN", "...")
-        if resolve(node.func, context.aliases_for(node.func)) in ENV_SETTERS and len(node.args) == 2:
-            name = literal_str_arg(node, 0)
-            if name and secret_name(name) and secret_value(node.args[1]):
-                return True
-        # connect(password="...") and dict(api_key="...")
-        return any(k.arg and secret_name(k.arg) and secret_value(k.value) for k in node.keywords)
+        return _secret_argument(node, context)
     if isinstance(node, ast.Dict):
-        # {"password": "..."}
-        return any(isinstance(k, ast.Constant) and isinstance(k.value, str)
-                   and secret_name(k.value) and secret_value(v)
-                   for k, v in zip(node.keys, node.values))
+        return any(_secret_entry(k, v) for k, v in zip(node.keys, node.values))
     return False
 
 

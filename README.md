@@ -821,7 +821,7 @@ report. The extended runner applies the same fixed file list, timeout and
 
 The `by_family` field separates comparisons from the three new groups.
 An inconclusive result leaves the affected family and overall score null.
-With the 21-test suite, 16 of 17 comparisons, all 3 arithmetic edits, all
+With the 25-test suite, 16 of 17 comparisons, all 3 arithmetic edits, all
 18 logical edits and all 14 conditional edits were detected. The single
 comparison survivor remains visible. Both commands therefore exit 1.
 Compare results only for matching inputs, test suites and operator sets.
@@ -878,13 +878,14 @@ without verifying their origin or using them to decide the audit verdict.
 
 After collecting a dashboard run, execute
 `python -I -B -S scripts/mutation_regression.py ../mutation-results`.
-The push and manual workflows run this automatically. The reference in
-`config/mutation-baseline.json` comes from Actions run 52517215589 at
-`0dca2339cba468c6a71bab209a1680103de8b2ae` (66/67 detected).
+The push and manual workflows run this automatically. The six-profile reference in
+`config/mutation-baseline.json` comes from [Actions run 52588640521](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/52588640521)
+at `b989d71a9950912ae5c5ddb99eddee904f1a7d81` (81/82 detected).
+The evidence profile still detects 51 of 52 mutations. Extracting row validation
+moved the rule ID length survivor from zero-based index 22 to 25.
+The other five profiles are unchanged.
 
-The three additional profiles were measured locally against engine sources
-from `7c05f6a81f8cec1ae666def13f1b9e97d61d5958` with the new focused tests.
-The six-profile reference is 80/81. Summary version 2 requires all six profiles.
+Summary version 2 requires all six profiles.
 HTML rendering still accepts version 1 reports with the original three.
 
 Each profile compares the target path, target content hash and ordered

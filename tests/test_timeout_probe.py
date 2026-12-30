@@ -113,6 +113,40 @@ class TimeoutProbeTest(unittest.TestCase):
             self.assertFalse(result["quality_gate_passed"])
             probe.terminate.assert_called_once_with(CID)
 
+    def test_cleanup_requires_confirmed_absence_after_termination(self):
+        with patch("scripts.verify_timeout_probe.inspect_prerequisites",
+                   return_value={"image_id": IMAGE}), patch(
+                       "scripts.verify_timeout_probe._TimeoutProbe") as adapter:
+            probe = adapter.return_value
+            probe.create.return_value = CID
+            probe.is_stopped.return_value = True
+            probe.wait_timed_out.return_value = True
+            probe.state.side_effect = [RUNNING, EXITED]
+            probe.absent.return_value = 1
+            result = run_timeout_probe()
+            probe.remove.assert_called_once_with(CID)
+            probe.absent.assert_called_once_with(CID)
+            self.assertTrue(result["termination_verified"])
+            self.assertFalse(result["cleanup_verified"])
+            self.assertEqual(result["failure_stage"], "cleanup")
+            self.assertEqual(result["status"], "incomplete")
+            self.assertTrue(result["discard_worker_required"])
+
+    def test_remove_error_takes_precedence_over_wait_failure(self):
+        with patch("scripts.verify_timeout_probe.inspect_prerequisites",
+                   return_value={"image_id": IMAGE}), patch(
+                       "scripts.verify_timeout_probe._TimeoutProbe") as adapter:
+            probe = adapter.return_value
+            probe.create.return_value = CID
+            probe.is_stopped.return_value = True
+            probe.wait_timed_out.return_value = False
+            probe.remove.side_effect = DockerTransportError("fixture")
+            result = run_timeout_probe()
+            probe.absent.assert_not_called()
+            self.assertEqual(result["failure_stage"], "cleanup")
+            self.assertFalse(result["cleanup_verified"])
+            self.assertTrue(result["discard_worker_required"])
+
     def test_wait_failure_does_not_trigger_termination(self):
         with patch("scripts.verify_timeout_probe.inspect_prerequisites",
                    return_value={"image_id": IMAGE}), patch(
