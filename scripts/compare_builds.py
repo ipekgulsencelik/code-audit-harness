@@ -28,9 +28,9 @@ def inventory(directory: Path) -> dict[str, str]:
     if directory.is_symlink() or not directory.is_dir():
         raise ValueError("Expected a distribution directory.")
     paths = sorted(directory.iterdir())
-    wheels = [path for path in paths if path.name.endswith(".whl")]
-    sdists = [path for path in paths if path.name.endswith(".tar.gz")]
-    if len(paths) != 2 or len(wheels) != 1 or len(sdists) != 1:
+    if (len(paths) != 2
+            or not any(path.name.endswith(".whl") for path in paths)
+            or not any(path.name.endswith(".tar.gz") for path in paths)):
         raise ValueError("Expected exactly one wheel and one source distribution.")
     return {path.name: digest(path) for path in paths}
 

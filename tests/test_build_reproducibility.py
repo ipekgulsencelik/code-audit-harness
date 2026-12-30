@@ -36,6 +36,16 @@ class BuildReproducibilityTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare(self.first, self.second)
 
+    def test_two_wheels_rejected(self):
+        (self.second / "example.tar.gz").rename(self.second / "other.whl")
+        with self.assertRaisesRegex(ValueError, "exactly one wheel"):
+            inventory(self.second)
+
+    def test_two_source_distributions_rejected(self):
+        (self.second / "example.whl").rename(self.second / "other.tar.gz")
+        with self.assertRaisesRegex(ValueError, "exactly one wheel"):
+            inventory(self.second)
+
     def test_unexpected_file(self):
         (self.second / "extra.txt").write_bytes(b"extra")
         with self.assertRaises(ValueError):
