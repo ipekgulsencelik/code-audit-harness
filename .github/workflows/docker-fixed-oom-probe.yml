@@ -10,6 +10,7 @@ on:
       - security/isolated-bundle-materialization
       - security/pinned-run-approval
       - security/approval-trust-store
+      - security/signed-run-approval
   pull_request:
     paths:
       - 'scripts/oom_probe_fixture.py'
@@ -30,6 +31,9 @@ on:
       - 'src/codeaudit/domain/approval_trust.py'
       - 'src/codeaudit/infrastructure/registered_approval.py'
       - 'tests/test_approval_trust.py'
+      - 'src/codeaudit/domain/trusted_signer.py'
+      - 'src/codeaudit/infrastructure/signed_approval.py'
+      - 'tests/test_signed_approval.py'
       - 'src/codeaudit/application/isolated_test_evidence.py'
       - 'tests/test_isolated_test_evidence.py'
       - 'config/stopped-probe-image.txt'

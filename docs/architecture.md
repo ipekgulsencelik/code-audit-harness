@@ -291,3 +291,7 @@ are future prerequisites.
 See [Phase 3.4C.1](isolated-preflight.md): a library-only registered-approval,
 private-staging and read-only prerequisite dry run with cleanup verification.
 It returns no mount path, consumes no approval and grants no runtime authority.
+
+### Phase 3.4B.4 — registered and signed approvals
+
+PR #50 verified the immutable approval pin registry with 487 tests on Python 3.11–3.13 and 18 successful CI jobs. The signed-approval adapter now binds a bounded manifest to a registered, active Ed25519 public key using a versioned domain-separated message, and separately requires an active approval pin and exact bundle matching. The static package remains dependency-free; a separate hash-locked CI profile installs the optional cryptography backend and checks advisories. CI run 48845842661 passed 498 tests without skips on all three supported Python versions and passed the multi-engine quality gate. The backend-absent test profile intentionally skips six cryptographic tests. No runtime authorization, durable replay prevention, protected registry provisioning or trusted clock implementation is provided. Registry identity is only as reliable as its independent provisioning. Fresh CI and review are required for subsequent changes.
