@@ -30,6 +30,34 @@ class EngineSelfAuditTest(unittest.TestCase):
         result = validate(self.document((finding,)), 0)
         self.assertEqual(result["findings_by_severity"], {"medium": 1})
 
+    def test_mixed_severities_aggregate_repeated_rules(self):
+        findings = tuple(Finding(rule, severity, "a.py", line, "issue", "review")
+                         for line, (rule, severity) in enumerate((
+                             ("RULE-B", Severity.CRITICAL), ("RULE-A", Severity.LOW),
+                             ("RULE-B", Severity.CRITICAL)), 1))
+        result = validate(self.document(findings), 1)
+        self.assertEqual(result["findings_by_rule"], {"RULE-A": 1, "RULE-B": 2})
+        self.assertEqual(result["findings_by_severity"], {"critical": 2, "low": 1})
+        self.assertFalse(result["quality_gate_passed"])
+
+    def test_boolean_exit_codes_rejected(self):
+        document = self.document()
+        with self.assertRaises(ValueError):
+            validate(document, False)
+        document["runs"][0]["invocations"][0]["exitCode"] = False
+        with self.assertRaises(ValueError):
+            validate(document, 0)
+
+    def test_multiple_runs_or_invocations_rejected(self):
+        document = self.document()
+        document["runs"] *= 2
+        with self.assertRaises(ValueError):
+            validate(document, 0)
+        document = self.document()
+        document["runs"][0]["invocations"] *= 2
+        with self.assertRaises(ValueError):
+            validate(document, 0)
+
     def test_missing_engine_rejected(self):
         for name in sorted(REQUIRED):
             with self.subTest(name=name), self.assertRaises(ValueError):
