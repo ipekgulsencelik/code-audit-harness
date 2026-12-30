@@ -13,23 +13,34 @@ MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
 MAX_MEMBERS = 10000
 
 
+def _member_path(name: str) -> PurePosixPath:
+    path = PurePosixPath(name)
+    if (not name or path.is_absolute() or ".." in path.parts
+            or str(path) != name or "\\" in name
+            or any(ord(ch) < 32 for ch in name) or not path.parts):
+        raise ValueError("Invalid source distribution member.")
+    return path
+
+
+def _validate_metadata(member: tarfile.TarInfo) -> None:
+    if (member.type not in (tarfile.REGTYPE, tarfile.AREGTYPE, tarfile.DIRTYPE)
+            or (member.isdir() and member.size != 0)
+            or member.mode & ~0o777
+            or set(member.pax_headers) - {"path", "mtime", "atime", "ctime", "uid", "gid",
+                                         "uname", "gname", "size"}
+            or member.size < 0):
+        raise ValueError("Invalid source distribution member.")
+
+
 def normalized_members(archive: tarfile.TarFile) -> list[tarfile.TarInfo]:
     members: list[tarfile.TarInfo] = []
     names: set[str] = set()
     roots: set[str] = set()
     total = 0
     for member in archive:
-        path = PurePosixPath(member.name)
-        if (not member.name or path.is_absolute() or ".." in path.parts
-                or str(path) != member.name or "\\" in member.name
-                or any(ord(ch) < 32 for ch in member.name)
-                or member.type not in (tarfile.REGTYPE, tarfile.AREGTYPE, tarfile.DIRTYPE)
-                or (member.isdir() and member.size != 0)
-                or member.mode & ~0o777
-                or set(member.pax_headers) - {"path", "mtime", "atime", "ctime", "uid", "gid",
-                                             "uname", "gname", "size"}
-                or member.name in names or member.size < 0
-                or not path.parts or len(members) >= MAX_MEMBERS):
+        path = _member_path(member.name)
+        _validate_metadata(member)
+        if member.name in names or len(members) >= MAX_MEMBERS:
             raise ValueError("Invalid source distribution member.")
         total += member.size
         if total > MAX_ARCHIVE_BYTES:
