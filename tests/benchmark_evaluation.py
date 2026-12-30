@@ -69,16 +69,24 @@ def metrics(expected, detected, size):
     return result
 
 
-def evaluate(rows, cases=CASES):
+def _validate_predictions(rows, cases):
     if type(rows) is not list or len(rows) != len(cases):
         raise ValueError("Expected a prediction row for every case")
     for row in rows:
         if (type(row) is not list or any(type(rule) is not str or not rule for rule in row)
                 or row != sorted(set(row))):
             raise ValueError("Expected sorted unique rule identifiers")
+
+
+def _rule_pairs(rows):
+    return {(i, rule) for i, row in enumerate(rows) for rule in row}
+
+
+def evaluate(rows, cases=CASES):
+    _validate_predictions(rows, cases)
     expected_rows = [sorted(labels) for _, _, labels in cases]
-    predicted = {(i, rule) for i, row in enumerate(rows) for rule in row}
-    labels = {(i, rule) for i, row in enumerate(expected_rows) for rule in row}
+    predicted = _rule_pairs(rows)
+    labels = _rule_pairs(expected_rows)
     rules = sorted(set().union(*expected_rows, *rows))
     per_rule = {rule: metrics({i for i, r in labels if r == rule},
                               {i for i, r in predicted if r == rule}, len(rows))
@@ -178,6 +186,18 @@ def measure(repeats, suite="core"):
     }
 
 
+def _performance_delta(current, previous):
+    if any(previous.get(k) != current[k] for k in ("python", "platform", "machine", "repeats")):
+        return None
+    performance = {}
+    for key in ("median_ms", "peak_python_bytes"):
+        before = previous.get(key)
+        if isinstance(before, bool) or not isinstance(before, (int, float)) or not 0 <= before < math.inf:
+            raise ValueError("Invalid baseline measurement")
+        performance[key] = current[key] - before
+    return performance
+
+
 def compare(current, previous):
     if not isinstance(previous, dict) or any(previous.get(k) != current[k]
                                              for k in ("schema", "corpus_sha256")):
@@ -189,14 +209,7 @@ def compare(current, previous):
     for key, value in current["micro"].items():
         before = old["micro"][key]
         delta[key] = value - before if value is not None and before is not None else None
-    performance = None
-    if all(previous.get(k) == current[k] for k in ("python", "platform", "machine", "repeats")):
-        performance = {}
-        for key in ("median_ms", "peak_python_bytes"):
-            before = previous.get(key)
-            if isinstance(before, bool) or not isinstance(before, (int, float)) or not 0 <= before < math.inf:
-                raise ValueError("Invalid baseline measurement")
-            performance[key] = current[key] - before
+    performance = _performance_delta(current, previous)
     return {"micro": delta, "performance": performance,
             "changed_cases": [i for i, (a, b) in enumerate(
                 zip(previous["predictions"], current["predictions"]), 1) if a != b]}
