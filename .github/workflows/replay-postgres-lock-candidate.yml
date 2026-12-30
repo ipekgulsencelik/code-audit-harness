@@ -1,0 +1,44 @@
+name: PostgreSQL replay lock candidate
+on:
+  push:
+    branches:
+      - security/persistent-replay-ledger
+    paths:
+      - 'requirements/replay-postgres-roots.txt'
+      - '.github/workflows/replay-postgres-lock-candidate.yml'
+      - 'scripts/generate_dependency_lock.py'
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Resolve and render candidate
+        run: |
+          set -euo pipefail
+          python -m pip --isolated install --dry-run --ignore-installed --only-binary=:all: --index-url https://pypi.org/simple --report "$RUNNER_TEMP/replay-postgres-report.json" -r requirements/replay-postgres-roots.txt
+          python -m scripts.generate_dependency_lock --roots-file requirements/replay-postgres-roots.txt --report "$RUNNER_TEMP/replay-postgres-report.json" --python-version "${{ matrix.python-version }}" | tee "$RUNNER_TEMP/replay-postgres-lock.txt"
+      - name: Verify clean hash-checked installation
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/replay-postgres-venv"
+          "$RUNNER_TEMP/replay-postgres-venv/bin/python" -m pip --isolated install --ignore-installed --only-binary=:all: --require-hashes --index-url https://pypi.org/simple -r "$RUNNER_TEMP/replay-postgres-lock.txt"
+          "$RUNNER_TEMP/replay-postgres-venv/bin/python" -m pip check
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: replay-postgres-lock-py${{ matrix.python-version }}
+          path: |
+            ${{ runner.temp }}/replay-postgres-lock.txt
+            ${{ runner.temp }}/replay-postgres-report.json
+          if-no-files-found: error

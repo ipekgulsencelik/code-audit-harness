@@ -1,0 +1,79 @@
+# Production replay authority admission policy (proposed, not implemented)
+
+Status: release blocker for any runtime authorization. No currently exposed
+adapter establishes production admission. The single-node and two-instance
+fixtures are test evidence, not independent-failure-domain certification.
+
+## Required invariants
+
+- One independently provisioned authority namespace across all workers.
+  Restore, recreation, reconfiguration or namespace changes must not permit
+  a previously consumed manifest to become available again.
+- Worker credentials grant only reservation INSERT and digest SELECT.
+  Owners, replication identities and failover controllers are separate.
+- TLS server identity and channel binding are verified; credential and CA
+  rotation is controlled by the deployment rather than audited repositories.
+- The current primary has a trusted, exclusive writer epoch. External
+  fencing prevents an old primary from accepting writes before promotion.
+  DNS changes, connection failure and pg_is_in_recovery alone are not fencing.
+- The authority requires durable WAL on the primary and designated standby
+  in separate failure domains. No automatic asynchronous downgrade.
+- A successful local commit is not sufficient proof of remote durability.
+  Cancellation, timeout, lost response or uncertain replication evidence
+  denies admission. A reservation may remain consumed.
+
+## Admission and transition rules
+
+| State | New reservations for runtime admission |
+| --- | --- |
+| Unknown or unverified deployment | Deny |
+| Healthy, fenced primary and verified redundant durability | Eligible for additional approval checks only |
+| Standby absent, stale, unknown or replication degraded | Deny |
+| Primary ownership uncertain or partition detected | Deny |
+| Promotion or restore in progress | Deny |
+| Promoted primary without restored redundancy | Deny |
+| Ambiguous commit, storage rollback, or continuity uncertain | Deny; quarantine namespace |
+
+Health observations are advisory, not an atomic commit guarantee.
+A future implementation must bind the reservation, active writer epoch and
+durability evidence. It must fail closed if the evidence is missing or
+inconsistent. Merely querying pg_stat_replication before INSERT is inadequate
+because topology may change between check and commit.
+
+## Recovery and failover runbook requirements
+
+1. Disable admission across all workers through a trusted control plane.
+2. Establish exclusive fencing of the old primary; an unreachable host alone
+   is not evidence. Do not promote if fencing cannot be demonstrated.
+3. Verify candidate timeline, WAL durability and continuity against an
+   independently protected record of acknowledged reservations. Do not infer
+   continuity just from a responsive SQL server.
+4. Promote the approved candidate and provision independent redundancy;
+   verify the required synchronous policy and distinct failure domains.
+5. Reconcile uncertain reservations as consumed, not reusable. If continuity
+   cannot be proven, quarantine the authority namespace; do not silently
+   replace it with a fresh empty database.
+6. Obtain independent review of recovery evidence before re-enabling admission.
+   A recovery operator cannot override signed approval and bundle checks.
+
+## Release acceptance evidence
+
+- Network partition and stale primary tests with enforced fencing.
+- Replica disconnect before, during and after commit; no positive admission
+  on ambiguous commit or degraded redundancy.
+- Acknowledged reservation survives promotion on independent hosts; duplicate
+  remains denied, while a distinct approved manifest is accepted.
+- Backup restoration with intentionally missing claims quarantines namespace.
+- Credential/CA rotation and role inheritance checks; no delete/update/DDL.
+- Bounded network calls and resource limits; no retry after ambiguous commit.
+- Reviewed deployment, independently protected continuity evidence and
+  operator runbook; native library and platform vulnerability inventory.
+
+The current PostgreSQL adapter uses synchronous_commit=on but does not prove
+this policy, enforce external fencing, or bind a trusted durability receipt.
+It must not be wired to runtime authority until these prerequisites are
+implemented and verified.
+
+References:
+- https://www.postgresql.org/docs/current/runtime-config-replication.html
+- https://www.postgresql.org/docs/current/warm-standby.html
