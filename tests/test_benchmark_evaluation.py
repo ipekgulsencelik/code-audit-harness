@@ -49,6 +49,19 @@ class EvaluationTest(unittest.TestCase):
         self.assertEqual(result["by_rule"]["EXTRA"]["fp"], 1)
         self.assertEqual([row["case"] for row in result["mismatches"]], [1, 2])
 
+    def test_invalid_prediction_rows(self):
+        for row in (["B", "A"], ["A", "A"], [""], [1], ("A",)):
+            with self.subTest(row=row), self.assertRaisesRegex(ValueError, "sorted unique"):
+                bench.evaluate([row], bench.CASES[:1])
+
+    def test_measurements_checked_only_for_matching_environments(self):
+        for value in (True, float("inf"), None):
+            before = dict(self.current, median_ms=value)
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "baseline measurement"):
+                bench.compare(self.current, before)
+            before["machine"] = "different"
+            self.assertIsNone(bench.compare(self.current, before)["performance"])
+
     def test_comparison_recomputes_metrics(self):
         before = dict(self.current, predictions=[[]] + bench.EXPECTED[1:], micro={})
         delta = bench.compare(self.current, before)
