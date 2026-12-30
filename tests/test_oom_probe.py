@@ -88,7 +88,8 @@ class OOMProbeTest(unittest.TestCase):
         malformed[0]["State"]["OOMKilled"] = 0
         for documents, expected in (
             ([self.evidence()], True), ([pending, self.evidence()], True),
-            ([pending] * 3, False), ([invalid], False), ([pending, invalid], False),
+            ([pending] * 4 + [self.evidence()], True), ([pending] * 5, False),
+            ([invalid], False), ([pending, invalid], False),
             ([malformed], False),
         ):
             with self.subTest(documents=documents), tempfile.TemporaryDirectory() as directory:
@@ -102,6 +103,36 @@ class OOMProbeTest(unittest.TestCase):
                     self.assertEqual(sleep.call_count, len(documents) - 1)
                     for call in invoke.call_args_list:
                         self.assertEqual(call.args, (("container", "inspect", CID),))
+
+    def test_pending_flag_has_bounded_inspect_only_window(self):
+        row = self.evidence()
+        row[0]["State"]["OOMKilled"] = False
+        with tempfile.TemporaryDirectory() as directory:
+            probe = _OOMProbe(Path(directory))
+            probe._identity, probe._image_id, probe._name = CID, IMAGE_ID, NAME
+            with patch(TRANSPORT, return_value=json.dumps(row).encode()) as invoke, patch(
+                    "scripts.verify_oom_probe.time.sleep") as sleep:
+                self.assertFalse(probe.oom_exited(CID))
+                self.assertEqual(probe.observation, "oom-flag-false")
+                self.assertEqual(invoke.call_count, 5)
+                self.assertEqual([call.args[0] for call in sleep.call_args_list], [0.1, 0.3, 0.6, 1.0])
+                for call in invoke.call_args_list[1:]:
+                    self.assertEqual(call.args, (("container", "inspect", CID),))
+                    self.assertEqual(call.kwargs, {"timeout": 2})
+
+    def test_transport_error_after_pending_flag_stops_inspection(self):
+        row = self.evidence()
+        row[0]["State"]["OOMKilled"] = False
+        with tempfile.TemporaryDirectory() as directory:
+            probe = _OOMProbe(Path(directory))
+            probe._identity, probe._image_id, probe._name = CID, IMAGE_ID, NAME
+            responses = [json.dumps(row).encode(), DockerTransportError("timeout")]
+            with patch(TRANSPORT, side_effect=responses) as invoke, patch(
+                    "scripts.verify_oom_probe.time.sleep"):
+                with self.assertRaises(DockerTransportError):
+                    probe.oom_exited(CID)
+                self.assertEqual(invoke.call_count, 2)
+                self.assertEqual(probe.observation, "inspection-error")
 
     def test_failed_inspection_is_not_retried(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -216,3 +247,13 @@ class OOMProbeTest(unittest.TestCase):
             self.assertTrue(result["discard_worker_required"])
             probe.remove.assert_called_once_with(CID)
             probe.absent.assert_called_once_with(CID)
+
+    def test_allocation_pacing_stays_inside_deadline(self):
+        tree = ast.parse(OOM_CODE)
+        loop, = [node for node in tree.body if isinstance(node, ast.For)]
+        self.assertEqual(ast.unparse(loop.iter), "range(20)")
+        pause, guard, allocation = loop.body
+        self.assertEqual(ast.unparse(pause), "time.sleep(0.05)")
+        self.assertIsInstance(guard, ast.If)
+        self.assertIn("time.monotonic() >= deadline", ast.unparse(guard))
+        self.assertIn("blocks.append(", ast.unparse(allocation))
