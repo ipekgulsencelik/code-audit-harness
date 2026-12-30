@@ -47,6 +47,21 @@ def connect_postgres(
     Missing drivers, invalid credentials or connection failures raise;
     the replay authority adapter denies the reservation on exceptions.
     """
+    return _connect(config, password=password, target="read-write")
+
+
+def connect_postgres_monitor(
+    config: PostgresConnectionConfig, *, password: str, standby: bool,
+) -> ReservationConnection:
+    """Separate monitoring connection; never used as a reservation fallback."""
+    if type(standby) is not bool:
+        raise ValueError("Invalid expected monitor role.")
+    return _connect(config, password=password, target="standby" if standby else "primary")
+
+
+def _connect(
+    config: PostgresConnectionConfig, *, password: str, target: str,
+) -> ReservationConnection:
     if type(config) is not PostgresConnectionConfig:
         raise ValueError("Invalid connection configuration.")
     if type(password) is not str or not password or "\x00" in password:
@@ -63,7 +78,7 @@ def connect_postgres(
         sslrootcert=str(config.ca_certificate),
         gssencmode="disable",
         channel_binding="require",
-        target_session_attrs="read-write",
+        target_session_attrs=target,
         connect_timeout=5,
         autocommit=False,
     ))

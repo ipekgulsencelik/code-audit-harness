@@ -16,6 +16,7 @@ on:
       - security/approval-trust-store
       - security/signed-run-approval
       - security/persistent-replay-ledger
+      - security/protected-trust-provisioning
   pull_request:
     paths:
       - 'scripts/runtime_probe_fixture.py'
@@ -48,6 +49,32 @@ on:
       - 'tests/test_postgres_replay_authority.py'
       - 'src/codeaudit/infrastructure/postgres_connection.py'
       - 'tests/test_postgres_connection.py'
+      - 'src/codeaudit/infrastructure/trust_snapshot.py'
+      - 'src/codeaudit/domain/trust_anchor.py'
+      - 'src/codeaudit/domain/trust_witness.py'
+      - 'src/codeaudit/domain/trusted_time.py'
+      - 'src/codeaudit/infrastructure/guarded_clock.py'
+      - 'src/codeaudit/infrastructure/signed_time_source.py'
+      - 'src/codeaudit/infrastructure/temporal_approval.py'
+      - 'src/codeaudit/infrastructure/runtime_pre_admission.py'
+      - 'src/codeaudit/infrastructure/postgres_bound_reservation.py'
+      - 'tests/test_postgres_bound_reservation.py'
+      - 'tests/integration/test_postgres_bound_live.py'
+      - 'tests/test_runtime_pre_admission.py'
+      - 'tests/test_temporal_approval.py'
+      - 'src/codeaudit/infrastructure/tls_time_transport.py'
+      - 'tests/test_tls_time_transport.py'
+      - 'tests/integration/test_tls_time_live.py'
+      - 'tests/test_signed_time_source.py'
+      - 'tests/test_guarded_clock.py'
+      - 'src/codeaudit/infrastructure/witnessed_trust.py'
+      - 'tests/test_witnessed_trust.py'
+      - 'src/codeaudit/application/witnessed_rotation.py'
+      - 'tests/test_witnessed_rotation.py'
+      - 'src/codeaudit/infrastructure/postgres_trust_authority.py'
+      - 'tests/test_postgres_trust_authority.py'
+      - 'deploy/trust-authority/**'
+      - 'tests/test_trust_snapshot.py'
       - 'scripts/verify_postgres_replay.sh'
       - 'tests/integration/test_postgres_*.py'
       - 'requirements/replay-postgres-*.txt'
