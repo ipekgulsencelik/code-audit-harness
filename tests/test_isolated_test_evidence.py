@@ -126,6 +126,20 @@ class IsolatedTestEvidenceTest(unittest.TestCase):
         row = replace(self.evidence(), passed=2, failed=1, exit_code=0)
         self.assertEqual(assess_test_evidence(self.request(), row).reason, "exit-code-mismatch")
 
+    def test_safety_checks_precede_case_and_exit_checks(self):
+        row = replace(self.evidence(), cleanup_verified=False, passed=0, exit_code=1)
+        self.assertEqual(assess_test_evidence(self.request(), row).reason, "safety-evidence-incomplete")
+
+    def test_inventory_and_skips_precede_failure_verdict(self):
+        row = replace(self.evidence(), passed=0, skipped=1, failed=1, exit_code=0)
+        self.assertEqual(assess_test_evidence(self.request(), row).reason, "case-inventory-mismatch")
+        complete = replace(row, passed=1)
+        self.assertEqual(assess_test_evidence(self.request(), complete).reason, "skipped-cases")
+
+    def test_boolean_exit_code_cannot_confirm_failure(self):
+        row = replace(self.evidence(), passed=2, errors=1, exit_code=True)
+        self.assertEqual(assess_test_evidence(self.request(), row).reason, "exit-code-mismatch")
+
     def test_untyped_report_rejected(self):
         values: tuple[object, ...] = (None, {}, True, "reported-pass")
         for value in values:

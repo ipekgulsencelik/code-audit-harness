@@ -32,7 +32,11 @@ def assess_test_evidence(request: IsolatedTestRequest,
                 evidence.deadline_verified, evidence.output_bounded, evidence.cleanup_verified)
     if not all(value is True for value in controls):
         return _incomplete("safety-evidence-incomplete")
-    if not _counts_valid(evidence, request.expected_cases):
+    return _assess_case_results(evidence, request.expected_cases)
+
+
+def _assess_case_results(evidence: IsolatedTestEvidence, expected_cases: int) -> TestEvidenceAssessment:
+    if not _counts_valid(evidence, expected_cases):
         return _incomplete("case-inventory-mismatch")
     if evidence.skipped:
         return _incomplete("skipped-cases")
