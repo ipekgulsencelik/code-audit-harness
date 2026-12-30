@@ -2,10 +2,10 @@
   "version": 1,
   "profiles": {
     "evidence": {
-      "plan": "80bbb5d67b3cd6361c48220ed694b6d59062352e266b43b6a274267d41e86a89",
+      "plan": "171977b35844289de54be20835f4d47e64675afb69f912b0c614c75fd5f5290b",
       "total": 52,
       "survivors": [
-        22
+        25
       ]
     },
     "budget": {
@@ -29,7 +29,7 @@
       "survivors": []
     },
     "quality": {
-      "plan": "3866086a24cd1dbca2852e55e385fdd7acab626105f850e0efe53e017ecf5402",
+      "plan": "a2a7baccdf17883a6ae368a41050017e54e814f2d7815da56f4fde8a51ba6d6a",
       "total": 7,
       "survivors": []
     }

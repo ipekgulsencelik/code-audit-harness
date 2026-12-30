@@ -45,16 +45,20 @@ def exact_roots(requirements: list[str]) -> dict[str, str]:
     return pins
 
 
+def _validate_wheel_url(value: str) -> None:
+    url = urlsplit(value)
+    if (url.scheme != "https" or url.netloc != "files.pythonhosted.org"
+            or not url.path.startswith("/packages/") or not url.path.endswith(".whl")
+            or url.query or url.fragment):
+        raise ValueError("Expected a PyPI-hosted wheel.")
+
+
 def wheel_hash(item: dict) -> str:
     """Accept only hashed, non-yanked PyPI wheels, not direct URL inputs."""
     if item.get("is_direct") is not False or item.get("is_yanked") is not False:
         raise ValueError("Direct or yanked artifact.")
     info = item["download_info"]
-    url = urlsplit(info["url"])
-    if (url.scheme != "https" or url.netloc != "files.pythonhosted.org"
-            or not url.path.startswith("/packages/") or not url.path.endswith(".whl")
-            or url.query or url.fragment):
-        raise ValueError("Expected a PyPI-hosted wheel.")
+    _validate_wheel_url(info["url"])
     digest = info["archive_info"]["hashes"]["sha256"]
     if not isinstance(digest, str) or not SHA256.fullmatch(digest):
         raise ValueError("Invalid artifact digest.")
@@ -71,6 +75,15 @@ def validate_platform(document: dict, python_version: str) -> None:
         raise ValueError("Report platform does not match lock target.")
 
 
+def _package_pin(metadata: dict) -> tuple[str, str]:
+    name, version = metadata["name"], metadata["version"]
+    if not isinstance(name, str) or not NAME.fullmatch(name):
+        raise ValueError("Invalid package name.")
+    if not isinstance(version, str) or not VERSION.fullmatch(version):
+        raise ValueError("Invalid package version.")
+    return canonical(name), version
+
+
 def render_lock(document: dict, expected: dict[str, str], python_version: str) -> str:
     validate_platform(document, python_version)
     rows = document["install"]
@@ -79,13 +92,7 @@ def render_lock(document: dict, expected: dict[str, str], python_version: str) -
     pins: dict[str, tuple[str, str]] = {}
     direct: dict[str, str] = {}
     for item in rows:
-        metadata = item["metadata"]
-        name, version = metadata["name"], metadata["version"]
-        if not isinstance(name, str) or not NAME.fullmatch(name):
-            raise ValueError("Invalid package name.")
-        if not isinstance(version, str) or not VERSION.fullmatch(version):
-            raise ValueError("Invalid package version.")
-        key = canonical(name)
+        key, version = _package_pin(item["metadata"])
         if key in pins:
             raise ValueError("Duplicate package.")
         pins[key] = (version, wheel_hash(item))
@@ -109,6 +116,17 @@ def read_report(path: Path) -> dict:
     return json.loads(payload)
 
 
+def _load_roots(project: Path, roots_file: Path | None) -> dict[str, str]:
+    if roots_file is None:
+        with project.open("rb") as stream:
+            return roots(tomllib.load(stream))
+    with roots_file.open("rb") as stream:
+        raw = stream.read(128_001)
+    if len(raw) > 128_000:
+        raise ValueError("Root profile exceeds size limit.")
+    return exact_roots(raw.decode("utf-8").splitlines())
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, default=Path("pyproject.toml"))
@@ -118,15 +136,7 @@ def main() -> int:
     parser.add_argument("--python-version")
     args = parser.parse_args()
     try:
-        if args.roots_file is None:
-            with args.project.open("rb") as stream:
-                expected = roots(tomllib.load(stream))
-        else:
-            with args.roots_file.open("rb") as stream:
-                raw = stream.read(128_001)
-            if len(raw) > 128_000:
-                raise ValueError("Root profile exceeds size limit.")
-            expected = exact_roots(raw.decode("utf-8").splitlines())
+        expected = _load_roots(args.project, args.roots_file)
         if args.roots and args.report is None and args.python_version is None:
             output = "".join(f"{name}=={version}\n" for name, version in sorted(expected.items()))
         elif not args.roots and args.report is not None and args.python_version is not None:

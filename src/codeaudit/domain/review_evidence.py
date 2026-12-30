@@ -83,16 +83,43 @@ def validate_review_request(request: object) -> ReviewRequest:
     total = request.excluded
     previous = ""
     for row in request.evidence:
-        if (type(row) is not ReviewEvidence or type(row.rule) is not str
-                or len(row.rule) > 8 or row.rule not in _REVIEW_SEVERITIES or row.rule <= previous
-                or row.severity is not _REVIEW_SEVERITIES[row.rule]
-                or type(row.count) is not int or not 1 <= row.count <= MAX_REVIEW_FINDINGS):
-            raise ValueError("Invalid review evidence.")
+        _validate_evidence_row(row, previous)
         previous = row.rule
         total += row.count
     if total > MAX_REVIEW_FINDINGS:
         raise ValueError("Review evidence exceeds bounds.")
     return request
+
+
+def _validate_evidence_row(row: ReviewEvidence, previous: str) -> None:
+    if (type(row) is not ReviewEvidence or type(row.rule) is not str
+            or len(row.rule) > 8 or row.rule not in _REVIEW_SEVERITIES or row.rule <= previous
+            or row.severity is not _REVIEW_SEVERITIES[row.rule]
+            or type(row.count) is not int or not 1 <= row.count <= MAX_REVIEW_FINDINGS):
+        raise ValueError("Invalid review evidence.")
+
+
+def _response_order(request: ReviewRequest, response: object) -> object:
+    if type(response) is not dict or set(response) != {
+        "schema_version", "request_digest", "rule_order",
+    }:
+        raise ValueError("Invalid review response.")
+    if (type(response["schema_version"]) is not int or response["schema_version"] != 1
+            or type(response["request_digest"]) is not str
+            or response["request_digest"] != request.digest):
+        raise ValueError("Review response does not match request.")
+    return response["rule_order"]
+
+
+def _ordered_rows(request: ReviewRequest, order: object) -> tuple[ReviewEvidence, ...]:
+    known = {row.rule: row for row in request.evidence}
+    if type(order) is not list or len(order) != len(known):
+        raise ValueError("Invalid review order.")
+    if any(type(code) is not str or code not in known for code in order):
+        raise ValueError("Unknown review rule.")
+    if len(set(order)) != len(known):
+        raise ValueError("Duplicate review rule.")
+    return tuple(known[code] for code in order)
 
 
 def validate_review_order(request: ReviewRequest, response: object) -> tuple[ReviewEvidence, ...]:
@@ -102,23 +129,8 @@ def validate_review_order(request: ReviewRequest, response: object) -> tuple[Rev
     untrusted response. The digest correlates content; it is not authentication.
     No free text, new findings, patches or gate decisions are accepted.
     """
-    if type(response) is not dict or set(response) != {
-        "schema_version", "request_digest", "rule_order",
-    }:
-        raise ValueError("Invalid review response.")
-    if (type(response["schema_version"]) is not int or response["schema_version"] != 1
-            or type(response["request_digest"]) is not str
-            or response["request_digest"] != request.digest):
-        raise ValueError("Review response does not match request.")
-    order = response["rule_order"]
-    known = {row.rule: row for row in request.evidence}
-    if type(order) is not list or len(order) != len(known):
-        raise ValueError("Invalid review order.")
-    if any(type(code) is not str or code not in known for code in order):
-        raise ValueError("Unknown review rule.")
-    if len(set(order)) != len(known):
-        raise ValueError("Duplicate review rule.")
-    rows = tuple(known[code] for code in order)
+    order = _response_order(request, response)
+    rows = _ordered_rows(request, order)
     if any(first.severity < second.severity for first, second in zip(rows, rows[1:])):
         raise ValueError("Review order violates severity priority.")
     return rows

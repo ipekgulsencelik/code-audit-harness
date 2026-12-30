@@ -69,23 +69,28 @@ def imports_in(node, path):
     return []
 
 
+def _equal_constants(left: ast.expr, right: ast.expr) -> bool:
+    return isinstance(left, ast.Constant) and isinstance(right, ast.Constant) and left.value == right.value
+
+
+def _constant_test(test: ast.expr) -> bool:
+    if isinstance(test, ast.Constant):
+        return bool(test.value)
+    return (isinstance(test, ast.Compare) and len(test.ops) == 1
+            and isinstance(test.ops[0], ast.Eq)
+            and _equal_constants(test.left, test.comparators[0]))
+
+
 def constant_assertion(node):
     """Whether a node is an always-true assertion (``assert True``, ``assertEqual(1, 1)``)."""
     if isinstance(node, ast.Assert):
-        test = node.test
-        if isinstance(test, ast.Constant):
-            return bool(test.value)
-        if isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], ast.Eq):
-            right = test.comparators[0]
-            return (isinstance(test.left, ast.Constant) and isinstance(right, ast.Constant)
-                    and test.left.value == right.value)
-    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-        if node.func.attr == "assertTrue" and len(node.args) == 1:
-            return isinstance(node.args[0], ast.Constant) and bool(node.args[0].value)
-        if node.func.attr == "assertEqual" and len(node.args) == 2:
-            left, right = node.args
-            return (isinstance(left, ast.Constant) and isinstance(right, ast.Constant)
-                    and left.value == right.value)
+        return _constant_test(node.test)
+    if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+        return False
+    if node.func.attr == "assertTrue" and len(node.args) == 1:
+        return isinstance(node.args[0], ast.Constant) and bool(node.args[0].value)
+    if node.func.attr == "assertEqual" and len(node.args) == 2:
+        return _equal_constants(node.args[0], node.args[1])
     return False
 
 
@@ -194,7 +199,10 @@ def _discarded_exception_context(node: ast.AST) -> bool:
     shape = _EXCEPTION_CONTEXTS.get((func.value.id, func.attr))
     if shape is None:
         return False
-    arity, keywords = shape
+    return _matches_context_arguments(call, *shape)
+
+
+def _matches_context_arguments(call: ast.Call, arity: int, keywords: frozenset[str]) -> bool:
     return (len(call.args) == arity and not any(isinstance(arg, ast.Starred) for arg in call.args)
             and all(kw.arg is not None and kw.arg in keywords for kw in call.keywords))
 
@@ -247,21 +255,26 @@ def _handler_check(statement: ast.stmt) -> bool:
     return False
 
 
+def _is_test_operation(value: ast.expr) -> bool:
+    """Exclude assertion and failure calls from operations expected to raise."""
+    operation = value.value if isinstance(value, ast.Await) else value
+    if not isinstance(operation, ast.Call):
+        return False
+    func = operation.func
+    if not isinstance(func, (ast.Name, ast.Attribute)):
+        return True
+    name = func.id if isinstance(func, ast.Name) else func.attr
+    return name not in {"fail", "raises"} and name not in _CASE_ASSERTIONS and name not in _MOCK_ASSERTIONS
+
+
 def _unguarded_exception_test(node: ast.stmt) -> bool:
     """A single operation may return normally without reaching the handler."""
     if not isinstance(node, ast.Try) or node.orelse or node.finalbody:
         return False
     if len(node.handlers) != 1 or len(node.body) != 1 or not isinstance(node.body[0], ast.Expr):
         return False
-    value = node.body[0].value
-    operation = value.value if isinstance(value, ast.Await) else value
-    if not isinstance(operation, ast.Call):
+    if not _is_test_operation(node.body[0].value):
         return False
-    func = operation.func
-    if isinstance(func, (ast.Name, ast.Attribute)):
-        name = func.id if isinstance(func, ast.Name) else func.attr
-        if name in {"fail", "raises"} or name in _CASE_ASSERTIONS or name in _MOCK_ASSERTIONS:
-            return False
     handler = node.handlers[0]
     return handler.type is not None and all(_handler_check(stmt) for stmt in handler.body)
 
@@ -775,23 +788,29 @@ def interface_base(base):
             and base.value.id in {"typing", "typing_extensions"})
 
 
+def _self_members(method):
+    """Direct self attributes used by an undecorated instance method."""
+    positional = method.args.posonlyargs + method.args.args
+    if method.decorator_list or not positional or positional[0].arg != "self":
+        return set()
+    return {node.attr for node in local_nodes(method)
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+            and node.value.id == "self"}
+
+
 def member_groups(methods):
     """Connected components of undecorated methods sharing self members."""
     owners: dict[str, ast.AST] = {}
     links: dict[ast.AST, set[ast.AST]] = {}
     for method in methods:
-        positional = method.args.posonlyargs + method.args.args
-        if method.decorator_list or not positional or positional[0].arg != "self":
+        members = _self_members(method)
+        if not members:
             continue
-        members = {node.attr for node in local_nodes(method)
-                   if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
-                   and node.value.id == "self"}
-        if members:
-            links[method] = set()
-            for name in members | {method.name}:
-                other = owners.setdefault(name, method)
-                links[method].add(other)
-                links[other].add(method)
+        links[method] = set()
+        for name in members | {method.name}:
+            other = owners.setdefault(name, method)
+            links[method].add(other)
+            links[other].add(method)
     unseen = set(links)
     while unseen:
         pending = [unseen.pop()]
@@ -804,9 +823,13 @@ def member_groups(methods):
         yield size
 
 
+def _direct_methods(cls):
+    """Include async and private methods, but exclude nested functions."""
+    return (node for node in cls.body if isinstance(node, FUNCTIONS))
+
+
 def class_violations(cls):
-    methods = [node for node in cls.body if isinstance(node, FUNCTIONS)
-               and not node.name.startswith("_")]
+    methods = [node for node in _direct_methods(cls) if not node.name.startswith("_")]
     if any(interface_base(base) for base in cls.bases):
         width = len({m.name for m in methods})
         if width > 7:
@@ -822,7 +845,7 @@ def maintainability_violations(tree, path, is_test_file):
     if is_test_file:
         return
     methods = {item for cls in ast.walk(tree) if isinstance(cls, ast.ClassDef)
-               for item in cls.body if isinstance(item, FUNCTIONS)}
+               for item in _direct_methods(cls)}
     for node in ast.walk(tree):
         if isinstance(node, ast.ClassDef):
             yield from class_violations(node)

@@ -31,6 +31,18 @@ class DependencyLockAdoptionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_lock(row + "\n" + row, {"example": "1.2"})
 
+    def test_inventory_limit_counts_only_pins(self):
+        rows = [f"pkg{i}==1 --hash=sha256:{DIGEST}" for i in range(501)]
+        expected = {"pkg0": "1"}
+        content = "# generated\n\n" + "\n".join(rows[:500])
+        self.assertEqual(len(validate_lock(content, expected)), 500)
+        with self.assertRaisesRegex(ValueError, "oversized inventory"):
+            validate_lock(content + "\n" + rows[500], expected)
+
+    def test_empty_direct_requirements_rejected(self):
+        with self.assertRaisesRegex(ValueError, "required direct pins"):
+            validate_lock(f"example==1.2 --hash=sha256:{DIGEST}", {})
+
     def test_direct_pin_drift_rejected(self):
         with self.assertRaises(ValueError):
             validate_lock(f"example==1.2 --hash=sha256:{DIGEST}", {"example": "2.0"})

@@ -5,6 +5,7 @@ from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from scripts.normalize_sdist import normalize
 
@@ -62,6 +63,31 @@ class NormalizeSdistTest(unittest.TestCase):
         normalize(self.a, self.first, 100)
         normalize(self.b, self.second, 100)
         self.assertNotEqual(self.first.read_bytes(), self.second.read_bytes())
+
+    def test_member_limit_includes_directories(self):
+        rows = [("pkg", b"", tarfile.DIRTYPE), ("pkg/a", b"a", tarfile.REGTYPE)]
+        self.archive(self.a, rows, 10)
+        with patch("scripts.normalize_sdist.MAX_MEMBERS", 2):
+            normalize(self.a, self.first, 100)
+        with patch("scripts.normalize_sdist.MAX_MEMBERS", 1):
+            with self.assertRaisesRegex(ValueError, "Invalid source distribution member"):
+                normalize(self.a, self.second, 100)
+        self.assertFalse(self.second.exists())
+
+    def test_reject_noncanonical_name(self):
+        self.archive(self.a, [("pkg//a.py", b"a", tarfile.REGTYPE)], 10)
+        with self.assertRaisesRegex(ValueError, "Invalid source distribution member"):
+            normalize(self.a, self.first, 100)
+        self.assertFalse(self.first.exists())
+
+    def test_reject_special_permission_bits(self):
+        with tarfile.open(self.a, "w:gz") as archive:
+            info = tarfile.TarInfo("pkg/a")
+            info.mode = 0o4755
+            archive.addfile(info)
+        with self.assertRaisesRegex(ValueError, "Invalid source distribution member"):
+            normalize(self.a, self.first, 100)
+        self.assertFalse(self.first.exists())
 
     def test_reject_traversal(self):
         self.archive(self.a, [("pkg/../escape.py", b"a", tarfile.REGTYPE)], 10)

@@ -59,17 +59,20 @@ _ARITHMETIC: dict[type[ast.operator], tuple[str, str]] = {
 }
 
 
+def _skip_arithmetic_operand(operand: ast.expr) -> bool:
+    """Skip obvious concatenation and repetition without inferring runtime types."""
+    if isinstance(operand, (ast.List, ast.Tuple, ast.JoinedStr)):
+        return True
+    return isinstance(operand, ast.Constant) and type(operand.value) not in (int, float, complex)
+
+
 def _arithmetic(node: ast.BinOp | ast.AugAssign, lines: list[bytes]) -> Mutation | None:
     left, right = (node.left, node.right) if isinstance(node, ast.BinOp) else (node.target, node.value)
     pair = _ARITHMETIC.get(type(node.op))
     if pair is None or left.end_lineno != right.lineno or left.end_col_offset is None:
         return None
-    # Avoid obvious concatenation and repetition. No runtime type inference.
-    for operand in (left, right):
-        if isinstance(operand, (ast.List, ast.Tuple, ast.JoinedStr)):
-            return None
-        if isinstance(operand, ast.Constant) and type(operand.value) not in (int, float, complex):
-            return None
+    if _skip_arithmetic_operand(left) or _skip_arithmetic_operand(right):
+        return None
     suffix = "=" if isinstance(node, ast.AugAssign) else ""
     old, new = pair[0] + suffix, pair[1] + suffix
     gap = lines[right.lineno - 1][left.end_col_offset:right.col_offset]
@@ -104,6 +107,20 @@ def _condition(test: ast.expr, source: bytes) -> Mutation:
     return Mutation(test.lineno, test.col_offset, segment, "not (" + segment + ")", "conditional")
 
 
+def _extended_sites(tree: ast.AST, lines: list[bytes], source: bytes) -> list[Mutation]:
+    sites: list[Mutation] = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.BinOp, ast.AugAssign)):
+            edit = _arithmetic(node, lines)
+            if edit is not None:
+                sites.append(edit)
+        elif isinstance(node, ast.BoolOp):
+            sites.extend(_logical(node, lines))
+        elif isinstance(node, (ast.If, ast.IfExp)):
+            sites.append(_condition(node.test, source))
+    return sites
+
+
 def plan(source: bytes, *, extended: bool = False, function: str | None = None) -> list[Mutation]:
     """Generate independent variants with byte offsets in the original UTF-8 source."""
     module = ast.parse(source)
@@ -116,15 +133,7 @@ def plan(source: bytes, *, extended: bool = False, function: str | None = None) 
     lines = source.splitlines(keepends=True)
     sites = _comparisons(tree, lines)
     if extended:
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.BinOp, ast.AugAssign)):
-                edit = _arithmetic(node, lines)
-                if edit is not None:
-                    sites.append(edit)
-            elif isinstance(node, ast.BoolOp):
-                sites.extend(_logical(node, lines))
-            elif isinstance(node, (ast.If, ast.IfExp)):
-                sites.append(_condition(node.test, source))
+        sites.extend(_extended_sites(tree, lines, source))
     if not 1 <= len(sites) <= LIMIT:
         raise ValueError("Expected 1 to 64 mutation sites")
     return sorted(sites, key=lambda site: (site.line, site.column, site.family))
@@ -223,34 +232,45 @@ def _summary(rows: list[dict[str, object]]) -> dict:
             "score": None if counts["error"] else counts["killed"] / len(rows)}
 
 
+def _require_baseline(baseline: dict) -> None:
+    if not baseline["ids"] or baseline["errors"] or baseline["failures"] or baseline["target_errors"]:
+        raise ValueError("A passing baseline is required")
+
+
+def _mutation_row(site: Mutation, result: dict) -> dict[str, object]:
+    detected = result["failures"] or result["target_errors"]
+    outcome = "error" if result["errors"] else "killed" if detected else "survived"
+    guard = site.family == "conditional"
+    return {"family": site.family, "line": site.line, "byte_column": site.column + 1,
+            "before": "condition" if guard else site.original,
+            "after": "not (condition)" if guard else site.replacement,
+            "outcome": outcome, "target_errors": result["target_errors"],
+            "failures": result["failures"], "errors": result["errors"]}
+
+
+def _family_summaries(rows: list[dict[str, object]], sites: list[Mutation]) -> dict:
+    return {family: _summary([row for row in rows if row["family"] == family])
+            for family in sorted({site.family for site in sites})}
+
+
 def evaluate(files: dict[str, bytes], *, extended: bool = False, name: str = "evidence") -> dict:
     profile = PROFILES[name]
     source = files[profile.target]
     sites = plan(source, extended=extended, function=profile.function)
     baseline = run_suite(files, name)
-    if not baseline["ids"] or baseline["errors"] or baseline["failures"] or baseline["target_errors"]:
-        raise ValueError("A passing baseline is required")
+    _require_baseline(baseline)
     rows: list[dict[str, object]] = []
     for site in sites:
         variant = site.apply(source)
         result = run_suite({**files, profile.target: variant}, name)
         if result["ids"] != baseline["ids"]:
             raise ValueError("Test selection changed")
-        detected = result["failures"] or result["target_errors"]
-        outcome = "error" if result["errors"] else "killed" if detected else "survived"
-        guard = site.family == "conditional"
-        rows.append({"family": site.family, "line": site.line, "byte_column": site.column + 1,
-                     "before": "condition" if guard else site.original,
-                     "after": "not (condition)" if guard else site.replacement,
-                     "outcome": outcome, "target_errors": result["target_errors"],
-                     "failures": result["failures"], "errors": result["errors"]})
-    groups = {family: _summary([row for row in rows if row["family"] == family])
-              for family in sorted({site.family for site in sites})}
+        rows.append(_mutation_row(site, result))
     report = {"schema_version": 2 if extended else 1, "target": profile.target, "tests": len(baseline["ids"]),
               "input_sha256": {path: sha256(files[path]).hexdigest() for path in profile.files},
               **_summary(rows), "mutations": rows}
     if extended:
-        report["by_family"] = groups
+        report["by_family"] = _family_summaries(rows, sites)
     else:
         for row in rows:
             del row["family"]
