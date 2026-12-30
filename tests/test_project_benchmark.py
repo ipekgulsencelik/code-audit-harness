@@ -34,6 +34,16 @@ class ProjectBenchmarkTest(unittest.TestCase):
             self.assertEqual(result["rule_counts"], {"REL002": 1})
             self.assertEqual(result["physical_lines"], 3)
 
+    def test_digest_uses_sorted_python_paths_and_raw_bytes(self) -> None:
+        with patch("scripts.benchmark_projects.distribution") as dist:
+            dist.return_value.files = [PackagePath("z.py"), PackagePath("data.txt"), PackagePath("a.py")]
+            sources = {"a.py": b"x = 1\n", "z.py": b"# coding: latin-1\ny = 'caf\xe9'\n"}
+            with patch.object(PackagePath, "read_binary", autospec=True,
+                              side_effect=lambda path: sources[path.as_posix()]):
+                result = benchmark("fixture", 1)
+            self.assertEqual(result["files"], 2)
+            self.assertEqual(result["sha256"], "249b9db70d6d1af97ae5e29ba0bab28538e134b370c61bf1e7eddd068ab5722c")
+
     def test_bad_inputs(self) -> None:
         with patch("scripts.benchmark_projects.distribution") as dist:
             for files in ([], [PackagePath("../outside.py")]):
