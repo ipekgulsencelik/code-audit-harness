@@ -7,7 +7,7 @@ Counts are observations without correctness labels. Timing excludes file I/O.
 import argparse
 from collections import Counter
 import hashlib
-from importlib.metadata import distribution
+from importlib.metadata import Distribution, distribution
 from io import BytesIO
 import json
 import tokenize
@@ -18,10 +18,7 @@ from time import perf_counter
 from codeaudit.domain.ast_rules import analyze_ast, default_strategies
 
 
-def benchmark(name: str, repeats: int) -> dict[str, object]:
-    if repeats < 1:
-        raise ValueError("At least one timed pass required")
-    dist = distribution(name)
+def _load_sources(dist: Distribution, name: str) -> tuple[list[tuple[str, str]], str]:
     paths = sorted(p for p in dist.files or () if p.suffix == ".py")
     if not paths:
         raise ValueError(f"No recorded Python sources for {name}")
@@ -34,7 +31,14 @@ def benchmark(name: str, repeats: int) -> dict[str, object]:
         digest.update(path.as_posix().encode() + b"\0" + hashlib.sha256(raw).digest())
         encoding, _ = tokenize.detect_encoding(BytesIO(raw).readline)
         sources.append((path.as_posix(), raw.decode(encoding)))
+    return sources, digest.hexdigest()
 
+
+def benchmark(name: str, repeats: int) -> dict[str, object]:
+    if repeats < 1:
+        raise ValueError("At least one timed pass required")
+    dist = distribution(name)
+    sources, source_digest = _load_sources(dist, name)
     strategies = default_strategies()
 
     def scan() -> Counter[str]:
@@ -54,7 +58,7 @@ def benchmark(name: str, repeats: int) -> dict[str, object]:
     seconds = median(elapsed)
     lines = sum(len(source.splitlines()) for _, source in sources)
     return {
-        "distribution": name, "version": dist.version, "sha256": digest.hexdigest(),
+        "distribution": name, "version": dist.version, "sha256": source_digest,
         "files": len(sources), "physical_lines": lines, "rule_counts": dict(baseline),
         "median_ms": round(seconds * 1000, 3), "lines_per_second": round(lines / seconds),
     }

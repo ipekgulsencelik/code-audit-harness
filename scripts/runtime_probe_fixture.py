@@ -212,8 +212,10 @@ result = {
     'memory_max': read(cgroup / 'memory.max').strip(),
     'swap_max': read(cgroup / 'memory.swap.max').strip(),
     'pids_max': read(cgroup / 'pids.max').strip(),
-    'cpu_behavior': cpu_behavior(),
+    # Measure PID capacity before CPU workers can inflate the initial task
+    # count. A transient extra task would consume the one rejection attempt.
     'pid_behavior': pid_behavior(),
+    'cpu_behavior': cpu_behavior(),
     'mounts': mounts,
     'root_write': denied_write('/var/tmp'),
     'workspace_write': denied_write('/workspace'),

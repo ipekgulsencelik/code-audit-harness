@@ -41,6 +41,39 @@ class InfrastructurePortTest(unittest.TestCase):
         self.assertEqual(report.findings[0].rule, "SEC001")
         self.assertEqual(report.head_commit, "head")
 
+    def test_unchanged_python_tree_requires_opt_in(self):
+        class Unchanged(FakeGit):
+            def tree(self, commit):
+                return {"a.py": ("100644", "blob", "same")}
+
+        for opt_in, expected in ((False, 2), (True, 0)):
+            with self.subTest(opt_in=opt_in):
+                report = audit_git(Path("unused"), "base", Severity.HIGH, False,
+                                   lambda root: Unchanged(), allow_no_python_changes=opt_in)
+                self.assertEqual(report.files_scanned, 0)
+                self.assertEqual(report.exit_code, expected)
+
+    def test_empty_diff_opt_in_does_not_allow_deletion(self):
+        class Deleted(FakeGit):
+            def tree(self, commit):
+                return {"a.py": ("100644", "blob", "old")} if commit == "base" else {}
+
+        report = audit_git(Path("unused"), "base", Severity.HIGH, False,
+                           lambda root: Deleted(), allow_no_python_changes=True)
+        self.assertEqual(report.exit_code, 2)
+        self.assertEqual(report.errors, ("No added or modified Python blobs were analyzed.",))
+
+    def test_empty_diff_opt_in_requires_readable_tree(self):
+        class Unreadable(FakeGit):
+            def tree(self, commit):
+                raise GitAuditError("unavailable")
+
+        report = audit_git(Path("unused"), "base", Severity.HIGH, False,
+                           lambda root: Unreadable(), allow_no_python_changes=True)
+        self.assertEqual(report.exit_code, 2)
+        self.assertIn("unavailable", report.errors)
+        self.assertIn("No added or modified Python blobs were analyzed.", report.errors)
+
     def test_git_reader_failure(self):
         def fail(root):
             raise GitAuditError("unavailable")

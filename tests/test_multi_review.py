@@ -264,3 +264,36 @@ class MultiReviewTest(unittest.TestCase):
         self.assertEqual(result.validated, ("model-0", "model-1"))
         self.assertEqual(result.ordered_evidence, ())
         self.assertEqual(third.requests, [])
+
+    def test_maximum_length_model_id_is_accepted(self):
+        plan = (ReviewTarget("a" * 32, TimedFake(self.clock)), ReviewTarget("b", TimedFake(self.clock)))
+        result = review_models(report(), plan, decode_review_response,
+                               self.clock, budget=self.budget, enabled=True)
+        self.assertEqual(result.validated, ("a" * 32, "b"))
+        self.assertEqual(result.status, MultiReviewStatus.COMPLETED)
+
+    def test_malformed_target_rejected_before_clock_read(self):
+        plan = (ReviewTarget("a", TimedFake(self.clock)), cast(ReviewTarget, object()))
+        result = review_models(report(), plan, decode_review_response,
+                               self.clock, budget=self.budget, enabled=True)
+        self.assertEqual(result.status, MultiReviewStatus.INVALID_PLAN)
+        self.assertEqual(self.clock.reads, 0)
+
+    def test_total_deadline_takes_priority_over_provider_failure(self):
+        first = TimedFake(self.clock, duration=300)
+        second = TimedFake(self.clock, duration=700, fail=True)
+        result = review_models(report(), targets(first, second), decode_review_response,
+                               self.clock, budget=self.budget, enabled=True)
+        self.assertEqual(second.timeouts, [700])
+        self.assertEqual(result.status, MultiReviewStatus.DEADLINE_EXHAUSTED)
+        self.assertEqual(result.validated, ("model-0",))
+        self.assertEqual(result.ordered_evidence, ())
+
+    def test_call_timeout_takes_priority_over_invalid_response(self):
+        first = TimedFake(self.clock, duration=800, raw=b"invalid")
+        second = TimedFake(self.clock)
+        result = review_models(report(), targets(first, second), decode_review_response,
+                               self.clock, budget=self.budget, enabled=True)
+        self.assertEqual(result.status, MultiReviewStatus.DEADLINE_EXHAUSTED)
+        self.assertEqual(result.validated, ())
+        self.assertEqual(second.requests, [])

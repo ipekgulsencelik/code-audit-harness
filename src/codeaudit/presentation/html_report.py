@@ -1,7 +1,7 @@
 """Render a self-contained audit with optional local history controls."""
 from collections import Counter
 
-from ..domain.history import History
+from ..domain.history import History, Run
 from ..domain.models import Finding, Report, Severity
 from . import dashboard_controls as controls
 from .mutation_summary import MutationSummary, render_mutations
@@ -48,6 +48,15 @@ def _bar(value: float | None, maximum: float, label: str) -> str:
             f'<i style="width:{width:.4f}%"></i></span><b>{label}</b></span>')
 
 
+def _trend_row(run: Run, peak: int, density: float) -> str:
+    day = _text(run.utc[:10])
+    total = run.total if run.complete else None
+    rate = run.total / run.files if run.complete and run.files > 0 else None
+    return (f'<tr data-day="{day}"><th scope="row">#{run.number} · {day}</th>'
+            f'<td>{_bar(total, peak, str(total))}</td>'
+            f'<td>{_bar(rate, density, format(rate, ".2f") if rate is not None else "")}</td></tr>')
+
+
 def _trends(history: History) -> str:
     """Keep each zero-based scale stable when dates are filtered."""
     totals = [r.total for r in history.recent if r.complete]
@@ -63,12 +72,7 @@ def _trends(history: History) -> str:
         '</tr></thead><tbody>',
     ]
     for run in reversed(history.recent):
-        day = _text(run.utc[:10])
-        total = run.total if run.complete else None
-        rate = run.total / run.files if run.complete and run.files > 0 else None
-        parts.append(f'<tr data-day="{day}"><th scope="row">#{run.number} · {day}</th>'
-                     f'<td>{_bar(total, peak, str(total))}</td>'
-                     f'<td>{_bar(rate, density, format(rate, ".2f") if rate is not None else "")}</td></tr>')
+        parts.append(_trend_row(run, peak, density))
     return "".join(parts) + "</tbody></table>"
 
 
@@ -106,15 +110,12 @@ def _timeline(history: History) -> str:
     return "".join(parts) + "</section>"
 
 
-def render_html(report: Report, *, history: History | None = None,
-                mutations: MutationSummary | None = None) -> str:
-    """Use the domain verdict even when blocking findings coexist with errors."""
+def _report_header(report: Report, history: History | None) -> list[str]:
     status = ("PASS", "FAIL", "INCOMPLETE")[report.exit_code]
     total = len(report.findings)
-    counts = Counter(f.severity for f in report.findings)
     policy = f"script-src 'sha256-{controls.SCRIPT_HASH}'; " if history is not None else ""
     style = _STYLE + (controls.STYLE if history is not None else "")
-    parts = [
+    return [
         '<!doctype html><html lang="en"><meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
         """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; """
@@ -125,10 +126,10 @@ def render_html(report: Report, *, history: History | None = None,
         f'{len(report.errors)} errors</p><p>Fail threshold {report.fail_on.name} · '
         f'Triage score {report.risk_score}/100</p></header>',
     ]
-    if mutations is not None:
-        parts.append(render_mutations(mutations))
-    if history is not None:
-        parts.append(_timeline(history))
+
+
+def _evidence_sections(report: Report) -> list[str]:
+    parts: list[str] = []
     if report.graph_policy_sha256 is not None:
         pin_state = "Pin matched" if report.graph_policy_pin_verified else "Unpinned"
         parts.append('<section><h2>Architecture policy evidence</h2>'
@@ -137,6 +138,32 @@ def render_html(report: Report, *, history: History | None = None,
         parts.append('<aside><h2>Incomplete evidence</h2>')
         parts.extend(f'<p>{_text(error)}</p>' for error in report.errors)
         parts.append('</aside>')
+    return parts
+
+
+def _audit_context(report: Report) -> list[str]:
+    parts: list[str] = []
+    if report.engine_status or report.base_commit or report.head_commit:
+        parts.append('<section><h2>Audit context</h2>')
+        for label, value in (("Base", report.base_commit), ("Head", report.head_commit)):
+            if value:
+                parts.append(f'<p>{label} <code>{_text(value)}</code></p>')
+        parts.extend(f'<p>{_text(k)} · {_text(v)}</p>' for k, v in report.engine_status)
+        parts.append('</section>')
+    return parts
+
+
+def render_html(report: Report, *, history: History | None = None,
+                mutations: MutationSummary | None = None) -> str:
+    """Use the domain verdict even when blocking findings coexist with errors."""
+    parts = _report_header(report, history)
+    if mutations is not None:
+        parts.append(render_mutations(mutations))
+    if history is not None:
+        parts.append(_timeline(history))
+    parts.extend(_evidence_sections(report))
+    total = len(report.findings)
+    counts = Counter(f.severity for f in report.findings)
     parts.append('<section><h2>Findings by severity</h2>')
     for level in reversed(tuple(Severity)):
         count = counts[level]
@@ -148,13 +175,7 @@ def render_html(report: Report, *, history: History | None = None,
     parts.append(render_solid_summary(report))
     parts.append(render_refactoring_summary(report))
     parts.append(render_technical_debt_summary(report, history))
-    if report.engine_status or report.base_commit or report.head_commit:
-        parts.append('<section><h2>Audit context</h2>')
-        for label, value in (("Base", report.base_commit), ("Head", report.head_commit)):
-            if value:
-                parts.append(f'<p>{label} <code>{_text(value)}</code></p>')
-        parts.extend(f'<p>{_text(k)} · {_text(v)}</p>' for k, v in report.engine_status)
-        parts.append('</section>')
+    parts.extend(_audit_context(report))
     if history is not None:
         parts.extend((controls.FILTERS, '<div id="finding-list">'))
     parts.extend(_finding(item) for item in report.findings)

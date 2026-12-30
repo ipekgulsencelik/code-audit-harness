@@ -56,13 +56,16 @@ def lexical_parent(scope: AliasScope) -> AliasScope:
     return scope
 
 
-def bind_import(scope: AliasScope, node: ast.Import | ast.ImportFrom,
-                risky: frozenset[str]) -> None:
-    if isinstance(node, ast.Import):
-        for alias in node.names:
-            local = alias.asname or alias.name.split(".")[0]
-            scope.explicit[local] = alias.name if alias.asname else local
-        return
+def _bind_star(scope: AliasScope, module: str, risky: frozenset[str]) -> None:
+    """Expose only public, direct members of the imported module."""
+    prefix = module + "."
+    for name in sorted(risky):
+        suffix = name[len(prefix):]
+        if name.startswith(prefix) and "." not in suffix and not suffix.startswith("_"):
+            scope.starred[suffix] = name
+
+
+def _bind_from(scope: AliasScope, node: ast.ImportFrom, risky: frozenset[str]) -> None:
     for alias in node.names:
         if alias.name != "*":
             local = alias.asname or alias.name
@@ -71,11 +74,17 @@ def bind_import(scope: AliasScope, node: ast.Import | ast.ImportFrom,
             else:
                 scope.explicit[local] = f"{node.module}.{alias.name}"
         elif not node.level and node.module:
-            prefix = node.module + "."
-            for name in sorted(risky):
-                suffix = name[len(prefix):]
-                if name.startswith(prefix) and "." not in suffix and not suffix.startswith("_"):
-                    scope.starred[suffix] = name
+            _bind_star(scope, node.module, risky)
+
+
+def bind_import(scope: AliasScope, node: ast.Import | ast.ImportFrom,
+                risky: frozenset[str]) -> None:
+    if isinstance(node, ast.Import):
+        for alias in node.names:
+            local = alias.asname or alias.name.split(".")[0]
+            scope.explicit[local] = alias.name if alias.asname else local
+    else:
+        _bind_from(scope, node, risky)
 
 
 def bind_node(scope: AliasScope, node: ast.AST, risky: frozenset[str]) -> None:
@@ -87,9 +96,7 @@ def bind_node(scope: AliasScope, node: ast.AST, risky: frozenset[str]) -> None:
         scope.locals.add(node.name)
     elif isinstance(node, (ast.Global, ast.Nonlocal)):
         scope.declared.update(node.names)
-    elif isinstance(node, ast.ExceptHandler) and node.name:
-        scope.locals.add(node.name)
-    elif isinstance(node, (ast.MatchAs, ast.MatchStar)) and node.name:
+    elif isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and node.name:
         scope.locals.add(node.name)
     elif isinstance(node, ast.MatchMapping) and node.rest:
         scope.locals.add(node.rest)
@@ -99,6 +106,22 @@ def bind_parameters(scope: AliasScope, args: ast.arguments) -> None:
     for arg in (*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg):
         if arg is not None:
             scope.locals.add(arg.arg)
+
+
+def _comprehension_children(
+    node: ast.ListComp | ast.SetComp | ast.DictComp | ast.GeneratorExp, scope: AliasScope,
+) -> Iterator[tuple[ast.AST, AliasScope]]:
+    inner = AliasScope(lexical_parent(scope))
+    first = node.generators[0]
+    # The first iterable is evaluated in the surrounding scope.
+    for child in ast.iter_child_nodes(node):
+        if child is first:
+            yield first.iter, scope
+            yield first.target, inner
+            for condition in first.ifs:
+                yield condition, inner
+        else:
+            yield child, inner
 
 
 def scoped_children(node: ast.AST, scope: AliasScope):
@@ -113,17 +136,7 @@ def scoped_children(node: ast.AST, scope: AliasScope):
             yield child, inner if id(child) in body_ids else scope
         return
     if isinstance(node, COMPREHENSIONS):
-        inner = AliasScope(lexical_parent(scope))
-        first = node.generators[0]
-        # The first iterable is evaluated in the surrounding scope.
-        for child in ast.iter_child_nodes(node):
-            if child is first:
-                yield first.iter, scope
-                yield first.target, inner
-                for condition in first.ifs:
-                    yield condition, inner
-            else:
-                yield child, inner
+        yield from _comprehension_children(node, scope)
         return
     for child in ast.iter_child_nodes(node):
         yield child, scope

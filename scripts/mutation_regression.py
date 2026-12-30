@@ -9,16 +9,21 @@ NAMES = ("evidence", "budget", "verdict", "solid", "ast", "quality")
 FIELDS = ("family", "line", "byte_column", "before", "after")
 
 
-def snapshot(report: dict) -> dict | None:
-    if report.get("score") is None or report.get("error") != 0:
-        return None
-    rows = report["mutations"]
-    target = report["target"]
+def _validated_sites(report: dict, rows: list[dict]) -> list[tuple]:
     sites = [tuple(row[key] for key in FIELDS) for row in rows]
     if (report["schema_version"] != 2 or not 1 <= len(rows) <= 64
             or len(set(sites)) != len(rows) or report["total"] != len(rows)
             or any(row["outcome"] not in ("killed", "survived") for row in rows)):
         raise ValueError("Invalid mutation plan")
+    return sites
+
+
+def snapshot(report: dict) -> dict | None:
+    if report.get("score") is None or report.get("error") != 0:
+        return None
+    rows = report["mutations"]
+    target = report["target"]
+    sites = _validated_sites(report, rows)
     survivors = sorted(i for i, row in enumerate(rows) if row["outcome"] == "survived")
     if report["killed"] != len(rows) - len(survivors) or report["survived"] != len(survivors):
         raise ValueError("Inconsistent mutation counts")
@@ -27,13 +32,18 @@ def snapshot(report: dict) -> dict | None:
             "total": len(rows), "survivors": survivors}
 
 
-def compare(base: dict, current: dict | None) -> dict:
+def _validated_reference(base: dict) -> tuple[int, list[int]]:
     total, old = base["total"], base["survivors"]
     if (type(total) is not int or not 1 <= total <= 64 or not isinstance(old, list)
             or any(type(i) is not int or not 0 <= i < total for i in old)
             or len(old) != len(set(old)) or not isinstance(base["plan"], str)
             or len(base["plan"]) != 64):
         raise ValueError("Invalid reference profile")
+    return total, old
+
+
+def compare(base: dict, current: dict | None) -> dict:
+    total, old = _validated_reference(base)
     result: dict = {"baseline": f"{total - len(old)}/{total}", "current": "N/A",
                     "status": "incomplete", "new_survivors": None}
     if current is None:

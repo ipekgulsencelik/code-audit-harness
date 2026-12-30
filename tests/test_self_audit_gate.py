@@ -15,6 +15,30 @@ class SelfAuditGateTest(unittest.TestCase):
     def test_clean_evidence(self):
         validate(self.document())
 
+    def test_additional_engine_must_complete(self):
+        document = self.document()
+        statuses = document["runs"][0]["properties"]["engineStatus"]
+        statuses["ruff"] = "completed"
+        validate(document)
+        statuses["ruff"] = "incomplete"
+        with self.assertRaisesRegex(ValueError, "Incomplete engine evidence"):
+            validate(document)
+
+    def test_invocation_notifications_block_success(self):
+        document = self.document()
+        invocation = document["runs"][0]["invocations"][0]
+        invocation["toolExecutionNotifications"] = [{"message": {"text": "Partial scan"}}]
+        with self.assertRaisesRegex(ValueError, "Incomplete invocation evidence"):
+            validate(document)
+
+    def test_error_level_blocks_otherwise_allowed_finding(self):
+        finding = Finding("DES001", Severity.MEDIUM, "a.py", 1, "complexity", "review")
+        document = self.document((finding,))
+        validate(document)
+        document["runs"][0]["results"][0]["level"] = "error"
+        with self.assertRaisesRegex(ValueError, "Blocking architecture or security finding"):
+            validate(document)
+
     def test_missing_graph(self):
         with self.assertRaises(ValueError):
             validate(self.document(statuses=(("builtin", "completed"),)))

@@ -183,3 +183,26 @@ class ReviewEvidenceTest(unittest.TestCase):
         request = build_review_request(report(item("SEC001")))
         data = response(request, "SEC001")
         self.check_invalid_order(request, {**data, "rule_order": ("SEC001",)})
+
+    def test_request_rejects_descending_rule_ids(self):
+        request = build_review_request(report(item("SEC001"), item("SEC002")))
+        with self.assertRaisesRegex(ValueError, "Invalid review evidence"):
+            validate_review_request(replace(request, evidence=request.evidence[::-1]))
+
+    def test_excluded_and_multiple_rows_share_one_limit(self):
+        request = build_review_request(report(item("SEC001"), item("SEC002")))
+        exact = replace(request, excluded=MAX_REVIEW_FINDINGS - 2)
+        self.assertIs(validate_review_request(exact), exact)
+        with self.assertRaisesRegex(ValueError, "Review evidence exceeds bounds"):
+            validate_review_request(replace(exact, excluded=exact.excluded + 1))
+
+    def test_response_digest_checked_before_order(self):
+        request = build_review_request(report(item("SEC001")))
+        data = response(request, "UNKNOWN")
+        data["request_digest"] = "stale"
+        with self.assertRaisesRegex(ValueError, "Review response does not match request"):
+            validate_review_order(request, data)
+
+    def test_unhashable_rule_rejected_with_value_error(self):
+        request = build_review_request(report(item("SEC001")))
+        self.check_invalid_order(request, response(request, ["SEC001"]))

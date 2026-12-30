@@ -36,6 +36,11 @@ def read_blob(reader: GitSnapshotReader, entry: tuple[str, str, str]) -> bytes:
     return data
 
 
+def _verified_no_python_changes(changed: list[str] | None, deleted: bool, errors: list[str]) -> bool:
+    """An unreadable diff leaves changed as None, distinct from a verified empty list."""
+    return changed == [] and not deleted and not errors
+
+
 def audit_git(root: Path, base_ref: str, fail_on: Severity, design_checks: bool,
               reader_factory: Callable[[Path], GitSnapshotReader],
               allow_no_python_changes: bool = False, *,
@@ -67,9 +72,7 @@ def audit_git(root: Path, base_ref: str, fail_on: Severity, design_checks: bool,
                 errors.append(f"{name}: unable to audit committed blob ({type(exc).__name__}).")
     except (GitAuditError, UnicodeError, ValueError, OSError) as exc:
         errors.append(str(exc) if isinstance(exc, GitAuditError) else "Cannot read Git snapshot.")
-    # Opt-in: a diff that verifiably touches no Python blob may pass. Any read
-    # failure (changed is None) or unanalyzable blob still yields INCOMPLETE.
-    if scanned == 0 and not (allow_no_python_changes and changed == [] and not deleted and not errors):
+    if scanned == 0 and not (allow_no_python_changes and _verified_no_python_changes(changed, deleted, errors)):
         errors.append("No added or modified Python blobs were analyzed.")
     return Report(ordered(findings), tuple(sorted(errors)), scanned, fail_on,
                   scope="git-diff", base_commit=base, head_commit=head)
