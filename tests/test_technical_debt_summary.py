@@ -94,3 +94,30 @@ class TechnicalDebtSummaryTest(unittest.TestCase):
         self.assertIn(render_technical_debt_summary(data, None), render_html(data))
         self.assertEqual(data.to_dict(), before)
         self.assertEqual(data.exit_code, 0)
+
+
+    def test_noncomparable_history_cannot_supply_stale_deltas(self):
+        data = report(item("SOL001"))
+        comparable = history(report(), data)
+        stale = replace(comparable, absent=locations(data))
+        scenarios = (
+            replace(stale, reason="Comparison unavailable"),
+            replace(stale, recent=stale.recent[:1]),
+            replace(stale, recent=(replace(stale.recent[0], complete=False), stale.recent[1])),
+            replace(stale, recent=(stale.recent[0], replace(stale.recent[1], complete=False))),
+        )
+        for evidence in scenarios:
+            with self.subTest(evidence=evidence):
+                section = render_technical_debt_summary(data, evidence)
+                self.assertIn(row("SOLID", 1, "N/A", "N/A", "N/A"), section)
+                self.assertIn("Change comparison unavailable", section)
+                self.assertNotIn("Partial evidence", section)
+
+    def test_comparable_unrelated_changes_do_not_affect_category_rows(self):
+        old = report(item("SOL001"), item("SEC001"))
+        new = report(item("SOL001"), item("TST001"))
+        section = render_technical_debt_summary(new, history(old, new))
+        self.assertIn(row("SOLID", 1, 0, 1, 0), section)
+        for label in ("Architecture", "Complexity and maintainability", "Parameter design"):
+            self.assertIn(row(label, 0, 0, 0, 0), section)
+        self.assertNotIn("N/A", section)
