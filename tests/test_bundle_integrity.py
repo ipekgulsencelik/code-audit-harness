@@ -4,7 +4,7 @@ from typing import Any
 import unittest
 
 from codeaudit.application.bundle_integrity import matches_request, suite_digest, target_digest
-from codeaudit.domain.isolated_bundle import MAX_BUNDLE_FILES, TargetBundle, TestSuiteBundle
+from codeaudit.domain.isolated_bundle import MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, TargetBundle, TestSuiteBundle
 from codeaudit.domain.isolated_tests import IsolatedTestRequest, MAX_TEST_CASES
 from codeaudit.domain.limits import MAX_BYTES
 from codeaudit.domain.ports import SourceFile
@@ -92,6 +92,36 @@ class BundleIntegrityTest(unittest.TestCase):
         block = b"x" * MAX_BYTES
         with self.assertRaises(ValueError):
             TargetBundle(tuple(SourceFile(f"f{index}.py", block) for index in range(33)))
+
+    def test_exact_file_count_limit(self):
+        files = tuple(SourceFile(f"f{index}.py", b"") for index in range(MAX_BUNDLE_FILES))
+        self.assertEqual(TargetBundle(files).files, files)
+        with self.assertRaisesRegex(ValueError, "Invalid bundle file inventory"):
+            TargetBundle(files + (SourceFile("extra.py", b""),))
+
+    def test_exact_aggregate_byte_limit(self):
+        block = b"x" * MAX_BYTES
+        complete, remainder = divmod(MAX_BUNDLE_BYTES, MAX_BYTES)
+        files = tuple(SourceFile(f"f{index}.py", block) for index in range(complete))
+        if remainder:
+            files += (SourceFile("tail.py", b"x" * remainder),)
+        self.assertEqual(TargetBundle(files).files, files)
+        with self.assertRaisesRegex(ValueError, "Bundle byte limit exceeded"):
+            TargetBundle(files + (SourceFile("extra.py", b"x"),))
+
+    def test_nested_directory_registration_and_conflict_diagnostics(self):
+        shared = (SourceFile("Pkg/Sub/a.py", b""), SourceFile("Pkg/Sub/b.py", b""),
+                  SourceFile("Pkg/Other/c.py", b""))
+        self.assertEqual(TargetBundle(shared).files, shared)
+        cases = (
+            ("Pkg/Sub/a.py", "Pkg/sub/b.py", "Conflicting bundle directory"),
+            ("Pkg.py", "Pkg.py/sub/a.py", "Conflicting bundle directory"),
+            ("Pkg.py/sub/a.py", "Pkg.py", "Duplicate or conflicting bundle path"),
+            ("Pkg/Sub/a.py", "pkg/sub/A.py", "Duplicate or conflicting bundle path"),
+        )
+        for first, second, message in cases:
+            with self.subTest(first=first, second=second), self.assertRaisesRegex(ValueError, message):
+                TargetBundle((SourceFile(first, b""), SourceFile(second, b"")))
 
     def test_requires_immutable_exact_types(self):
         mutable_data: Any = bytearray(b"x")
