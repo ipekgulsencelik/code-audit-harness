@@ -1,6 +1,6 @@
 """Lifecycle tests use only fake mutation operations."""
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 from codeaudit.domain.sandbox import SandboxPolicy
 from codeaudit.infrastructure.docker_lifecycle import prepare_stopped_probe
@@ -95,6 +95,57 @@ class DockerLifecycleTest(unittest.TestCase):
     def test_absence_failure_reports_stage(self):
         self.lifecycle.absent.return_value = False
         self.assertEqual(self.prepare()["failure_stage"], "absence")
+
+    def test_invalid_container_identity_never_inspects_or_removes(self):
+        for identity in (None, 1, "", "c" * 63, "C" * 64, "c" * 64 + "\n"):
+            with self.subTest(identity=identity):
+                self.lifecycle.reset_mock()
+                self.lifecycle.create.return_value = identity
+                result = self.prepare()
+                self.assertEqual(result["failure_stage"], "container-identity")
+                self.assertFalse(result["cleanup_verified"])
+                self.assertEqual(self.lifecycle.method_calls, [
+                    call.create(self.policy, self.inspector.image_identity.return_value),
+                ])
+
+    def test_cleanup_requires_exact_boolean_evidence(self):
+        for stopped, absent, expected_stage in ((1, True, "stopped-state"),
+                                                (True, 1, "absence"),
+                                                (1, 1, "absence")):
+            with self.subTest(stopped=stopped, absent=absent):
+                self.lifecycle.reset_mock()
+                self.lifecycle.is_stopped.return_value = stopped
+                self.lifecycle.absent.return_value = absent
+                result = self.prepare()
+                self.assertEqual(result["status"], "incomplete")
+                self.assertEqual(result["failure_stage"], expected_stage)
+                self.assertIs(result["cleanup_verified"], absent is True)
+                self.assertEqual(self.lifecycle.method_calls, [
+                    call.create(self.policy, self.inspector.image_identity.return_value),
+                    call.is_stopped(CID), call.remove(CID), call.absent(CID),
+                ])
+
+    def test_cleanup_failure_overrides_inspect_failure(self):
+        self.lifecycle.is_stopped.side_effect = DockerTransportError("private inspect", "timeout")
+        self.lifecycle.absent.side_effect = DockerTransportError("private absence", "permission-denied")
+        result = self.prepare()
+        self.assertEqual(result["failure_stage"], "absence")
+        self.assertEqual(result["failure_category"], "permission-denied")
+        self.assertNotIn("private", repr(result))
+        self.assertFalse(result["cleanup_verified"])
+        self.assertEqual(self.lifecycle.method_calls, [
+            call.create(self.policy, self.inspector.image_identity.return_value),
+            call.is_stopped(CID), call.remove(CID), call.absent(CID),
+        ])
+
+    def test_cleanup_runs_even_when_inspection_is_interrupted(self):
+        self.lifecycle.is_stopped.side_effect = KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            self.prepare()
+        self.assertEqual(self.lifecycle.method_calls, [
+            call.create(self.policy, self.inspector.image_identity.return_value),
+            call.is_stopped(CID), call.remove(CID), call.absent(CID),
+        ])
 
     def test_specific_mount_failures_preserve_worker_discard_evidence(self):
         for category in ("mount-source-missing", "mount-propagation-rejected",
