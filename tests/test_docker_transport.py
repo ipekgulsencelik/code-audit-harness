@@ -63,6 +63,41 @@ class DockerTransportTest(unittest.TestCase):
             with self.subTest(override=override), self.assertRaises(DockerTransportError):
                 validate_daemon_info({**INFO, **override})
 
+    def test_preflight_minimum_versions_and_kernel_suffixes(self):
+        for server, kernel in (("25.0", "5.12"), ("25.0.1", "5.12.0"),
+                               ("25.1", "5.12-custom"), ("26.0", "6.0")):
+            with self.subTest(server=server, kernel=kernel):
+                self.assertIsNone(validate_daemon_info({**INFO, "ServerVersion": server,
+                                                        "KernelVersion": kernel}))
+        for server, kernel in (("24.99", "5.12"), ("25.0", "5.11.99"),
+                               ("25", "5.12"), ("25.0", "5.12bad"),
+                               ("10000.0", "5.12"), ("25.0", "5.10000")):
+            with self.subTest(server=server, kernel=kernel), self.assertRaisesRegex(
+                    DockerTransportError, "Required Docker or kernel version unavailable"):
+                validate_daemon_info({**INFO, "ServerVersion": server, "KernelVersion": kernel})
+
+    def test_preflight_failure_order(self):
+        cases: tuple[tuple[dict[str, object], str], ...] = (
+            ({"OSType": "windows", "ServerVersion": "bad", "MemoryLimit": False},
+             "Linux amd64 daemon required"),
+            ({"ServerVersion": "bad", "MemoryLimit": False, "CgroupVersion": "1"},
+             "Required Docker or kernel version unavailable"),
+            ({"MemoryLimit": False, "CgroupVersion": "1", "SecurityOptions": []},
+             "Required resource limit support unavailable"),
+            ({"CgroupVersion": "1", "SecurityOptions": []}, "Cgroup v2 required"),
+            ({"SecurityOptions": [1]}, "Security options unavailable"),
+            ({"SecurityOptions": []}, "Seccomp evidence unavailable"),
+        )
+        for override, message in cases:
+            with self.subTest(override=override), self.assertRaisesRegex(DockerTransportError, message):
+                validate_daemon_info({**INFO, **override})
+
+    def test_preflight_resource_flags_require_exact_booleans(self):
+        for flag in ("MemoryLimit", "SwapLimit", "CpuCfsQuota", "PidsLimit"):
+            with self.subTest(flag=flag), self.assertRaisesRegex(
+                    DockerTransportError, "Required resource limit support unavailable"):
+                validate_daemon_info({**INFO, flag: 1})
+
     def test_failed_preflight_does_not_inspect_image(self):
         inspector = Mock()
         inspector.info.return_value = {}
