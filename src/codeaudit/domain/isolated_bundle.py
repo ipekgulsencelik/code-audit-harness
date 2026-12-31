@@ -22,6 +22,21 @@ def _valid_path(path: object) -> bool:
                                          for part in path.split("/")))
 
 
+def _register_bundle_path(path: str, paths: set[str], directories: dict[str, str]) -> None:
+    """Keep file paths and directory prefixes distinct and case-consistent."""
+    key = path.lower()
+    if key in paths or key in directories:
+        raise ValueError("Duplicate or conflicting bundle path.")
+    parts = path.split("/")
+    for length in range(1, len(parts)):
+        parent = "/".join(parts[:length])
+        folded = parent.lower()
+        if folded in paths or directories.get(folded, parent) != parent:
+            raise ValueError("Conflicting bundle directory.")
+        directories[folded] = parent
+    paths.add(key)
+
+
 def _validate_files(files: tuple[SourceFile, ...]) -> None:
     if type(files) is not tuple or not 1 <= len(files) <= MAX_BUNDLE_FILES:
         raise ValueError("Invalid bundle file inventory.")
@@ -35,17 +50,7 @@ def _validate_files(files: tuple[SourceFile, ...]) -> None:
         total += len(file.data)
         if total > MAX_BUNDLE_BYTES:
             raise ValueError("Bundle byte limit exceeded.")
-        key = file.path.lower()
-        if key in paths or key in directories:
-            raise ValueError("Duplicate or conflicting bundle path.")
-        parts = file.path.split("/")
-        for length in range(1, len(parts)):
-            parent = "/".join(parts[:length])
-            folded = parent.lower()
-            if folded in paths or directories.get(folded, parent) != parent:
-                raise ValueError("Conflicting bundle directory.")
-            directories[folded] = parent
-        paths.add(key)
+        _register_bundle_path(file.path, paths, directories)
 
 
 @dataclass(frozen=True)
