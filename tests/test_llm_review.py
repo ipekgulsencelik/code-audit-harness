@@ -2,6 +2,7 @@
 from dataclasses import replace
 import json
 import unittest
+from unittest.mock import patch
 
 from codeaudit.application.llm_review import ReviewStatus, review_report
 from codeaudit.domain.models import Finding, Report, Severity
@@ -179,3 +180,21 @@ class ReviewDecoderTest(unittest.TestCase):
                     b"[" * 3000 + b"]" * 3000):
             with self.subTest(size=len(raw)), self.assertRaises(ValueError):
                 decode_review_response(raw)
+
+
+    def test_quoted_escape_boundaries_preserve_container_depth(self):
+        backslash = chr(92)
+        quote = '"'
+        for value in ("[{}]", backslash, backslash * 2, quote, backslash + quote,
+                      "quoted [ [ [ ] ] ] and " + backslash * 3):
+            document = {"first": [value], "following": []}
+            with self.subTest(value=value):
+                self.assertEqual(decode_review_response(json.dumps(document).encode("utf-8")), document)
+
+    def test_containers_rejected_before_json_parser(self):
+        deep = json.dumps({"first": chr(92) + chr(34), "nested": [[]]}).encode("utf-8")
+        for raw in (deep, b"]", b'{"a": [[]}]}'):
+            with self.subTest(raw=raw), patch("codeaudit.infrastructure.review_response.json.loads") as parser:
+                with self.assertRaisesRegex(ValueError, r"^Invalid review response JSON\.$"):
+                    decode_review_response(raw)
+                parser.assert_not_called()
