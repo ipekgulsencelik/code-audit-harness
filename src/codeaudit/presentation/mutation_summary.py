@@ -38,28 +38,34 @@ class MutationSummary:
         yield "Combined", self.overall
 
 
-def parse_summary(data: bytes) -> MutationSummary:
-    if len(data) > 4096:
-        raise ValueError("Oversized mutation summary")
-    doc = json.loads(data.decode("utf-8"))
+def _validated_profiles(doc: object) -> tuple[dict[str, str], dict[str, object]]:
+    """Require exactly the profiles for the summary's declared schema version."""
     if (not isinstance(doc, dict) or type(doc.get("version")) is not int or doc["version"] not in (1, 2)
             or not isinstance(doc.get("profiles"), dict)):
         raise ValueError("Invalid mutation summary")
     labels = LEGACY if doc["version"] == 1 else LABELS
     if doc["profiles"].keys() != labels.keys():
         raise ValueError("Invalid mutation profiles")
-    rows: list[Counts | None] = []
-    for name in labels:
-        entry = doc["profiles"][name]
-        if entry is None:
-            rows.append(None)
-            continue
-        if (not isinstance(entry, dict) or set(entry) != {"killed", "survived"}
-                or any(type(n) is not int or n < 0 for n in entry.values())
-                or not 1 <= sum(entry.values()) <= 64):
-            raise ValueError("Invalid mutation counts")
-        rows.append(Counts(entry["killed"], entry["survived"]))
-    return MutationSummary(tuple(rows))
+    return labels, doc["profiles"]
+
+
+def _parse_counts(entry: object) -> Counts | None:
+    """Validate one bounded count pair, or preserve a missing profile observation."""
+    if entry is None:
+        return None
+    if (not isinstance(entry, dict) or set(entry) != {"killed", "survived"}
+            or any(type(n) is not int or n < 0 for n in entry.values())
+            or not 1 <= sum(entry.values()) <= 64):
+        raise ValueError("Invalid mutation counts")
+    return Counts(entry["killed"], entry["survived"])
+
+
+def parse_summary(data: bytes) -> MutationSummary:
+    if len(data) > 4096:
+        raise ValueError("Oversized mutation summary")
+    doc = json.loads(data.decode("utf-8"))
+    labels, profiles = _validated_profiles(doc)
+    return MutationSummary(tuple(_parse_counts(profiles[name]) for name in labels))
 
 
 def render_mutations(summary: MutationSummary) -> str:
