@@ -5,10 +5,15 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import Mock
 
+from codeaudit.application.snapshot_audit import EntrySource, audit_snapshot
+from codeaudit.application.verification import EngineRegistry
 from codeaudit.cli import main
 from codeaudit.domain.limits import MAX_BYTES
-from codeaudit.domain.models import Severity
+from codeaudit.domain.models import Finding, Severity
+from codeaudit.domain.module_graph import GraphPolicy
+from codeaudit.domain.ports import AuditContext, EngineError, Snapshot, SourceError, SourceFile
 from tests.harness_helpers import verify
 
 
@@ -71,6 +76,75 @@ class PartialSnapshotTest(unittest.TestCase):
         report = verify(self.root, Severity.HIGH, False, ())
         self.assertEqual(report.exit_code, 2)
         self.assertIn("linked: symbolic-link directory skipped", report.errors[0])
+
+
+class SnapshotContractTest(unittest.TestCase):
+    def setUp(self):
+        self.root = Path("unused")
+        self.engine = Mock()
+        self.engine.name = "fake"
+        self.engine.analyze.return_value = ()
+        self.registry = EngineRegistry((self.engine,))
+        self.policy = GraphPolicy("app", "src")
+        self.source = SourceFile("src/app/a.py", b"value = 1")
+        self.context = AuditContext(self.root, frozenset({self.source.path}))
+
+    def test_construction_error_preserves_status_order_and_redacts_os_paths(self):
+        for error, detail in ((EngineError("bounded snapshot unavailable"), "bounded snapshot unavailable"),
+                              (EngineError(), "EngineError"),
+                              (OSError("/private/host/path"), "OSError")):
+            for policy in (None, self.policy):
+                with self.subTest(error=error, policy=policy):
+                    factory = Mock(side_effect=error)
+                    report = audit_snapshot(self.root, Severity.HIGH, False, ("fake", "fake"),
+                                            False, policy, snapshot_factory=factory, registry=self.registry)
+                    expected: tuple[tuple[str, str], ...] = (("builtin", "incomplete"), ("fake", "incomplete"))
+                    if policy is not None:
+                        expected += (("module-graph", "incomplete"),)
+                    self.assertEqual(report.engine_status, expected)
+                    self.assertEqual(report.errors, (f"Cannot build Python snapshot: {detail}",))
+                    self.assertEqual(report.exit_code, 2)
+                    self.assertEqual(report.files_scanned, 0)
+                    self.assertEqual(report.scope, "python-snapshot")
+        self.engine.analyze.assert_not_called()
+
+    def test_context_exit_failure_returns_incomplete(self):
+        @contextlib.contextmanager
+        def factory(root):
+            yield Snapshot(self.context, EntrySource((self.source,)))
+            raise OSError("private cleanup details")
+
+        finding = Finding("FAKE", Severity.HIGH, self.source.path, 1, "issue", "fix")
+        self.engine.analyze.return_value = (finding,)
+        report = audit_snapshot(self.root, Severity.HIGH, False, ("fake",), False, self.policy,
+                                snapshot_factory=factory, registry=self.registry)
+        self.assertEqual(report.exit_code, 2)
+        self.assertEqual(report.findings, ())
+        self.assertEqual(report.errors, ("Cannot build Python snapshot: OSError",))
+        self.assertEqual(report.engine_status, (("builtin", "incomplete"), ("fake", "incomplete"),
+                                               ("module-graph", "incomplete")))
+        self.engine.analyze.assert_called_once_with(self.context)
+
+    def test_partial_entries_preserve_independent_engine_findings(self):
+        snapshot = Snapshot(self.context, EntrySource((self.source, SourceError("missing source"))))
+        finding = Finding("FAKE", Severity.HIGH, self.source.path, 1, "issue", "fix")
+        self.engine.analyze.return_value = (finding,)
+        report = audit_snapshot(self.root, Severity.HIGH, False, ("fake",), False, self.policy,
+                                snapshot_factory=lambda root: contextlib.nullcontext(snapshot),
+                                registry=self.registry)
+        self.assertEqual(report.exit_code, 1)
+        self.assertEqual(report.findings, (finding,))
+        self.assertEqual(report.engine_status, (("builtin", "incomplete"), ("fake", "completed"),
+                                               ("module-graph", "incomplete")))
+        self.assertEqual(report.errors, ("missing source", "module-graph: source indexing or parsing failed."))
+
+    def test_unknown_engine_rejected_before_snapshot_creation(self):
+        factory = Mock()
+        with self.assertRaisesRegex(ValueError, "Unknown verification engine"):
+            audit_snapshot(self.root, Severity.HIGH, False, ("fake", "unknown"), False, self.policy,
+                           snapshot_factory=factory, registry=self.registry)
+        factory.assert_not_called()
+        self.engine.analyze.assert_not_called()
 
 
 if __name__ == "__main__":

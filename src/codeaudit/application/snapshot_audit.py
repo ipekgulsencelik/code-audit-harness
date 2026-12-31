@@ -22,6 +22,25 @@ class EntrySource:
         yield from self.items
 
 
+def _graph_sources(entries: EntrySource) -> dict[str, bytes] | None:
+    """Only supply graph analysis with a completely readable snapshot."""
+    if not all(isinstance(item, SourceFile) for item in entries.items):
+        return None
+    return {item.path: item.data for item in entries.items if isinstance(item, SourceFile)}
+
+
+def _snapshot_failure(exc: EngineError | OSError, severity: Severity, engines: tuple[str, ...],
+                      graph_policy: GraphPolicy | None) -> Report:
+    """Mark every requested evidence source incomplete after a snapshot failure."""
+    names = ("builtin", *dict.fromkeys(engines), *(("module-graph",) if graph_policy is not None else ()))
+    # EngineError messages are harness-authored (with relative paths); OS
+    # error text can contain absolute local paths, so only its type is kept.
+    detail = str(exc) if isinstance(exc, EngineError) and str(exc) else type(exc).__name__
+    return Report((), (f"Cannot build Python snapshot: {detail}",),
+                  0, severity, scope="python-snapshot",
+                  engine_status=tuple((name, "incomplete") for name in names))
+
+
 def audit_snapshot(root: Path, severity: Severity, require_tests: bool, engines: tuple[str, ...],
                    design_checks: bool, graph_policy: GraphPolicy | None, *,
                    snapshot_factory: SnapshotFactory, registry: EngineRegistry,
@@ -40,15 +59,6 @@ def audit_snapshot(root: Path, severity: Severity, require_tests: bool, engines:
             report = run_verification(replace(report, scope="python-snapshot"), snap.context, registry, engines)
             if graph_policy is None:
                 return report
-            complete = all(isinstance(item, SourceFile) for item in entries.items)
-            sources = ({item.path: item.data for item in entries.items if isinstance(item, SourceFile)}
-                       if complete else None)
-            return merge_graph(report, sources, graph_policy, design_checks=design_checks)
+            return merge_graph(report, _graph_sources(entries), graph_policy, design_checks=design_checks)
     except (EngineError, OSError) as exc:
-        names = ("builtin", *dict.fromkeys(engines), *(("module-graph",) if graph_policy is not None else ()))
-        # EngineError messages are harness-authored (with relative paths); OS
-        # error text can contain absolute local paths, so only its type is kept.
-        detail = str(exc) if isinstance(exc, EngineError) and str(exc) else type(exc).__name__
-        return Report((), (f"Cannot build Python snapshot: {detail}",),
-                      0, severity, scope="python-snapshot",
-                      engine_status=tuple((name, "incomplete") for name in names))
+        return _snapshot_failure(exc, severity, engines, graph_policy)
