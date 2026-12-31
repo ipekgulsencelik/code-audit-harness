@@ -67,8 +67,11 @@ class DockerTransportTest(unittest.TestCase):
         for server, kernel in (("25.0", "5.12"), ("25.0.1", "5.12.0"),
                                ("25.1", "5.12-custom"), ("26.0", "6.0")):
             with self.subTest(server=server, kernel=kernel):
-                self.assertIsNone(validate_daemon_info({**INFO, "ServerVersion": server,
-                                                        "KernelVersion": kernel}))
+                inspector = Mock()
+                inspector.info.return_value = {**INFO, "ServerVersion": server, "KernelVersion": kernel}
+                inspector.image_identity.return_value = IDENTITY
+                result = inspect_prerequisites(SandboxPolicy(IMAGE), inspector)
+                self.assertEqual(result["status"], "prerequisites-reported")
         for server, kernel in (("24.99", "5.12"), ("25.0", "5.11.99"),
                                ("25", "5.12"), ("25.0", "5.12bad"),
                                ("10000.0", "5.12"), ("25.0", "5.10000")):
