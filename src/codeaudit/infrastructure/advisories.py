@@ -27,6 +27,11 @@ def read_pins(root: Path, relative: str) -> dict[str, str]:
         data = stream.read(MAX_LOCK_BYTES + 1)
     if len(data) > MAX_LOCK_BYTES:
         raise ValueError("Inventory exceeds limit.")
+    return _parse_pins(data)
+
+
+def _parse_pins(data: bytes) -> dict[str, str]:
+    """Parse the bounded inventory, rejecting non-pins and canonical duplicates."""
     pins: dict[str, str] = {}
     for raw in data.decode("utf-8").splitlines():
         line = raw.strip()
