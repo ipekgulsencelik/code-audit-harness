@@ -2,12 +2,14 @@ import tempfile
 from pathlib import Path
 import unittest
 from typing import Any, cast
+from unittest.mock import patch
 
 from codeaudit.application.source_audit import audit_sources
 from codeaudit.domain.limits import MAX_BYTES
 from codeaudit.domain.models import Severity
 from codeaudit.domain.ports import SourceError, SourceFile, EngineError
 from codeaudit.infrastructure.snapshot import snapshot
+from codeaudit.infrastructure.source_provider import FilesystemSourceProvider
 from tests.harness_helpers import scan
 
 
@@ -69,6 +71,41 @@ class SourceProviderTest(unittest.TestCase):
             self.assertEqual(snapshot(root, dest), {"a.py"})
             self.assertEqual(scan(root).files_scanned, 1)
             self.assertEqual((dest / "a.py").read_bytes(), b"x=1")
+
+    def test_filesystem_size_boundary_and_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            exact = b"#" * MAX_BYTES
+            (root / "c.py").write_bytes(b"x=1")
+            (root / "b.py").write_bytes(exact + b"x")
+            (root / "a.py").write_bytes(exact)
+            (root / "ignored.txt").write_bytes(b"not Python")
+            self.assertEqual(list(FilesystemSourceProvider(root).entries()), [
+                SourceFile("a.py", exact),
+                SourceError(f"b.py: file exceeds {MAX_BYTES} byte limit."),
+                SourceFile("c.py", b"x=1"),
+            ])
+
+    def test_filesystem_growth_after_stat_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "growth.py").write_bytes(b"x=1")
+            with patch.object(Path, "open") as opened:
+                read = opened.return_value.__enter__.return_value.read
+                read.return_value = b"#" * (MAX_BYTES + 1)
+                self.assertEqual(list(FilesystemSourceProvider(root).entries()), [
+                    SourceError(f"growth.py: file exceeds {MAX_BYTES} byte limit."),
+                ])
+                read.assert_called_once_with(MAX_BYTES + 1)
+
+    def test_filesystem_read_error_is_normalized(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "private.py").write_bytes(b"x=1")
+            with patch.object(Path, "open", side_effect=PermissionError("private detail")):
+                self.assertEqual(list(FilesystemSourceProvider(root).entries()), [
+                    SourceError("private.py: unable to analyze (PermissionError)."),
+                ])
 
     def test_snapshot_missing_root(self):
         with tempfile.TemporaryDirectory() as tmp:

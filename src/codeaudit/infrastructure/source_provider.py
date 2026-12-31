@@ -24,6 +24,25 @@ def skipped(directory: Path, name: str, at_root: bool) -> bool:
     return name == "venv" and (directory / name / "pyvenv.cfg").is_file()
 
 
+def _read_python_source(path: Path, relative: str) -> Iterator[SourceFile | SourceError]:
+    """Read one Python file within the bound, or yield a normalized source error."""
+    try:
+        if path.is_symlink() or not path.is_file():
+            yield SourceError(f"{relative}: symbolic link or non-regular Python file skipped.")
+            return
+        if path.stat().st_size > MAX_BYTES:
+            yield SourceError(f"{relative}: file exceeds {MAX_BYTES} byte limit.")
+            return
+        with path.open("rb") as stream:
+            data = stream.read(MAX_BYTES + 1)
+        if len(data) > MAX_BYTES:
+            yield SourceError(f"{relative}: file exceeds {MAX_BYTES} byte limit.")
+        else:
+            yield SourceFile(relative, data)
+    except OSError as exc:
+        yield SourceError(f"{relative}: unable to analyze ({type(exc).__name__}).")
+
+
 class FilesystemSourceProvider:
     def __init__(self, root: Path):
         self.root = root
@@ -57,19 +76,5 @@ class FilesystemSourceProvider:
                     continue
                 path = Path(directory) / name
                 relative = path.relative_to(root).as_posix()
-                try:
-                    if path.is_symlink() or not path.is_file():
-                        yield SourceError(f"{relative}: symbolic link or non-regular Python file skipped.")
-                        continue
-                    if path.stat().st_size > MAX_BYTES:
-                        yield SourceError(f"{relative}: file exceeds {MAX_BYTES} byte limit.")
-                        continue
-                    with path.open("rb") as stream:
-                        data = stream.read(MAX_BYTES + 1)
-                    if len(data) > MAX_BYTES:
-                        yield SourceError(f"{relative}: file exceeds {MAX_BYTES} byte limit.")
-                    else:
-                        yield SourceFile(relative, data)
-                except OSError as exc:
-                    yield SourceError(f"{relative}: unable to analyze ({type(exc).__name__}).")
+                yield from _read_python_source(path, relative)
         yield from pending
