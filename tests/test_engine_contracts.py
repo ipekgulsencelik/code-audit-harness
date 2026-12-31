@@ -104,3 +104,47 @@ class ContractTest(unittest.TestCase):
                 report = run_verification(self.report, self.context, registry, ("bad",))
                 self.assertEqual(report.exit_code, 2)
                 self.assertEqual(dict(report.engine_status)["bad"], "incomplete")
+
+    def test_invalid_result_is_atomic_and_other_engines_still_run(self):
+        first = Finding("FIRST", Severity.LOW, "a.py", 2, "issue", "fix")
+        discarded = Finding("DISCARD", Severity.HIGH, "a.py", 1, "issue", "fix")
+        invalid = Finding("BAD", Severity.HIGH, "a.py", cast(Any, True), "issue", "fix")
+        last = Finding("LAST", Severity.MEDIUM, "a.py", 3, "issue", "fix")
+        registry = EngineRegistry((FakeEngine("first", (first,)),
+                                   FakeEngine("bad", (discarded, invalid)),
+                                   FakeEngine("last", (last,))))
+        report = run_verification(self.report, self.context, registry, ("first", "bad", "last"))
+        self.assertEqual(report.findings, (last, first))
+        self.assertEqual(report.errors, ("bad: unavailable, failed or returned invalid evidence.",))
+        self.assertEqual(report.exit_code, 2)
+        self.assertEqual(report.engine_status, (("builtin", "completed"), ("first", "completed"),
+                                               ("bad", "incomplete"), ("last", "completed")))
+
+    def test_malformed_evidence_shape_and_remaining_fields(self):
+        valid = Finding("OK", Severity.LOW, "a.py", 1, "", "")
+        invalid_results = (
+            [valid],
+            (object(),),
+            (Finding("BAD", Severity.HIGH, "a.py", 0, "issue", "fix"),),
+            (Finding("BAD", Severity.HIGH, "a.py", -1, "issue", "fix"),),
+            (Finding("BAD", Severity.HIGH, "a.py", cast(Any, 1.0), "issue", "fix"),),
+            (Finding("BAD", Severity.HIGH, "a.py", 1, "issue", cast(Any, None)),),
+            (Finding(cast(Any, 7), Severity.HIGH, "a.py", 1, "issue", "fix"),),
+        )
+        for invalid in invalid_results:
+            with self.subTest(invalid=invalid):
+                registry = EngineRegistry((FakeEngine("bad", cast(Any, invalid)),))
+                report = run_verification(self.report, self.context, registry, ("bad",))
+                self.assertEqual(report.findings, ())
+                self.assertEqual(report.exit_code, 2)
+                self.assertEqual(dict(report.engine_status)["bad"], "incomplete")
+
+    def test_valid_empty_text_and_tuple_are_accepted(self):
+        finding = Finding("OK", Severity.LOW, "a.py", 1, "", "")
+        registry = EngineRegistry((FakeEngine("empty"), FakeEngine("valid", (finding,))))
+        report = run_verification(self.report, self.context, registry, ("empty", "valid"))
+        self.assertEqual(report.findings, (finding,))
+        self.assertEqual(report.errors, ())
+        self.assertEqual(report.exit_code, 0)
+        self.assertEqual(dict(report.engine_status),
+                         {"builtin": "completed", "empty": "completed", "valid": "completed"})
