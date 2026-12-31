@@ -38,6 +38,21 @@ def _failure(result: dict, stage: str, error: Exception | None = None) -> None:
     result["failure_category"] = category if category in allowed else "unclassified"
 
 
+def _cleanup_probe(result: dict, lifecycle: StoppedProbePort, identity: str) -> None:
+    """Remove the known container and independently verify its absence."""
+    try:
+        lifecycle.remove(identity)
+    except Exception as exc:
+        _failure(result, "remove", exc)
+    else:
+        try:
+            result["cleanup_verified"] = lifecycle.absent(identity) is True
+            if not result["cleanup_verified"]:
+                _failure(result, "absence")
+        except Exception as exc:
+            _failure(result, "absence", exc)
+
+
 def prepare_stopped_probe(policy: SandboxPolicy, inspector, lifecycle: StoppedProbePort) -> dict:
     result = {"status": "incomplete", "creation_attempted": False,
               "cleanup_verified": False, "execution_performed": False,
@@ -65,17 +80,7 @@ def prepare_stopped_probe(policy: SandboxPolicy, inspector, lifecycle: StoppedPr
     except Exception as exc:
         _failure(result, "inspect", exc)
     finally:
-        try:
-            lifecycle.remove(identity)
-        except Exception as exc:
-            _failure(result, "remove", exc)
-        else:
-            try:
-                result["cleanup_verified"] = lifecycle.absent(identity) is True
-                if not result["cleanup_verified"]:
-                    _failure(result, "absence")
-            except Exception as exc:
-                _failure(result, "absence", exc)
+        _cleanup_probe(result, lifecycle, identity)
     if stopped and result["cleanup_verified"]:
         result["status"] = "stopped-probe-cleaned"
     return result
