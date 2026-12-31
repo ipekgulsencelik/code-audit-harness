@@ -33,6 +33,16 @@ class EngineRegistry:
             raise ValueError("Unknown verification engine.") from None
 
 
+def _valid_finding(value: object, context: AuditContext) -> bool:
+    """Check one normalized finding against its permitted snapshot."""
+    return (isinstance(value, Finding)
+            and isinstance(value.path, str) and value.path in context.files
+            and isinstance(value.severity, Severity)
+            and isinstance(value.rule, str) and bool(value.rule)
+            and isinstance(value.message, str) and isinstance(value.remediation, str)
+            and type(value.line) is int and value.line >= 1)
+
+
 def run_verification(report: Report, context: AuditContext,
                      registry: EngineRegistry, selected: tuple[str, ...]) -> Report:
     """Run the selected engines and merge their validated findings into ``report``.
@@ -47,13 +57,7 @@ def run_verification(report: Report, context: AuditContext,
     for engine in engines:
         try:
             result = engine.analyze(context)
-            if not isinstance(result, tuple) or any(
-                not isinstance(f, Finding) or not isinstance(f.path, str)
-                or f.path not in context.files or not isinstance(f.severity, Severity)
-                or not isinstance(f.rule, str) or not f.rule
-                or not isinstance(f.message, str) or not isinstance(f.remediation, str)
-                or type(f.line) is not int or f.line < 1 for f in result
-            ):
+            if not isinstance(result, tuple) or any(not _valid_finding(f, context) for f in result):
                 raise EngineError("Invalid normalized evidence.")
             findings.extend(result)
             statuses[engine.name] = "completed"
