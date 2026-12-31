@@ -91,9 +91,12 @@ class MutationDashboardTest(unittest.TestCase):
             with self.subTest(profiles=invalid):
                 with self.assertRaisesRegex(ValueError, "Invalid mutation profiles"):
                     parse_summary(json.dumps({**self.data, "profiles": invalid}).encode())
-        for entry in ([], {"killed": 1}, {"killed": 1, "survived": 0, "extra": 0},
-                      {"killed": 1, "survived": False}, {"killed": 1, "survived": 0.0},
-                      {"killed": 0, "survived": 0}):
+        invalid_entries: tuple[object, ...] = (
+            [], {"killed": 1}, {"killed": 1, "survived": 0, "extra": 0},
+            {"killed": 1, "survived": False}, {"killed": 1, "survived": 0.0},
+            {"killed": 0, "survived": 0},
+        )
+        for entry in invalid_entries:
             with self.subTest(entry=entry):
                 profiles = {**self.data["profiles"], "budget": entry}
                 with self.assertRaisesRegex(ValueError, "Invalid mutation counts"):
