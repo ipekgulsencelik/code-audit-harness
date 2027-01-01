@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock
 
-from codeaudit.application.snapshot_audit import EntrySource, audit_snapshot
+from codeaudit.application.snapshot_audit import EntrySource, SnapshotAuditOptions, audit_snapshot
 from codeaudit.application.verification import EngineRegistry
 from codeaudit.cli import main
 from codeaudit.domain.limits import MAX_BYTES
@@ -96,8 +96,9 @@ class SnapshotContractTest(unittest.TestCase):
             for policy in (None, self.policy):
                 with self.subTest(error=error, policy=policy):
                     factory = Mock(side_effect=error)
-                    report = audit_snapshot(self.root, Severity.HIGH, False, ("fake", "fake"),
-                                            False, policy, snapshot_factory=factory, registry=self.registry)
+                    options = SnapshotAuditOptions(severity=Severity.HIGH, require_tests=False,
+                                                   engines=("fake", "fake"), design_checks=False, graph_policy=policy)
+                    report = audit_snapshot(self.root, options, snapshot_factory=factory, registry=self.registry)
                     expected: tuple[tuple[str, str], ...] = (("builtin", "incomplete"), ("fake", "incomplete"))
                     if policy is not None:
                         expected += (("module-graph", "incomplete"),)
@@ -116,8 +117,9 @@ class SnapshotContractTest(unittest.TestCase):
 
         finding = Finding("FAKE", Severity.HIGH, self.source.path, 1, "issue", "fix")
         self.engine.analyze.return_value = (finding,)
-        report = audit_snapshot(self.root, Severity.HIGH, False, ("fake",), False, self.policy,
-                                snapshot_factory=factory, registry=self.registry)
+        options = SnapshotAuditOptions(severity=Severity.HIGH, require_tests=False,
+                                       engines=("fake",), design_checks=False, graph_policy=self.policy)
+        report = audit_snapshot(self.root, options, snapshot_factory=factory, registry=self.registry)
         self.assertEqual(report.exit_code, 2)
         self.assertEqual(report.findings, ())
         self.assertEqual(report.errors, ("Cannot build Python snapshot: OSError",))
@@ -129,7 +131,9 @@ class SnapshotContractTest(unittest.TestCase):
         snapshot = Snapshot(self.context, EntrySource((self.source, SourceError("missing source"))))
         finding = Finding("FAKE", Severity.HIGH, self.source.path, 1, "issue", "fix")
         self.engine.analyze.return_value = (finding,)
-        report = audit_snapshot(self.root, Severity.HIGH, False, ("fake",), False, self.policy,
+        options = SnapshotAuditOptions(severity=Severity.HIGH, require_tests=False,
+                                       engines=("fake",), design_checks=False, graph_policy=self.policy)
+        report = audit_snapshot(self.root, options,
                                 snapshot_factory=lambda root: contextlib.nullcontext(snapshot),
                                 registry=self.registry)
         self.assertEqual(report.exit_code, 1)
@@ -138,11 +142,30 @@ class SnapshotContractTest(unittest.TestCase):
                                                ("module-graph", "incomplete")))
         self.assertEqual(report.errors, ("missing source", "module-graph: source indexing or parsing failed."))
 
+    def test_nondefault_options_and_explicit_empty_strategies(self):
+        source = SourceFile(self.source.path, b"eval(value)")
+        provider = Mock()
+        provider.entries.return_value = (source,)
+        snapshot = Snapshot(self.context, provider)
+        factory = Mock(return_value=contextlib.nullcontext(snapshot))
+        options = SnapshotAuditOptions(severity=Severity.LOW, require_tests=True,
+                                       engines=("fake", "fake"), design_checks=True, graph_policy=self.policy)
+        report = audit_snapshot(self.root, options, snapshot_factory=factory,
+                                registry=self.registry, strategies=())
+        self.assertEqual(report.fail_on, Severity.LOW)
+        self.assertEqual([finding.rule for finding in report.findings], ["QA001"])
+        self.assertEqual(report.engine_status, (("builtin", "completed"), ("fake", "completed"),
+                                               ("module-graph", "completed")))
+        factory.assert_called_once_with(self.root)
+        provider.entries.assert_called_once_with()
+        self.engine.analyze.assert_called_once_with(self.context)
+
     def test_unknown_engine_rejected_before_snapshot_creation(self):
         factory = Mock()
+        options = SnapshotAuditOptions(severity=Severity.HIGH, require_tests=False,
+                                       engines=("fake", "unknown"), design_checks=False, graph_policy=self.policy)
         with self.assertRaisesRegex(ValueError, "Unknown verification engine"):
-            audit_snapshot(self.root, Severity.HIGH, False, ("fake", "unknown"), False, self.policy,
-                           snapshot_factory=factory, registry=self.registry)
+            audit_snapshot(self.root, options, snapshot_factory=factory, registry=self.registry)
         factory.assert_not_called()
         self.engine.analyze.assert_not_called()
 

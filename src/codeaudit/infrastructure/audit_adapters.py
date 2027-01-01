@@ -12,7 +12,7 @@ from typing import Callable
 from ..application.audit import DirectoryAuditRequest, GitAuditRequest
 from ..application.dependency_audit import audit_inventory
 from ..application.git_audit import audit_git
-from ..application.snapshot_audit import audit_snapshot
+from ..application.snapshot_audit import SnapshotAuditOptions, audit_snapshot
 from ..application.source_audit import audit_sources
 from ..application.verification import EngineRegistry
 from ..domain.ast_rules import RuleSet
@@ -53,9 +53,10 @@ class LocalDirectoryAudit:
                           engine_status=(("module-graph", "incomplete"),))
         strategies = self.rules(request.design_checks)
         if request.engines or loaded is not None:
-            report = audit_snapshot(request.root, request.severity, request.require_tests,
-                                    request.engines, request.design_checks, loaded.policy if loaded else None,
-                                    snapshot_factory=self.snapshot_factory,
+            options = SnapshotAuditOptions(severity=request.severity, require_tests=request.require_tests,
+                                           engines=request.engines, design_checks=request.design_checks,
+                                           graph_policy=loaded.policy if loaded else None)
+            report = audit_snapshot(request.root, options, snapshot_factory=self.snapshot_factory,
                                     registry=self.registry, strategies=strategies)
             if loaded is not None:
                 return replace(report, graph_policy_sha256=loaded.sha256,

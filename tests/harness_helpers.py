@@ -3,7 +3,7 @@ from functools import partial
 from pathlib import Path
 
 from codeaudit.application.git_audit import audit_git
-from codeaudit.application.snapshot_audit import audit_snapshot
+from codeaudit.application.snapshot_audit import SnapshotAuditOptions, audit_snapshot
 from codeaudit.application.source_audit import audit_sources
 from codeaudit.application.verification import EngineRegistry
 from codeaudit.bootstrap import default_registry
@@ -35,8 +35,9 @@ def verify(root: Path, severity: Severity, require_tests: bool, engines: tuple[s
            design_checks: bool = False, graph_policy: GraphPolicy | None = None,
            *, registry: EngineRegistry | None = None) -> Report:
     """Snapshot audit with the selected engines and optional graph policy."""
-    return audit_snapshot(root, severity, require_tests, engines, design_checks, graph_policy,
-                          snapshot_factory=temporary_snapshot,
+    options = SnapshotAuditOptions(severity=severity, require_tests=require_tests,
+                                   engines=engines, design_checks=design_checks, graph_policy=graph_policy)
+    return audit_snapshot(root, options, snapshot_factory=temporary_snapshot,
                           registry=default_registry() if registry is None else registry)
 
 
