@@ -278,6 +278,10 @@ on the outputs yourself, set `continue-on-error: true` on the step.
 
 ### Pull request example (Git mode)
 
+The example pins the reviewed v0.3.0 pre-release source revision from PR
+#156. Use an independently verified release commit when upgrading;
+do not assume a pending version tag already exists.
+
 ```yaml
 on: pull_request
 permissions:
@@ -290,7 +294,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: ipekgulsencelik/code-audit-harness@v0.3.0
+      - uses: ipekgulsencelik/code-audit-harness@4be725d410eb67165a7adbbde3577b711b2d4f5f
         with:
           git-base: ${{ github.event.pull_request.base.sha }}
           allow-no-python-changes: true

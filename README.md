@@ -42,6 +42,11 @@ FAIL | files=1 | risk=100/100 | findings=4
 
 ## Installation
 
+The source tree is preparing v0.3.0 (alpha). Check the
+[GitHub releases](https://github.com/ipekgulsencelik/code-audit-harness/releases)
+for published versions and the [release checklist](docs/release-readiness.md)
+for verified evidence and remaining publication steps.
+
 Requires Python 3.11 or newer. The core has no runtime dependencies beyond the
 standard library.
 
@@ -55,19 +60,22 @@ python -m pip install ".[verification]"    # optional: Ruff, Bandit, mypy, pip-a
 Install the harness from a trusted source into its own environment. **Do not
 install the project you are auditing.**
 
-Once a release is published to PyPI, `python -m pip install codeaudit-harness`
-installs the same package.
+Once v0.3.0 is published successfully to PyPI,
+`python -m pip install codeaudit-harness==0.3.0` installs that release.
+Until then use a reviewed source revision or independently verified distribution.
 
 ## GitHub Action
 
 Run the audit in another repository's CI with one step. The action installs
 the harness from its own pinned ref into an isolated virtual environment; it
 never installs or imports the code under audit. The action ships from the
-first release after 0.2.0. Pin a release tag or, better, a full commit SHA.
+first release after 0.2.0. The examples below pin the verified pre-release
+commit from PR #156, rather than assuming the v0.3.0 tag already exists.
+For subsequent releases, pin the independently verified release commit.
 
 ```yaml
 - uses: actions/checkout@v7
-- uses: ipekgulsencelik/code-audit-harness@v0.3.0
+- uses: ipekgulsencelik/code-audit-harness@4be725d410eb67165a7adbbde3577b711b2d4f5f
 ```
 
 With SARIF uploaded to GitHub code scanning:
@@ -81,7 +89,7 @@ jobs:
       security-events: write   # needed only for upload-sarif
     steps:
       - uses: actions/checkout@v7
-      - uses: ipekgulsencelik/code-audit-harness@v0.3.0
+      - uses: ipekgulsencelik/code-audit-harness@4be725d410eb67165a7adbbde3577b711b2d4f5f
         with:
           path: .
           format: sarif
@@ -348,6 +356,7 @@ an injected transport. No concrete model or external service is connected. See [
 | [Contributing](CONTRIBUTING.md) | Development setup, checks and pull request conventions |
 | [Security policy](SECURITY.md) | How to report a vulnerability privately |
 | [Changelog](CHANGELOG.md) | Release and development history |
+| [Release readiness](docs/release-readiness.md) | Verified baseline, release scope and publication checklist |
 
 ## Scope and limitations
 
@@ -400,8 +409,9 @@ Python fixture and checks real daemon prerequisites, never-started container
 creation and cleanup. It does not execute target code or any container process,
 and does not certify effective isolation. The stopped lifecycle was verified
 in PR #38. Phase 3.3A verified strict daemon-reported configuration checks before
-execution (PR #39). Phase 3.3B introduces a separate CI-only fixed synthetic
-runtime fixture; its first live verification is pending.
+execution (PR #39). Phase 3.3B now has separate, successful CI-only fixed
+synthetic runtime, OOM and cooperative timeout fixtures. These do not
+authorize audited target execution.
 See [sandbox threat model](docs/sandbox-threat-model.md#phase-32e--real-stopped-container-integration).
 
 ## Labeled AST benchmark
@@ -938,17 +948,48 @@ results as reported-pass, reported-fail or incomplete. Missing safety
 evidence, identity drift, skipped cases, count or exit-code mismatch,
 timeout and OOM cannot produce a reported pass. No execution adapter is
 registered, no target code is run, and neither runtime verification nor
-the static quality gate is granted by this assessment. Live CI for the
-new contract is pending.
+the static quality gate is granted by this assessment. The contract and
+later preparation layers are covered by the passing regression suite.
 
 ### Phase 3.4B — bundle integrity
 
-Phase 3.4A passed 441 tests across Python 3.11–3.13 and all 18 push/PR CI jobs (PR #46). The next stage adds separate immutable Python-only target and test-suite inventories, deterministic versioned SHA-256 digests and exact request matching. Suite hashes bind the expected case IDs as well as file paths and bytes. This is content consistency against an independently trusted request, not authentication of its origin. New CI is pending. No filesystem materialization or target execution is enabled.
+The merged contract adds separate immutable Python-only target and test-suite
+inventories, deterministic versioned SHA-256 digests and exact request
+matching. Suite hashes bind the expected case IDs as well as file paths and
+bytes. This is content consistency against an independently trusted request,
+not authentication of its origin. It performs no filesystem I/O or target
+execution.
 
 ### Phase 3.4B.2 — private bundle materialization
 
-PR #47 verified canonical bundle integrity with 453 tests on Python 3.11–3.13 and 18 successful push/PR CI jobs. A separate Linux-only staging adapter now prepares target and suite bytes in private temporary directories, rejects unexpected entries, links and metadata drift, and rechecks both content digests against the request. The adapter is not wired to Docker or any CLI. Its new CI verification is pending; no target code runs.
+The Linux-only staging adapter prepares target and suite bytes in private
+temporary directories, rejects unexpected entries, links and metadata drift,
+and rechecks both content digests against the request. It is used by the
+non-executing isolated preflight library, not wired to a runtime mount or
+CLI. No target code runs.
 
 ### Phase 3.4B.3 — pinned run approval
 
-PR #48 verified private Linux staging with 466 tests on Python 3.11–3.13 and 18 successful push/PR CI jobs. The next stage checks a bounded, exact-schema approval manifest against an independently supplied protected SHA-256 pin, then matches the complete sandbox policy, target and test-suite digests and case count to the candidate and actual in-memory bundles. Approval matching does not grant execution authorization. The trust-anchor distribution, signer identity, revocation, replay protection and runtime handoff are not implemented. New CI is pending; no audited code is executed.
+The pinned manifest matcher checks a bounded, exact-schema approval against
+an independently supplied protected SHA-256 pin, then matches the complete
+sandbox policy, target and suite digests and case count to the candidate and
+actual bundles. Approval matching does not grant execution authorization.
+
+### Phase 3.4B.4 — registry and single-host replay claims
+
+The [pinned registry](docs/approval-trust-store.md) checks active,
+non-revoked entries against a caller-supplied time, and the
+[single-host claim ledger](docs/approval-replay-ledger.md) explicitly
+records exact manifest claims. Stale registry snapshots, privileged
+modification, rollback and distributed replay are not solved. Signer
+authentication and protected trust provisioning are outside this release
+scope.
+
+### Phase 3.4C.1 — isolated preparation observation
+
+The [non-consuming preflight](docs/isolated-preflight.md) composes registry
+matching, private staging, read-only daemon/image prerequisites, staged
+byte revalidation and cleanup. It is library-only and does not authorize,
+mount, discover, import or execute target tests. The merged regression
+suite covers this composition with fakes; real CI exercises separate fixed
+synthetic Docker probes, not this end-to-end target handoff.
