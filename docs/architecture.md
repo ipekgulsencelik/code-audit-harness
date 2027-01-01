@@ -60,6 +60,8 @@ cli.py ──► bootstrap.py (composition root)
 | `infrastructure/audit_adapters.py` | Adapters that connect `AuditService` to the application use cases; all collaborators are injected |
 | `presentation/formatters.py` | `FORMATTERS` registry: text, JSON and SARIF rendering |
 | `presentation/sarif.py` | SARIF 2.1.0 serialization |
+| `presentation/html_report.py` | Standalone and history-enabled HTML page layout, evidence, and controls |
+| `presentation/html_summary_sections.py` | Full-report severity, SOLID, refactoring and technical debt summary composition |
 | `bootstrap.py` | Composition root: chooses the rule set, engines, process runners and adapters |
 | `cli.py` | Argument parsing; turns options into an `AuditRequest` and renders the report |
 
