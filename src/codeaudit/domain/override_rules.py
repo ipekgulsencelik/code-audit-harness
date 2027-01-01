@@ -72,6 +72,40 @@ def _raises_required_arity(original: Method, method: Method) -> bool:
             or (new_positional > old_positional and new_total > old_total))
 
 
+def _method_violations(
+    original: Method, method: Method,
+) -> Iterator[tuple[str, int] | tuple[str, int, int]]:
+    """Emit independent call-shape and annotation signals in rule order."""
+    extra = _required_keywords(method) - _required_keywords(original)
+    if extra:
+        yield "override_required_keywords", method.lineno, len(extra)
+    if _narrows_positional_capacity(original, method):
+        yield "override_positional_capacity", method.lineno
+    if _narrows_keyword_capacity(original, method):
+        yield "override_keyword_capacity", method.lineno
+    if _raises_required_arity(original, method):
+        yield "override_required_arity", method.lineno
+    narrowed = narrowed_parameter_types(original, method)
+    if narrowed:
+        yield "override_parameter_types", method.lineno, narrowed
+    if incompatible_return_type(original, method):
+        yield "override_return_type", method.lineno
+
+
+def _local_override_violations(
+    cls: ast.ClassDef, methods: dict[str, Method], seen: dict[str, dict[str, Method]],
+) -> Iterator[tuple[str, int] | tuple[str, int, int]]:
+    """Check only direct local overrides of the same sync/async kind."""
+    if len(cls.bases) != 1 or not isinstance(cls.bases[0], ast.Name):
+        return
+    base = seen.get(cls.bases[0].id, {})
+    for name, method in methods.items():
+        original = base.get(name)
+        if original is None or type(original) is not type(method):
+            continue
+        yield from _method_violations(original, method)
+
+
 def override_violations(
     tree: ast.AST, path: str, is_test_file: bool,
 ) -> Iterator[tuple[str, int] | tuple[str, int, int]]:
@@ -91,24 +125,5 @@ def override_violations(
         if counts[cls.name] != 1 or cls.decorator_list or cls.keywords:
             continue
         methods = _methods(cls)
-        if len(cls.bases) == 1 and isinstance(cls.bases[0], ast.Name):
-            base = seen.get(cls.bases[0].id, {})
-            for name, method in methods.items():
-                original = base.get(name)
-                if original is None or type(original) is not type(method):
-                    continue
-                extra = _required_keywords(method) - _required_keywords(original)
-                if extra:
-                    yield "override_required_keywords", method.lineno, len(extra)
-                if _narrows_positional_capacity(original, method):
-                    yield "override_positional_capacity", method.lineno
-                if _narrows_keyword_capacity(original, method):
-                    yield "override_keyword_capacity", method.lineno
-                if _raises_required_arity(original, method):
-                    yield "override_required_arity", method.lineno
-                narrowed = narrowed_parameter_types(original, method)
-                if narrowed:
-                    yield "override_parameter_types", method.lineno, narrowed
-                if incompatible_return_type(original, method):
-                    yield "override_return_type", method.lineno
+        yield from _local_override_violations(cls, methods, seen)
         seen[cls.name] = methods

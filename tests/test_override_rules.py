@@ -1,7 +1,9 @@
 """SOL003–SOL006: bounded static LSP review, never execute the fixture."""
+import ast
 import unittest
 
 from codeaudit.domain.models import Severity
+from codeaudit.domain.override_rules import override_violations
 from tests.harness_helpers import analyze
 
 
@@ -275,3 +277,52 @@ class RequiredArityTest(unittest.TestCase):
         source = ("class Base:\n    async def run(self): return None\n"
                   "class Child(Base):\n    async def run(self, value): return value\n")
         self.assertEqual([f.rule for f in analyze(source, "app.py", True)], ["SOL006"])
+
+
+class OverrideSignalOrderTest(unittest.TestCase):
+    def test_all_signals_preserve_method_and_class_order(self):
+        source = """class Base:
+    def run(self, value: object=None, *args, **kwargs) -> str: return ''
+    async def other(self, value=None): return value
+class Child(Base):
+    def run(self, value: str, *, mode, flag) -> object: return value
+    async def other(self, value): return value
+class Grandchild(Child):
+    def run(self, value: str, *, mode, flag, extra) -> object: return value
+"""
+        self.assertEqual(list(override_violations(ast.parse(source), "app.py", False)), [
+            ("override_required_keywords", 5, 2),
+            ("override_positional_capacity", 5),
+            ("override_keyword_capacity", 5),
+            ("override_required_arity", 5),
+            ("override_parameter_types", 5, 1),
+            ("override_return_type", 5),
+            ("override_required_arity", 6),
+            ("override_required_keywords", 8, 1),
+        ])
+
+    def test_only_preceding_eligible_direct_bases_are_considered(self):
+        source = """class Early(Base):
+    def run(self, *, mode): return mode
+class Base:
+    def run(self): return None
+@decorate
+class Decorated(Base):
+    def run(self): return None
+class FromDecorated(Decorated):
+    def run(self, *, mode): return mode
+class KeywordBase(Base, metaclass=Meta):
+    def run(self): return None
+class FromKeywordBase(KeywordBase):
+    def run(self, *, mode): return mode
+class Mixed(Base):
+    async def run(self, *, mode): return mode
+class Child(Base):
+    def run(self, *, mode): return mode
+"""
+        tree = ast.parse(source)
+        self.assertEqual(list(override_violations(tree, "app.py", False)), [
+            ("override_required_keywords", 17, 1),
+        ])
+        self.assertEqual(list(override_violations(tree, "tests/test_app.py", True)), [])
+        self.assertEqual(list(override_violations(ast.parse("1", mode="eval"), "app.py", False)), [])
