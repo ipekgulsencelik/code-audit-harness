@@ -5,9 +5,8 @@ from ..domain.sandbox import SandboxPolicy
 from .docker_transport import DockerTransportError
 
 
-def validate_daemon_info(document: dict) -> None:
-    if not isinstance(document, dict):
-        raise DockerTransportError("Invalid daemon evidence.")
+def _validate_platform_versions(document: dict) -> None:
+    """Require the supported platform and minimum reported versions."""
     if document.get("OSType") != "linux" or document.get("Architecture") != "x86_64":
         raise DockerTransportError("Linux amd64 daemon required.")
     version = re.match(r"^([0-9]{1,4})\.", str(document.get("ServerVersion", "")))
@@ -15,6 +14,12 @@ def validate_daemon_info(document: dict) -> None:
     if (version is None or int(version[1]) < 25 or kernel is None
             or (int(kernel[1]), int(kernel[2])) < (5, 12)):
         raise DockerTransportError("Required Docker or kernel version unavailable.")
+
+
+def validate_daemon_info(document: dict) -> None:
+    if not isinstance(document, dict):
+        raise DockerTransportError("Invalid daemon evidence.")
+    _validate_platform_versions(document)
     if any(document.get(key) is not True for key in
            ("MemoryLimit", "SwapLimit", "CpuCfsQuota", "PidsLimit")):
         raise DockerTransportError("Required resource limit support unavailable.")
