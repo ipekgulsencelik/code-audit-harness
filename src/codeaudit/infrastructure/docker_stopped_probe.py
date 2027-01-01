@@ -55,6 +55,14 @@ class _StoppedProbe:
         if self._identity is None or container_id != self._identity:
             raise DockerTransportError("Container not owned by this probe.")
 
+    def _matches_stopped_state(self, row: dict, container_id: str) -> bool:
+        """Match the owned identity and exact stopped-state evidence."""
+        state = row.get("State")
+        return (row.get("Id") == container_id and row.get("Name") == "/" + self._name
+                and row.get("Image") == self._image_id and isinstance(state, dict)
+                and state.get("Status") == "created" and state.get("Running") is False
+                and type(state.get("Pid")) is int and state["Pid"] == 0)
+
     def is_stopped(self, container_id: str) -> bool:
         self.configuration_verified = False
         self._require_owned(container_id)
@@ -62,11 +70,7 @@ class _StoppedProbe:
         if not isinstance(document, list) or len(document) != 1 or not isinstance(document[0], dict):
             raise DockerTransportError("Invalid container evidence.")
         row = document[0]
-        state = row.get("State")
-        stopped = (row.get("Id") == container_id and row.get("Name") == "/" + self._name
-                and row.get("Image") == self._image_id and isinstance(state, dict)
-                and state.get("Status") == "created" and state.get("Running") is False
-                and type(state.get("Pid")) is int and state["Pid"] == 0)
+        stopped = self._matches_stopped_state(row, container_id)
         if stopped:
             if self._policy is None:
                 raise DockerTransportError("Missing probe policy.")
