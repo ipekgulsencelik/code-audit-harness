@@ -173,6 +173,60 @@ class DockerTransportTest(unittest.TestCase):
                 else:
                     self.assertNotIn("DOCKER_API_VERSION", env)
 
+    def test_invocation_preserves_private_process_configuration(self):
+        transport = "codeaudit.infrastructure.docker_transport"
+        args = ("image", "inspect", IMAGE)
+        with patch(transport + ".sys.platform", "linux"), patch(
+                transport + ".Path.stat", return_value=Mock(st_mode=stat.S_IFSOCK)), patch(
+                transport + ".tempfile.TemporaryDirectory") as temp, patch(
+                transport + ".subprocess.Popen") as popen, patch(
+                transport + "._read_bounded", return_value=b"fixture") as reader:
+            temp.return_value.__enter__.return_value = "/fixture"
+            process = popen.return_value.__enter__.return_value
+            process.poll.return_value = 0
+            self.assertEqual(_invoke_local(args, timeout=3), b"fixture")
+            temp.assert_called_once_with(prefix="codeaudit-docker-")
+            popen.assert_called_once_with(
+                ["/usr/bin/docker", "--config", "/fixture", "--host", "unix:///var/run/docker.sock", *args],
+                cwd="/fixture", env={"PATH": "/usr/bin:/bin", "HOME": "/fixture", "LANG": "C",
+                                      "DOCKER_API_VERSION": "1.44"},
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=False,
+            )
+            reader.assert_called_once_with(process, 3, 1_048_576)
+            process.kill.assert_not_called()
+            popen.return_value.__exit__.assert_called_once_with(None, None, None)
+            temp.return_value.__exit__.assert_called_once_with(None, None, None)
+
+    def test_read_failure_kills_running_process_before_context_cleanup(self):
+        transport = "codeaudit.infrastructure.docker_transport"
+        cases = (
+            (DockerTransportError("fixture", "output-limit"), "output-limit"),
+            (subprocess.TimeoutExpired("fixture", 3), "timeout"),
+            (OSError("fixture"), "transport-failure"),
+        )
+        for original, category in cases:
+            with self.subTest(category=category), patch(transport + ".sys.platform", "linux"), patch(
+                    transport + ".Path.stat", return_value=Mock(st_mode=stat.S_IFSOCK)), patch(
+                    transport + ".tempfile.TemporaryDirectory") as temp, patch(
+                    transport + ".subprocess.Popen") as popen, patch(
+                    transport + "._read_bounded", side_effect=original):
+                temp.return_value.__enter__.return_value = "/fixture"
+                process = popen.return_value.__enter__.return_value
+                process.poll.return_value = None
+                cleanup = Mock()
+                cleanup.attach_mock(process.kill, "kill")
+                cleanup.attach_mock(popen.return_value.__exit__, "process_exit")
+                cleanup.attach_mock(temp.return_value.__exit__, "config_exit")
+                with self.assertRaises(DockerTransportError) as failure:
+                    _invoke_local(("info", "--format", "{{json .}}"), timeout=3)
+                self.assertEqual(failure.exception.category, category)
+                if isinstance(original, DockerTransportError):
+                    self.assertIs(failure.exception, original)
+                else:
+                    self.assertIs(failure.exception.__cause__, original)
+                self.assertEqual([call[0] for call in cleanup.mock_calls],
+                                 ["kill", "process_exit", "config_exit"])
+
     def test_image_inspect_reports_fixed_validation_reason(self):
         document = [{"Id": IDENTITY, "RepoDigests": [IMAGE], "Os": "linux",
                      "Architecture": "amd64", "Config": {}}]

@@ -87,6 +87,27 @@ def _run_readonly(args: tuple[str, ...]) -> bytes:
     return _invoke_local(args)
 
 
+def _invoke_configured(args: tuple[str, ...], config: str, timeout: int) -> bytes:
+    """Run restricted argv within the private configuration and clean up the process."""
+    # Do not inherit Docker contexts, credentials, proxies or host env.
+    env = {"PATH": "/usr/bin:/bin", "HOME": config, "LANG": "C"}
+    # API 1.52+ omits empty image Config fields, including Volumes.
+    # Request the Docker 25 baseline only for read-only image inspect.
+    # Require explicit volume evidence; no fallback on API failure.
+    if args[:2] == ("image", "inspect"):
+        env["DOCKER_API_VERSION"] = "1.44"
+    with subprocess.Popen(
+        [DOCKER, "--config", config, "--host", "unix://" + SOCKET, *args],
+        cwd=config, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, shell=False,
+    ) as process:
+        try:
+            return _read_bounded(process, timeout, MAX_OUTPUT)
+        finally:
+            if process.poll() is None:
+                process.kill()
+
+
 def _invoke_local(args: tuple[str, ...], *, timeout: int = COMMAND_TIMEOUT) -> bytes:
     """Private subprocess primitive; callers must construct restricted argv."""
     if type(timeout) is not int or not 1 <= timeout <= COMMAND_TIMEOUT:
@@ -97,23 +118,7 @@ def _invoke_local(args: tuple[str, ...], *, timeout: int = COMMAND_TIMEOUT) -> b
         if not stat.S_ISSOCK(Path(SOCKET).stat().st_mode):
             raise DockerTransportError("Local Docker socket is unavailable.")
         with tempfile.TemporaryDirectory(prefix="codeaudit-docker-") as config:
-            # Do not inherit Docker contexts, credentials, proxies or host env.
-            env = {"PATH": "/usr/bin:/bin", "HOME": config, "LANG": "C"}
-            # API 1.52+ omits empty image Config fields, including Volumes.
-            # Request the Docker 25 baseline only for read-only image inspect.
-            # Require explicit volume evidence; no fallback on API failure.
-            if args[:2] == ("image", "inspect"):
-                env["DOCKER_API_VERSION"] = "1.44"
-            with subprocess.Popen(
-                [DOCKER, "--config", config, "--host", "unix://" + SOCKET, *args],
-                cwd=config, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE, shell=False,
-            ) as process:
-                try:
-                    return _read_bounded(process, timeout, MAX_OUTPUT)
-                finally:
-                    if process.poll() is None:
-                        process.kill()
+            return _invoke_configured(args, config, timeout)
     except subprocess.TimeoutExpired as exc:
         raise DockerTransportError("Docker command timed out.", "timeout") from exc
     except OSError as exc:
