@@ -41,8 +41,17 @@ def _snapshot_failure(exc: EngineError | OSError, severity: Severity, engines: t
                   engine_status=tuple((name, "incomplete") for name in names))
 
 
-def audit_snapshot(root: Path, severity: Severity, require_tests: bool, engines: tuple[str, ...],
-                   design_checks: bool, graph_policy: GraphPolicy | None, *,
+@dataclass(frozen=True, kw_only=True)
+class SnapshotAuditOptions:
+    """Selected audit settings, separate from injected snapshot and engine services."""
+    severity: Severity
+    require_tests: bool
+    engines: tuple[str, ...]
+    design_checks: bool
+    graph_policy: GraphPolicy | None
+
+
+def audit_snapshot(root: Path, options: SnapshotAuditOptions, *,
                    snapshot_factory: SnapshotFactory, registry: EngineRegistry,
                    strategies: tuple[RuleStrategy, ...] | None = None) -> Report:
     """Audit one snapshot with built-in rules, selected engines and the module graph.
@@ -50,15 +59,18 @@ def audit_snapshot(root: Path, severity: Severity, require_tests: bool, engines:
     A snapshot that cannot be built yields an incomplete report for every
     selected evidence source.
     """
-    for engine in engines:
+    for engine in options.engines:
         registry.get(engine)
     try:
         with snapshot_factory(root) as snap:
             entries = EntrySource(tuple(snap.provider.entries()))
-            report = audit_sources(entries, severity, require_tests, design_checks, strategies=strategies)
-            report = run_verification(replace(report, scope="python-snapshot"), snap.context, registry, engines)
-            if graph_policy is None:
+            report = audit_sources(entries, options.severity, options.require_tests,
+                                   options.design_checks, strategies=strategies)
+            report = run_verification(replace(report, scope="python-snapshot"), snap.context,
+                                      registry, options.engines)
+            if options.graph_policy is None:
                 return report
-            return merge_graph(report, _graph_sources(entries), graph_policy, design_checks=design_checks)
+            return merge_graph(report, _graph_sources(entries), options.graph_policy,
+                               design_checks=options.design_checks)
     except (EngineError, OSError) as exc:
-        return _snapshot_failure(exc, severity, engines, graph_policy)
+        return _snapshot_failure(exc, options.severity, options.engines, options.graph_policy)

@@ -75,7 +75,9 @@ their replacements.
    request of the selected mode and picks an audit:
    - **Directory, built-in rules only:** `FilesystemSourceProvider` →
      `audit_sources` → `analyze_ast`.
-   - **Directory with engines or a graph policy:** `audit_snapshot` asks the
+   - **Directory with engines or a graph policy:** `audit_snapshot(root, options, ...)`
+     takes immutable `SnapshotAuditOptions` (severity, test requirement,
+     engines, design checks and the loaded graph policy). It asks the
      injected `SnapshotFactory` for a snapshot, reads it once, runs the
      built-in rules and each selected engine on it, then merges the
      module-graph findings. Files that could not be copied are reported as
@@ -103,7 +105,8 @@ an `incomplete` engine status instead of raising.
   `presentation/formatters.py`. The CLI offers every registered format.
 - **Verification engines:** implement `AuditEngine` (`name` and
   `analyze(context)`) and register it in an `EngineRegistry`. Pass the registry
-  to `audit_snapshot(..., registry=...)` or wire it in `bootstrap.py`. Any exception an
+  to `audit_snapshot(root, options, snapshot_factory=..., registry=...)`
+  or wire it in `bootstrap.py`. Any exception an
   engine raises makes the run INCOMPLETE; it never crashes the audit.
 - **Sources and Git:** pass a `SourceProvider` to `audit_sources(...)` or a
   `reader_factory` to `audit_git(...)`. Tests use in-memory fakes this way
