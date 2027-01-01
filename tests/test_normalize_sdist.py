@@ -131,3 +131,25 @@ class NormalizeSdistTest(unittest.TestCase):
         for epoch in (-1, 4294967296, True):
             with self.subTest(epoch=epoch), self.assertRaises(ValueError):
                 normalize(self.a, self.first, epoch)
+
+    def test_validation_precedes_exclusive_destination_open(self):
+        self.archive(self.a, [("pkg/../escape.py", b"a", tarfile.REGTYPE)], 10)
+        self.first.write_bytes(b"existing destination")
+        with self.assertRaisesRegex(ValueError, "Invalid source distribution member"):
+            normalize(self.a, self.first, 100)
+        self.assertEqual(self.first.read_bytes(), b"existing destination")
+
+    def test_member_write_failure_closes_archive_streams(self):
+        rows = [("pkg/z", b"z", tarfile.REGTYPE), ("pkg/a", b"a", tarfile.REGTYPE)]
+        self.archive(self.a, rows, 10)
+        original = self.a.read_bytes()
+        with patch("scripts.normalize_sdist.write_member", side_effect=OSError("write failed")) as writer:
+            with self.assertRaisesRegex(OSError, "write failed"):
+                normalize(self.a, self.first, 100)
+        writer.assert_called_once()
+        source, target, member, epoch = writer.call_args.args
+        self.assertEqual((member.name, epoch), ("pkg/a", 100))
+        self.assertTrue(source.closed)
+        self.assertTrue(target.closed)
+        self.assertTrue(target.fileobj.closed)
+        self.assertEqual(self.a.read_bytes(), original)
