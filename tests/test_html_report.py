@@ -70,6 +70,55 @@ class HtmlReportTest(unittest.TestCase):
             self.assertEqual(target.read_text(encoding="utf-8"), page)
             self.assertEqual(self.run_cli(report, "--html-report", str(target), error="Cannot save HTML report")[0], 1)
 
+    def test_history_failure_prevents_requested_html_output(self) -> None:
+        report = Report((), (), 1, Severity.HIGH)
+        with TemporaryDirectory() as tmp, patch.dict(os.environ, {}, clear=True):
+            occupied = Path(tmp) / "occupied"
+            occupied.touch()
+            target = Path(tmp) / "audit.html"
+            code, output, message = self.run_cli(
+                report, "--history-dir", str(occupied), "--html-report", str(target),
+                error="Cannot save history")
+            self.assertEqual(code, 2)
+            self.assertIn("Cannot save history", message)
+            self.assertNotIn("Cannot save HTML report", message)
+            self.assertFalse(target.exists())
+            self.assertEqual(json.loads(output)["errors"], ["Cannot save history"])
+
+    def test_html_failure_preserves_already_written_history(self) -> None:
+        report = Report((), (), 1, Severity.HIGH)
+        with TemporaryDirectory() as tmp, patch.dict(os.environ, {}, clear=True):
+            history = Path(tmp) / "history"
+            target = Path(tmp) / "audit.html"
+            target.write_text("existing", encoding="utf-8")
+            code, _, message = self.run_cli(
+                report, "--history-dir", str(history), "--html-report", str(target),
+                error="Cannot save HTML report")
+            self.assertEqual(code, 2)
+            self.assertLess(message.index("Audit dashboard:"), message.index("Cannot save HTML report"))
+            self.assertEqual(len(list(history.glob("dashboard-*.html"))), 1)
+            self.assertEqual(target.read_text(encoding="utf-8"), "existing")
+
+    def test_mutation_summary_is_present_in_both_requested_outputs(self) -> None:
+        report = Report((), (), 1, Severity.HIGH)
+        with TemporaryDirectory() as tmp, patch.dict(os.environ, {}, clear=True):
+            root = Path(tmp)
+            history = root / "history"
+            target = root / "audit.html"
+            summary = root / "mutation.json"
+            summary.write_text(json.dumps({"version": 1, "profiles": {
+                name: {"killed": 1, "survived": 0} for name in ("evidence", "budget", "verdict")
+            }}), encoding="utf-8")
+            code, _, message = self.run_cli(
+                report, "--history-dir", str(history), "--html-report", str(target),
+                "--mutation-summary", str(summary))
+            self.assertEqual(code, 0)
+            self.assertIn("Audit dashboard:", message)
+            dashboards = list(history.glob("dashboard-*.html"))
+            self.assertEqual(len(dashboards), 1)
+            for page in (target, dashboards[0]):
+                self.assertIn("CodeAudit mutation testing", page.read_text(encoding="utf-8"))
+
     def test_history_failure_matches_exit_in_all_formats(self) -> None:
         report = Report((), (), 1, Severity.HIGH)
         with TemporaryDirectory() as tmp:

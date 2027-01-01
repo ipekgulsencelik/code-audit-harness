@@ -11,7 +11,7 @@ from .application.audit import AuditRequest, AuditService, InvalidAuditRequest
 from .bootstrap import default_audit_service
 from .domain.models import Report, Severity
 from .infrastructure.history import record
-from .presentation.mutation_summary import parse_summary
+from .presentation.mutation_summary import MutationSummary, parse_summary
 from .presentation.html_report import render_html
 from .presentation.formatters import FORMATTERS, render_report
 
@@ -22,6 +22,38 @@ def _publish(report: Report, format_name: str, error: str | None = None) -> int:
         report = replace(report, errors=(*report.errors, error))
     print(render_report(report, format_name))
     return report.exit_code
+
+
+def _publish_with_sidecars(report: Report, request: AuditRequest, args: argparse.Namespace,
+                           mutations: MutationSummary | None) -> int:
+    """Save requested sidecars in order, then publish exactly one final verdict."""
+    directory = os.environ.get("CODEAUDIT_HTML_DIR")
+    if args.history_dir is not None:
+        try:
+            history = record(args.history_dir, request, report)
+            with NamedTemporaryFile(mode="w", encoding="utf-8", dir=args.history_dir,
+                                    prefix="dashboard-", suffix=".html", delete=False) as page:
+                page.write(render_html(report, history=history, mutations=mutations))
+            print(f"Audit dashboard: {ascii(page.name)}", file=sys.stderr)
+        except (OSError, sqlite3.Error, ValueError, RuntimeError) as exc:
+            print(f"Cannot save history: {ascii(str(exc))}", file=sys.stderr)
+            return _publish(report, args.format, "Cannot save history")
+    if args.html_report is not None or directory:
+        try:
+            document = render_html(report, mutations=mutations)
+            if args.html_report is not None:
+                with args.html_report.open("x", encoding="utf-8") as output:
+                    output.write(document)
+            else:
+                with NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory,
+                                        prefix="codeaudit-", suffix=".html", delete=False) as auto:
+                    auto.write(document)
+                    saved = auto.name
+                print(f"HTML report: {ascii(saved)}", file=sys.stderr)
+        except (OSError, ValueError) as exc:
+            print(f"Cannot save HTML report: {ascii(str(exc))}", file=sys.stderr)
+            return _publish(report, args.format, "Cannot save HTML report")
+    return _publish(report, args.format)
 
 
 def main(argv: list[str] | None = None, *, service: AuditService | None = None) -> int:
@@ -78,33 +110,7 @@ def main(argv: list[str] | None = None, *, service: AuditService | None = None) 
         report = service.execute(request)
     except InvalidAuditRequest as exc:
         parser.error(str(exc))
-    directory = os.environ.get("CODEAUDIT_HTML_DIR")
-    if args.history_dir is not None:
-        try:
-            history = record(args.history_dir, request, report)
-            with NamedTemporaryFile(mode="w", encoding="utf-8", dir=args.history_dir,
-                                    prefix="dashboard-", suffix=".html", delete=False) as page:
-                page.write(render_html(report, history=history, mutations=mutations))
-            print(f"Audit dashboard: {ascii(page.name)}", file=sys.stderr)
-        except (OSError, sqlite3.Error, ValueError, RuntimeError) as exc:
-            print(f"Cannot save history: {ascii(str(exc))}", file=sys.stderr)
-            return _publish(report, args.format, "Cannot save history")
-    if args.html_report is not None or directory:
-        try:
-            document = render_html(report, mutations=mutations)
-            if args.html_report is not None:
-                with args.html_report.open("x", encoding="utf-8") as output:
-                    output.write(document)
-            else:
-                with NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory,
-                                        prefix="codeaudit-", suffix=".html", delete=False) as auto:
-                    auto.write(document)
-                    saved = auto.name
-                print(f"HTML report: {ascii(saved)}", file=sys.stderr)
-        except (OSError, ValueError) as exc:
-            print(f"Cannot save HTML report: {ascii(str(exc))}", file=sys.stderr)
-            return _publish(report, args.format, "Cannot save HTML report")
-    return _publish(report, args.format)
+    return _publish_with_sidecars(report, request, args, mutations)
 
 
 if __name__ == "__main__":
