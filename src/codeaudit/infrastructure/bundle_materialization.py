@@ -176,6 +176,14 @@ def verify_prepared(prepared: PreparedBundles, request: IsolatedTestRequest,
         raise MaterializationError("Staged bundle verification unavailable.") from exc
 
 
+def _stage_bundle(root: int, name: str, files: tuple[SourceFile, ...], device: int) -> None:
+    """Create one owner-private bundle tree and write its validated files."""
+    os.mkdir(name, 0o700, dir_fd=root)
+    with _directory(name, root, device) as child:
+        for file in files:
+            _write_path(child, file.path.split("/"), file.data, device)
+
+
 @contextmanager
 def prepare_bundles(request: IsolatedTestRequest, target: TargetBundle,
                     suite: TestSuiteBundle) -> Iterator[PreparedBundles]:
@@ -189,10 +197,7 @@ def prepare_bundles(request: IsolatedTestRequest, target: TargetBundle,
             with _directory(directory) as root:
                 device = _check_directory(root)
                 for name, files in (("target", target.files), ("suite", suite.files)):
-                    os.mkdir(name, 0o700, dir_fd=root)
-                    with _directory(name, root, device) as child:
-                        for file in files:
-                            _write_path(child, file.path.split("/"), file.data, device)
+                    _stage_bundle(root, name, files, device)
             verify_prepared(prepared, request, target, suite)
         except OSError as exc:
             raise MaterializationError("Bundle preparation unavailable.") from exc

@@ -14,7 +14,7 @@ from codeaudit.domain.isolated_tests import IsolatedTestRequest
 from codeaudit.domain.ports import SourceFile
 from codeaudit.domain.sandbox import SandboxPolicy
 from codeaudit.infrastructure.bundle_materialization import (
-    MaterializationError, _read_file, prepare_bundles, verify_prepared,
+    MaterializationError, _read_file, _write_file, prepare_bundles, verify_prepared,
 )
 
 IMAGE = "docker.io/library/python@sha256:" + "a" * 64
@@ -192,6 +192,38 @@ class BundleMaterializationTest(unittest.TestCase):
         self.assertIsNotNone(root)
         if root is not None:
             self.assertFalse(root.exists())
+
+    def test_target_then_suite_writes_verified_before_yield(self):
+        with patch(MODULE + "._write_file", wraps=_write_file) as writer, patch(
+                MODULE + ".verify_prepared", wraps=verify_prepared) as verifier:
+            with self.prepare() as staged:
+                self.assertEqual([call.args[1] for call in writer.call_args_list],
+                                 ["main.py", "__init__.py", "test_main.py"])
+                verifier.assert_called_once_with(staged, self.request, self.target, self.suite)
+                self.assertTrue(staged.suite.joinpath("test_main.py").is_file())
+
+    def test_partial_stage_write_failure_never_verifies_or_yields(self):
+        for failing_name in ("__init__.py", "test_main.py"):
+            with self.subTest(failing_name=failing_name):
+                temporary = tempfile.TemporaryDirectory()
+                self.addCleanup(temporary.cleanup)
+                root = Path(temporary.name)
+                failure = OSError("injected write failure")
+
+                def write(parent, name, data):
+                    if name == failing_name:
+                        raise failure
+                    _write_file(parent, name, data)
+
+                with patch(MODULE + ".tempfile.TemporaryDirectory", return_value=temporary), patch(
+                        MODULE + "._write_file", side_effect=write), patch(
+                        MODULE + ".verify_prepared") as verifier:
+                    with self.assertRaisesRegex(MaterializationError, "Bundle preparation unavailable") as error:
+                        with self.prepare():
+                            self.fail("Partial bundle yielded")
+                    self.assertIs(error.exception.__cause__, failure)
+                    verifier.assert_not_called()
+                self.assertFalse(root.exists())
 
     def test_non_linux_rejected_before_creating_files(self):
         with patch(MODULE + ".sys.platform", "win32"), patch(MODULE + ".tempfile.TemporaryDirectory") as factory:
