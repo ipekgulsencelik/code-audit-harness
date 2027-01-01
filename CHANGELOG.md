@@ -10,6 +10,25 @@ marked **Breaking**.
 
 ## [0.3.0] - Pending release
 
+### Release preparation and architecture review
+
+- Preserve the public static-audit CLI and verdict semantics while separating
+  directory, Git and dependency audit adapters, role-specific composition
+  factories, report summaries and other independent responsibilities.
+  Reduce observed design, debt and direct import fan-out findings without
+  suppressions or lower gate thresholds; extend the graph policy to protect
+  the new composition layer.
+- PR #156's merged revision passed the full configured static self-audit
+  with zero findings across 208 Python files, and the full 1,227-test
+  local regression run (1,224 passed, 3 skipped). Its hosted Python
+  3.11–3.13, multi-engine, action, locked packaging and fixed Docker fixture
+  checks passed. See the [release readiness record](docs/release-readiness.md)
+  for the exact baseline and limitations.
+- The older implementation entries below preserve the evidence and
+  pending-review descriptions recorded when each change was proposed.
+  They are not the current release checklist. v0.3.0 is not marked as
+  published until the tagged release and package publication are verified.
+
 ### Trusted architecture policy pinning
 
 - Add optional exact-byte SHA-256 verification for an explicit trusted graph
