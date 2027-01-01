@@ -1,13 +1,9 @@
 """Render a self-contained audit with optional local history controls."""
-from collections import Counter
-
 from ..domain.history import History, Run
-from ..domain.models import Finding, Report, Severity
+from ..domain.models import Finding, Report
 from . import dashboard_controls as controls
 from .mutation_summary import MutationSummary, render_mutations
-from .solid_summary import render_solid_summary
-from .refactoring_summary import render_refactoring_summary
-from .technical_debt_summary import render_technical_debt_summary
+from .html_summary_sections import render_summary_sections
 from .html_text import visible_text as _text
 
 _STYLE = """
@@ -162,19 +158,7 @@ def render_html(report: Report, *, history: History | None = None,
     if history is not None:
         parts.append(_timeline(history))
     parts.extend(_evidence_sections(report))
-    total = len(report.findings)
-    counts = Counter(f.severity for f in report.findings)
-    parts.append('<section><h2>Findings by severity</h2>')
-    for level in reversed(tuple(Severity)):
-        count = counts[level]
-        parts.append(
-            f'<div class="row">{level.name}<meter aria-label="{level.name}" '
-            f'max="{max(1, total)}" value="{count}"></meter><b>{count}</b></div>'
-        )
-    parts.append('</section>')
-    parts.append(render_solid_summary(report))
-    parts.append(render_refactoring_summary(report))
-    parts.append(render_technical_debt_summary(report, history))
+    parts.append(render_summary_sections(report, history))
     parts.extend(_audit_context(report))
     if history is not None:
         parts.extend((controls.FILTERS, '<div id="finding-list">'))

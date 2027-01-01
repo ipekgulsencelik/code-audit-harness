@@ -3,8 +3,9 @@ from dataclasses import replace
 import unittest
 
 from codeaudit.domain.history import History, Run
-from codeaudit.domain.models import Report, Severity
+from codeaudit.domain.models import Finding, Report, Severity
 from codeaudit.presentation.html_report import render_html
+from codeaudit.presentation.mutation_summary import Counts, MutationSummary
 
 
 class HtmlReportBoundaryTest(unittest.TestCase):
@@ -45,3 +46,36 @@ class HtmlReportBoundaryTest(unittest.TestCase):
         self.assertIn("&lt;engine&gt; · a&amp;b", html)
         self.assertNotIn("Base <code>", html)
         self.assertNotIn("Head <code>", html)
+
+
+    def test_summary_sections_keep_counts_and_document_order(self):
+        findings = (
+            Finding("SOL001", Severity.LOW, "app.py", 1, "issue", "fix"),
+            Finding("DES003", Severity.MEDIUM, "app.py", 2, "issue", "fix"),
+            Finding("SEC001", Severity.HIGH, "app.py", 3, "issue", "fix"),
+            Finding("SEC001", Severity.HIGH, "app.py", 4, "issue", "fix"),
+        )
+        report = replace(self.report, findings=findings, files_scanned=2,
+                         engine_status=(("builtin", "completed"),))
+        history = History((Run(2, "2027-01-01", "fail", 2, 4, True),
+                           Run(1, "2026-12-31", "pass", 2, 0, True)), "",
+                          added=tuple((f.rule, f.severity.name, f.path, f.line) for f in findings))
+        mutations = MutationSummary((Counts(1, 0), Counts(1, 1), None))
+        before = report.to_dict()
+        for use_history in (None, history):
+            with self.subTest(history=use_history is not None):
+                page = render_html(report, history=use_history, mutations=mutations)
+                headings = (
+                    "CodeAudit mutation testing", "Findings by severity",
+                    "SOLID findings by principle", "Refactoring review priorities",
+                    "Technical debt review signals", "Audit context",
+                )
+                offsets = [page.index(title) for title in headings]
+                self.assertEqual(offsets, sorted(offsets))
+                for title in headings:
+                    self.assertEqual(page.count(f"<h2>{title}</h2>"), 1)
+                for level, count in (("CRITICAL", 0), ("HIGH", 2), ("MEDIUM", 1), ("LOW", 1)):
+                    self.assertIn(f'<meter aria-label="{level}" max="4" value="{count}"></meter><b>{count}</b>',
+                                  page)
+                self.assertLess(page.index("Audit context"), page.index('<article class="low">'))
+                self.assertEqual(report.to_dict(), before)
