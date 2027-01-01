@@ -72,6 +72,17 @@ def write_member(source: tarfile.TarFile, target: tarfile.TarFile,
         target.addfile(info, stream)
 
 
+def _write_archive(archive: tarfile.TarFile, members: list[tarfile.TarInfo],
+                   destination: Path, epoch: int) -> None:
+    """Write validated members into a new deterministic gzip/tar."""
+    with destination.open("xb") as output:
+        with gzip.GzipFile(filename="", mode="wb", fileobj=output, mtime=epoch,
+                           compresslevel=9) as compressed:
+            with tarfile.open(fileobj=compressed, mode="w", format=tarfile.PAX_FORMAT) as target:
+                for member in members:
+                    write_member(archive, target, member, epoch)
+
+
 def normalize(source: Path, destination: Path, epoch: int) -> None:
     """Create a new deterministic gzip/tar, preserving every file byte."""
     if type(epoch) is not int or not 0 <= epoch <= 4294967295:
@@ -80,12 +91,7 @@ def normalize(source: Path, destination: Path, epoch: int) -> None:
         raise ValueError("Invalid source distribution.")
     with tarfile.open(source, "r:gz") as archive:
         members = normalized_members(archive)
-        with destination.open("xb") as output:
-            with gzip.GzipFile(filename="", mode="wb", fileobj=output, mtime=epoch,
-                               compresslevel=9) as compressed:
-                with tarfile.open(fileobj=compressed, mode="w", format=tarfile.PAX_FORMAT) as target:
-                    for member in members:
-                        write_member(archive, target, member, epoch)
+        _write_archive(archive, members, destination, epoch)
 
 
 def main() -> int:
