@@ -6,7 +6,7 @@ import stat
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from codeaudit.application.bundle_integrity import suite_digest, target_digest
 from codeaudit.domain.isolated_bundle import TargetBundle, TestSuiteBundle
@@ -14,7 +14,7 @@ from codeaudit.domain.isolated_tests import IsolatedTestRequest
 from codeaudit.domain.ports import SourceFile
 from codeaudit.domain.sandbox import SandboxPolicy
 from codeaudit.infrastructure.bundle_materialization import (
-    MaterializationError, prepare_bundles, verify_prepared,
+    MaterializationError, _read_file, prepare_bundles, verify_prepared,
 )
 
 IMAGE = "docker.io/library/python@sha256:" + "a" * 64
@@ -130,6 +130,58 @@ class BundleMaterializationTest(unittest.TestCase):
                 (staged.root / name).chmod(mode)
                 with self.assertRaises(MaterializationError):
                     verify_prepared(staged, self.request, self.target, self.suite)
+
+    def staged_file_stat(self, **overrides):
+        fields = {"st_mode": stat.S_IFREG | 0o400, "st_uid": os.getuid(),
+                  "st_nlink": 1, "st_dev": 11, "st_ino": 22, "st_size": 3,
+                  "st_mtime_ns": 100, "st_ctime_ns": 200, "st_atime_ns": 300}
+        return Mock(**{**fields, **overrides})
+
+    def test_unverified_open_metadata_rejects_before_read(self):
+        prior = self.staged_file_stat()
+        changes = (("st_mode", stat.S_IFIFO | 0o400), ("st_uid", os.getuid() + 1),
+                   ("st_nlink", 2), ("st_dev", 12), ("st_ino", 23),
+                   ("st_mode", stat.S_IFREG | 0o600), ("st_size", 4))
+        for key, value in changes:
+            with self.subTest(key=key, value=value), patch(MODULE + ".os.stat", return_value=prior), patch(
+                    MODULE + ".os.open", return_value=42), patch(
+                    MODULE + ".os.fstat", return_value=self.staged_file_stat(**{key: value})), patch(
+                    MODULE + ".os.fdopen") as opened:
+                stream = opened.return_value.__enter__.return_value
+                with self.assertRaisesRegex(MaterializationError, "Staged file metadata unverified"):
+                    _read_file(7, "fixture.py", b"abc", 11)
+                stream.read.assert_not_called()
+                opened.return_value.__exit__.assert_called_once()
+
+    def test_readback_accepts_atime_change_and_keeps_read_bound(self):
+        before = self.staged_file_stat()
+        after = self.staged_file_stat(st_atime_ns=301)
+        with patch(MODULE + ".os.stat", return_value=before), patch(
+                MODULE + ".os.open", return_value=42), patch(
+                MODULE + ".os.fstat", side_effect=(before, after)), patch(
+                MODULE + ".os.fdopen") as opened:
+            stream = opened.return_value.__enter__.return_value
+            stream.read.return_value = b"abc"
+            self.assertEqual(_read_file(7, "fixture.py", b"abc", 11), b"abc")
+            stream.read.assert_called_once_with(4)
+            opened.return_value.__exit__.assert_called_once()
+
+    def test_readback_rejects_stable_metadata_changes(self):
+        before = self.staged_file_stat()
+        changes = (("st_mtime_ns", 101), ("st_ctime_ns", 201), ("st_size", 4),
+                   ("st_nlink", 2), ("st_mode", stat.S_IFREG | 0o600), ("st_uid", os.getuid() + 1))
+        for key, value in changes:
+            after = self.staged_file_stat(**{key: value})
+            with self.subTest(key=key), patch(MODULE + ".os.stat", return_value=before), patch(
+                    MODULE + ".os.open", return_value=42), patch(
+                    MODULE + ".os.fstat", side_effect=(before, after)), patch(
+                    MODULE + ".os.fdopen") as opened:
+                stream = opened.return_value.__enter__.return_value
+                stream.read.return_value = b"abc"
+                with self.assertRaisesRegex(MaterializationError, "Staged file content or metadata changed"):
+                    _read_file(7, "fixture.py", b"abc", 11)
+                stream.read.assert_called_once_with(4)
+                opened.return_value.__exit__.assert_called_once()
 
     def test_cleanup_on_caller_exception(self):
         root: Path | None = None

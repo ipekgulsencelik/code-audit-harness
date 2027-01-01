@@ -104,6 +104,16 @@ def _check_names(fd: int, expected: set[str]) -> None:
         raise MaterializationError("Missing staging entry.")
 
 
+def _validate_open_file_metadata(info: os.stat_result, prior: os.stat_result,
+                                 expected_size: int, device: int) -> None:
+    """Require the opened file to match the trusted metadata before reading."""
+    if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+            or info.st_nlink != 1 or info.st_dev != device
+            or info.st_ino != prior.st_ino or info.st_dev != prior.st_dev
+            or stat.S_IMODE(info.st_mode) != 0o400 or info.st_size != expected_size):
+        raise MaterializationError("Staged file metadata unverified.")
+
+
 def _read_file(parent: int, name: str, expected: bytes, device: int) -> bytes:
     # Reject special files before opening; O_NONBLOCK also bounds FIFO races.
     prior = os.stat(name, dir_fd=parent, follow_symlinks=False)
@@ -112,11 +122,7 @@ def _read_file(parent: int, name: str, expected: bytes, device: int) -> bytes:
     fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
     with os.fdopen(fd, "rb") as stream:
         info = os.fstat(stream.fileno())
-        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
-                or info.st_nlink != 1 or info.st_dev != device
-                or info.st_ino != prior.st_ino or info.st_dev != prior.st_dev
-                or stat.S_IMODE(info.st_mode) != 0o400 or info.st_size != len(expected)):
-            raise MaterializationError("Staged file metadata unverified.")
+        _validate_open_file_metadata(info, prior, len(expected), device)
         data = stream.read(len(expected) + 1)
         after = os.fstat(stream.fileno())
         # atime can change on read; compare stable metadata instead.
