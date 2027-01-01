@@ -37,6 +37,7 @@ cli.py ──► bootstrap.py (composition root)
 | `domain/review_egress.py` | Immutable operator permit, configured token caps, integer cost reservation and run limits |
 | `domain/limits.py` | Shared size limits |
 | `application/audit.py` | `AuditRequest` (all CLI options) with table-driven checks per mode; the narrow `DirectoryAuditRequest` and `GitAuditRequest` each adapter receives; and `AuditService`, which validates, splits the request and routes it |
+| `application/directory_audit.py` | Chooses direct source or snapshot analysis from resolved audit options and injected services |
 | `application/source_audit.py` | Validates typed source records from any `SourceProvider` and analyzes them; `analyze_bytes` is shared with Git mode |
 | `application/git_audit.py` | Compares two committed trees through a `GitSnapshotReader` and reads bounded, regular blobs |
 | `application/snapshot_audit.py` | Snapshot audit: built-in rules, selected engines and the module graph over one snapshot |
@@ -57,7 +58,9 @@ cli.py ──► bootstrap.py (composition root)
 | `infrastructure/process.py` | `LocalProcessRunner`: `python -I -m <tool>` with timeout and filtered environment |
 | `infrastructure/static_tools.py` | Ruff, Bandit and mypy strategies and their output parsers |
 | `infrastructure/advisories.py` | Pinned-inventory reader and pip-audit adapter |
-| `infrastructure/audit_adapters.py` | Adapters that connect `AuditService` to the application use cases; all collaborators are injected |
+| `infrastructure/audit_adapters.py` | Directory audit adapter: loads and checks the graph policy pin, invokes the injected directory pipeline and records policy evidence |
+| `infrastructure/git_audit_adapter.py` | Git audit adapter: applies owner trust and injected reader to the Git use case |
+| `infrastructure/dependency_audit_adapter.py` | Dependency audit adapter: connects the pinned inventory reader and advisory runner to the dependency use case |
 | `presentation/formatters.py` | `FORMATTERS` registry: text, JSON and SARIF rendering |
 | `presentation/sarif.py` | SARIF 2.1.0 serialization |
 | `presentation/html_report.py` | Standalone and history-enabled HTML page layout, evidence, and controls |
