@@ -100,6 +100,52 @@ class StoppedProbeTest(unittest.TestCase):
             self.assertFalse(self.probe.is_stopped(CID))
             self.assertFalse(self.probe.configuration_verified)
 
+    def test_identity_and_state_mismatch_skip_configuration_validation(self):
+        self.create()
+        row = self.evidence()
+        with patch(TRANSPORT, return_value=json.dumps([row]).encode()):
+            self.assertTrue(self.probe.is_stopped(CID))
+        self.assertTrue(self.probe.configuration_verified)
+        overrides: tuple[dict[str, object], ...] = (
+            {"Id": "d" * 64}, {"Name": "/other"}, {"Image": "sha256:" + "d" * 64},
+            {"State": None}, {"State": []},
+            {"State": {"Status": "running", "Running": False, "Pid": 0}},
+            {"State": {"Status": "created", "Running": 0, "Pid": 0}},
+            {"State": {"Status": "created", "Running": False, "Pid": 0.0}},
+            {"State": {"Status": "created", "Running": False, "Pid": 1}},
+        )
+        for override in overrides:
+            with self.subTest(override=override), patch(
+                    TRANSPORT, return_value=json.dumps([{**row, **override}]).encode()) as run, patch(
+                    "codeaudit.infrastructure.docker_stopped_probe.validate_stopped_configuration") as validate:
+                self.assertFalse(self.probe.is_stopped(CID))
+                self.assertFalse(self.probe.configuration_verified)
+                validate.assert_not_called()
+                run.assert_called_once_with(("container", "inspect", CID))
+
+    def test_malformed_inspection_evidence_resets_verification(self):
+        self.create()
+        row = self.evidence()
+        with patch(TRANSPORT, return_value=json.dumps([row]).encode()):
+            self.assertTrue(self.probe.is_stopped(CID))
+        invalid: tuple[object, ...] = (None, {}, [], [None], [row, row])
+        for document in invalid:
+            with self.subTest(document_type=type(document)), patch(
+                    TRANSPORT, return_value=json.dumps(document).encode()), self.assertRaisesRegex(
+                    DockerTransportError, "Invalid container evidence"):
+                self.probe.is_stopped(CID)
+            self.assertFalse(self.probe.configuration_verified)
+
+    def test_matching_state_without_policy_never_verifies_configuration(self):
+        self.create()
+        self.probe._policy = None
+        with patch(TRANSPORT, return_value=json.dumps([self.evidence()]).encode()), patch(
+                "codeaudit.infrastructure.docker_stopped_probe.validate_stopped_configuration") as validate:
+            with self.assertRaisesRegex(DockerTransportError, "Missing probe policy"):
+                self.probe.is_stopped(CID)
+            validate.assert_not_called()
+        self.assertFalse(self.probe.configuration_verified)
+
     def test_remove_never_forces(self):
         self.create()
         with patch(TRANSPORT) as run:
