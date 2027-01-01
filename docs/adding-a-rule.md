@@ -107,7 +107,7 @@ it.
 3. Make the parser strict: raise `EngineError` on unexpected output, unknown
    exit codes, findings outside `context.files`, or an exit code that does not
    match the diagnostics.
-4. Register it in `default_registry()` in `bootstrap.py`. Pin the tool version
+4. Register it in `default_registry()` in `composition/engines.py`. Pin the tool version
    in the `verification` extra in `pyproject.toml`.
 5. Test it with a fake runner (see `tests/test_engine_contracts.py`) and, when
    the tool is installed, with one real integration test.

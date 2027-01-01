@@ -85,6 +85,46 @@
     {
       "from": "codeaudit.bootstrap",
       "to": "codeaudit.sandbox_cli"
+    },
+    {
+      "from": "codeaudit.domain",
+      "to": "codeaudit.composition"
+    },
+    {
+      "from": "codeaudit.application",
+      "to": "codeaudit.composition"
+    },
+    {
+      "from": "codeaudit.infrastructure",
+      "to": "codeaudit.composition"
+    },
+    {
+      "from": "codeaudit.presentation",
+      "to": "codeaudit.composition"
+    },
+    {
+      "from": "codeaudit.cli",
+      "to": "codeaudit.composition"
+    },
+    {
+      "from": "codeaudit.sandbox_cli",
+      "to": "codeaudit.composition"
+    },
+    {
+      "from": "codeaudit.composition",
+      "to": "codeaudit.bootstrap"
+    },
+    {
+      "from": "codeaudit.composition",
+      "to": "codeaudit.cli"
+    },
+    {
+      "from": "codeaudit.composition",
+      "to": "codeaudit.presentation"
+    },
+    {
+      "from": "codeaudit.composition",
+      "to": "codeaudit.sandbox_cli"
     }
   ]
 }
