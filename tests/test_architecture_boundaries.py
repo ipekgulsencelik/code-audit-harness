@@ -81,8 +81,19 @@ class SelfGraphTest(unittest.TestCase):
         self.assertEqual([(f.rule, f.path, f.line, f.message) for f in findings], [])
 
     def test_composition_root_has_no_deferred_imports(self):
-        path = Path(__file__).resolve().parents[1] / "src" / "codeaudit" / "bootstrap.py"
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        for function in (n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))):
-            nested = [n for n in ast.walk(function) if isinstance(n, (ast.Import, ast.ImportFrom))]
-            self.assertEqual(nested, [], f"{function.name} imports lazily")
+        root = Path(__file__).resolve().parents[1] / "src" / "codeaudit"
+        paths = (root / "bootstrap.py", *sorted((root / "composition").rglob("*.py")))
+        for path in paths:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for function in (n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))):
+                nested = [n for n in ast.walk(function) if isinstance(n, (ast.Import, ast.ImportFrom))]
+                self.assertEqual(nested, [], f"{path.name}: {function.name} imports lazily")
+
+    def test_composition_policy_rejects_inward_access_and_back_edges(self):
+        repo = Path(__file__).resolve().parents[1]
+        data = json.loads((repo / "config" / "self-architecture.json").read_text(encoding="utf-8"))
+        forbidden = {(edge["from"], edge["to"]) for edge in data["forbidden"]}
+        for layer in ("domain", "application", "infrastructure", "presentation", "cli", "sandbox_cli"):
+            self.assertIn((f"codeaudit.{layer}", "codeaudit.composition"), forbidden)
+        for layer in ("bootstrap", "cli", "presentation", "sandbox_cli"):
+            self.assertIn(("codeaudit.composition", f"codeaudit.{layer}"), forbidden)

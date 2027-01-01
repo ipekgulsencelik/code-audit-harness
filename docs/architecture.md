@@ -6,15 +6,17 @@ and the CLI. Architecture tests in `tests/test_architecture_boundaries.py`
 enforce that `domain` and `application` import only inward and from an
 allowlist of standard-library modules. They also run the harness's own
 module-graph check on its source tree: no import cycles, no forbidden edge
-between layers, and no lazy imports in the composition root.
+between layers, and no lazy imports in the composition root or its factory modules.
 
 ```text
 cli.py ──► bootstrap.py (composition root)
   │              │
-  │              ├─► infrastructure/   filesystem, Git, subprocess, snapshots, tool parsers
-  │              └─► application/      use cases and orchestration
-  │                        │
-  └─► presentation/        └─► domain/  models, ports, rule catalog, AST and design rules
+  │              ├─► composition/     role-specific factories
+  │              │      ├─► infrastructure/   filesystem, Git, subprocess, snapshots
+  │              │      └─► application/      use cases and orchestration
+  │              └────────► application/
+  │                            │
+  └─► presentation/            └─► domain/  models, ports, rules, AST and design checks
 ```
 
 ## Packages
@@ -65,7 +67,10 @@ cli.py ──► bootstrap.py (composition root)
 | `presentation/sarif.py` | SARIF 2.1.0 serialization |
 | `presentation/html_report.py` | Standalone and history-enabled HTML page layout, evidence, and controls |
 | `presentation/html_summary_sections.py` | Full-report severity, SOLID, refactoring and technical debt summary composition |
-| `bootstrap.py` | Composition root: chooses the rule set, engines, process runners and adapters |
+| `composition/engines.py` | Trusted static-engine registration, fixed tool arguments and shared process runner |
+| `composition/directory.py` | Factory for the source/snapshot directory pipeline and trusted policy loader |
+| `composition/auxiliary.py` | Factories for Git-tree and pinned-inventory audits, independent of static verification engines |
+| `bootstrap.py` | Composition root: assembles the audit service, selects the advisory process runner, exposes `default_registry` |
 | `cli.py` | Argument parsing; turns options into an `AuditRequest` and renders the report |
 
 There are no root-level compatibility modules any more. Import from the
@@ -102,7 +107,8 @@ an `incomplete` engine status instead of raising.
   from those registrations. For anything else, implement
   `RuleStrategy.evaluate(context)` and pass it to
   `analyze_ast(source, path, strategies)`, or inject a different rule
-  set (`RuleSet`) into the adapters in `bootstrap.py`. See
+  set (`RuleSet`) into the adapters in `composition/directory.py` and
+  `composition/auxiliary.py`. See
   [adding a rule](adding-a-rule.md).
 - **Design checks:** add a function yielding `(rule key, line)` to
   `DESIGN_CHECKS` in `domain/design_rules.py`.
@@ -111,7 +117,7 @@ an `incomplete` engine status instead of raising.
 - **Verification engines:** implement `AuditEngine` (`name` and
   `analyze(context)`) and register it in an `EngineRegistry`. Pass the registry
   to `audit_snapshot(root, options, snapshot_factory=..., registry=...)`
-  or wire it in `bootstrap.py`. Any exception an
+  or register it in `composition/engines.py`. Any exception an
   engine raises makes the run INCOMPLETE; it never crashes the audit.
 - **Sources and Git:** pass a `SourceProvider` to `audit_sources(...)` or a
   `reader_factory` to `audit_git(...)`. Tests use in-memory fakes this way
@@ -130,7 +136,9 @@ register plugins, rules or configuration.
 ## Repository architecture gate
 
 The explicit policy in `config/self-architecture.json` is shared by the
-architecture unit test and the CLI self-audit. CI rejects high-severity
+architecture unit test and the CLI self-audit. The composition factories are
+outermost: application, domain, infrastructure, presentation and entry points
+may not import them directly; the root alone selects them. CI rejects high-severity
 findings, incomplete evidence, forbidden dependency edges and static import
 cycles, even though cycles are normally medium severity.
 
