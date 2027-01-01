@@ -1,10 +1,13 @@
 """Composition root: the only place that chooses concrete strategies and adapters."""
 from .application.audit import AuditService
+from .application.directory_audit import DirectoryAuditRunner
 from .application.verification import EngineRegistry
 from .domain.ast_rules import default_strategies
 from .domain.ports import ProcessRunner
 from .infrastructure.advisories import read_pins
-from .infrastructure.audit_adapters import LocalDirectoryAudit, LocalGitAudit, PinnedDependencyAudit
+from .infrastructure.audit_adapters import LocalDirectoryAudit
+from .infrastructure.dependency_audit_adapter import PinnedDependencyAudit
+from .infrastructure.git_audit_adapter import LocalGitAudit
 from .infrastructure.git_reader import GitReader
 from .infrastructure.graph_policy import load_policy_evidence
 from .infrastructure.process import LocalProcessRunner
@@ -41,8 +44,8 @@ def default_audit_service() -> AuditService:
     """The fully wired AuditService used by the CLI."""
     registry = default_registry()
     return AuditService(
-        LocalDirectoryAudit(registry, default_strategies, load_policy_evidence,
-                            temporary_snapshot, FilesystemSourceProvider),
+        LocalDirectoryAudit(DirectoryAuditRunner(registry, default_strategies, temporary_snapshot,
+                                                FilesystemSourceProvider), load_policy_evidence),
         LocalGitAudit(default_strategies, GitReader),
         PinnedDependencyAudit(default_advisory_runner(), read_pins),
         registry.names,

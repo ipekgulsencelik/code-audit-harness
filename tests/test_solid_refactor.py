@@ -12,7 +12,7 @@ from codeaudit.domain.ast_rules import DESIGN_STRATEGIES, DesignStrategy, RuleCo
 from codeaudit.domain.models import Finding, Report, Severity
 from codeaudit.domain.module_graph import GraphPolicy, analyze_graph
 from codeaudit.domain.ports import AuditContext, SourceFile
-from codeaudit.infrastructure.audit_adapters import LocalGitAudit
+from codeaudit.infrastructure.git_audit_adapter import LocalGitAudit
 from codeaudit.presentation.formatters import FORMATTERS, render_report
 
 

@@ -95,7 +95,7 @@ class GraphPolicyPinTest(unittest.TestCase):
 
     def test_mismatch_blocks_before_snapshot_and_omits_verified_evidence(self) -> None:
         self.policy.write_bytes(self.raw + b"\n")
-        with patch("codeaudit.infrastructure.audit_adapters.audit_snapshot") as snapshot:
+        with patch("codeaudit.application.directory_audit.audit_snapshot") as snapshot:
             code, output = self.audit_cli("--format", "json", "--graph-policy-sha256", self.pin)
             snapshot.assert_not_called()
         report = json.loads(output)
@@ -109,7 +109,7 @@ class GraphPolicyPinTest(unittest.TestCase):
 
     def test_mismatch_blocks_optional_dependency_lookup(self) -> None:
         self.policy.write_bytes(self.raw + b"\n")
-        with patch("codeaudit.infrastructure.audit_adapters.lookup_advisories") as lookup:
+        with patch("codeaudit.infrastructure.dependency_audit_adapter.lookup_advisories") as lookup:
             code, output = self.audit_cli("--format", "json", "--graph-policy-sha256", self.pin,
                                           "--dependency-lock", "pins.txt")
             lookup.assert_not_called()
