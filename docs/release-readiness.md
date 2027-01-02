@@ -11,8 +11,9 @@ features. No audited target code is imported or executed.
 
 The last published GitHub release observed during preparation was
 [v0.2.0](https://github.com/ipekgulsencelik/code-audit-harness/releases/tag/v0.2.0).
-The source version and package metadata are 0.3.0. This record is not a release
-tag, publication approval or claim that the package exists on PyPI.
+The v0.3.0 release has since been published and verified on 2027-01-02.
+The historical baseline below is preserved; the final release commit and
+distribution digests are recorded separately in [Verified publication](#verified-publication).
 
 ## Verified pre-release baseline
 
@@ -68,20 +69,20 @@ new commit require a new locked build and fresh hashes.
 Do not publish from this historical baseline record alone. For the final
 reviewed release commit:
 
-- [ ] Confirm the intended release scope, exact main SHA and matching package
+- [x] Confirm the intended release scope, exact main SHA and matching package
   version in `pyproject.toml` and `src/codeaudit/__init__.py`.
-- [ ] Verify all applicable push and PR workflows, exact-head independent
+- [x] Verify all applicable push and PR workflows, exact-head independent
   review and resolved review threads on the final change.
-- [ ] Review newly generated locked-build evidence and matching distribution
+- [x] Review newly generated locked-build evidence and matching distribution
   SHA-256 hashes; confirm wheel/sdist clean installs and CLI smoke tests.
-- [ ] Have the maintainer confirm the protected `pypi` environment and
+- [x] Have the maintainer confirm the protected `pypi` environment and
   PyPI trusted-publisher configuration. The rehearsal does not test OIDC
   publication or permission to publish.
-- [ ] With explicit maintainer approval, prepare the v0.3.0 release notes,
+- [x] With explicit maintainer approval, prepare the v0.3.0 release notes,
   verify the exact version tag points to the reviewed commit, and publish
   the GitHub release. Publishing triggers the PyPI workflow; do not
   manually upload unverified distributions.
-- [ ] Verify the actual publication workflow and published metadata, then
+- [x] Verify the actual publication workflow and published metadata, then
   smoke-install the published version and verify the release/action ref.
   Only then record the release date and switch documentation to the new
   published version. A failed or partial publication is not success.
@@ -92,6 +93,44 @@ separate trusted-publishing job. The rehearsal deliberately does not
 trigger that job. Editable verification-build backend, composite action
 installation and additional platform lock coverage remain separate
 reproducibility work.
+
+## Verified publication
+
+On 2027-01-02, with explicit maintainer approval, the
+[GitHub v0.3.0 release](https://github.com/ipekgulsencelik/code-audit-harness/releases/tag/v0.3.0)
+was published from exact main commit
+`23cf7d30c6e48591037e5b2ac6a46a835941e6fc` (merged documentation PR #157).
+The tag's Git ref and release target both resolve to that commit; its
+`action.yml` blob matches the tagged ref. The package and source version
+are 0.3.0. All eight main push workflows and all four PR #157 workflows
+passed; the PR's exact-head independent Codex review completed with no
+findings or unresolved findings.
+
+The dedicated GitHub `pypi` environment was configured to allow `v*` tags
+and matched the PyPI trusted publisher. The
+[Release to PyPI workflow](https://github.com/ipekgulsencelik/code-audit-harness/actions/runs/53306773033)
+completed successfully: tag/version agreement, 1,227 regression tests,
+static and multi-engine audit, two reproducible locked distribution builds,
+clean wheel and sdist smoke installations, and Trusted Publishing.
+
+The [published PyPI package](https://pypi.org/project/codeaudit-harness/0.3.0/)
+lists both distributions with Trusted Publishing and provenance for the
+exact release commit. The published wheel and sdist were downloaded
+independently; their actual SHA-256 digests match the two locked builds
+recorded in the release workflow:
+
+| Published distribution | SHA-256 |
+| --- | --- |
+| `codeaudit_harness-0.3.0-py3-none-any.whl` | `aca7ebca078bf26d5e77ceef7fb0c7b2232d832c948ee3b479c0828b253b964c` |
+| `codeaudit_harness-0.3.0.tar.gz` | `21ff76e6368820982ce8420b084ba313841afa31a0a7420aab2de66156fbe522` |
+
+A separate clean Python 3.12 environment installed the downloaded PyPI
+wheel with `--no-index --no-deps`, passed `pip check`, reported 0.3.0,
+displayed help for `codeaudit` and `codeaudit-sandbox-plan`, and returned
+exit codes 0, 1 and 2 for safe, flagged and missing-root fixtures.
+The sdist clean installation was verified by the release workflow, not
+repeated locally. This is release verification, not assurance of absence
+of defects, generalized runtime containment, or real-world rule accuracy.
 
 ## Deferred capabilities
 

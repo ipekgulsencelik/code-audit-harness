@@ -42,10 +42,11 @@ FAIL | files=1 | risk=100/100 | findings=4
 
 ## Installation
 
-The source tree is preparing v0.3.0 (alpha). Check the
-[GitHub releases](https://github.com/ipekgulsencelik/code-audit-harness/releases)
-for published versions and the [release checklist](docs/release-readiness.md)
-for verified evidence and remaining publication steps.
+v0.3.0 (alpha) was published on 2027-01-02 on
+[GitHub](https://github.com/ipekgulsencelik/code-audit-harness/releases/tag/v0.3.0)
+and [PyPI](https://pypi.org/project/codeaudit-harness/0.3.0/).
+See the [release verification record](docs/release-readiness.md) for the
+verified release commit, distribution hashes and limitations.
 
 Requires Python 3.11 or newer. The core has no runtime dependencies beyond the
 standard library.
@@ -60,22 +61,27 @@ python -m pip install ".[verification]"    # optional: Ruff, Bandit, mypy, pip-a
 Install the harness from a trusted source into its own environment. **Do not
 install the project you are auditing.**
 
-Once v0.3.0 is published successfully to PyPI,
-`python -m pip install codeaudit-harness==0.3.0` installs that release.
-Until then use a reviewed source revision or independently verified distribution.
+Install the verified published release from PyPI:
+
+```sh
+python -m pip install codeaudit-harness==0.3.0
+```
+
+For hash-verified installation, use the distribution digests recorded in
+[release verification](docs/release-readiness.md#verified-publication).
 
 ## GitHub Action
 
 Run the audit in another repository's CI with one step. The action installs
 the harness from its own pinned ref into an isolated virtual environment; it
 never installs or imports the code under audit. The action ships from the
-first release after 0.2.0. The examples below pin the verified pre-release
-commit from PR #156, rather than assuming the v0.3.0 tag already exists.
-For subsequent releases, pin the independently verified release commit.
+v0.3.0 release. The examples below pin the full commit SHA verified to match
+the published v0.3.0 tag. For subsequent releases, pin the independently
+verified release commit.
 
 ```yaml
 - uses: actions/checkout@v7
-- uses: ipekgulsencelik/code-audit-harness@4be725d410eb67165a7adbbde3577b711b2d4f5f
+- uses: ipekgulsencelik/code-audit-harness@23cf7d30c6e48591037e5b2ac6a46a835941e6fc
 ```
 
 With SARIF uploaded to GitHub code scanning:
@@ -89,7 +95,7 @@ jobs:
       security-events: write   # needed only for upload-sarif
     steps:
       - uses: actions/checkout@v7
-      - uses: ipekgulsencelik/code-audit-harness@4be725d410eb67165a7adbbde3577b711b2d4f5f
+      - uses: ipekgulsencelik/code-audit-harness@23cf7d30c6e48591037e5b2ac6a46a835941e6fc
         with:
           path: .
           format: sarif

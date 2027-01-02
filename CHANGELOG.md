@@ -8,7 +8,7 @@ marked **Breaking**.
 
 ## [Unreleased]
 
-## [0.3.0] - Pending release
+## [0.3.0] - 2027-01-02
 
 ### Release preparation and architecture review
 
@@ -26,8 +26,9 @@ marked **Breaking**.
   for the exact baseline and limitations.
 - The older implementation entries below preserve the evidence and
   pending-review descriptions recorded when each change was proposed.
-  They are not the current release checklist. v0.3.0 is not marked as
-  published until the tagged release and package publication are verified.
+  They are not the current release checklist. The v0.3.0 GitHub release
+  and PyPI publication are verified; see the
+  [publication record](docs/release-readiness.md#verified-publication).
 
 ### Trusted architecture policy pinning
 
@@ -284,7 +285,7 @@ marked **Breaking**.
 - **Breaking (action input):** restrict `output-file` to a simple basename and use a unique private directory for each report and installation; do not overwrite arbitrary paths.
 - Use isolated Python invocation, minimal environments, explicit PyPI index and disabled pip configuration; reject ambiguous engine and option inputs and fail on empty reports.
 - Pin the harness CI actions to full commit SHAs, disable checkout credential persistence, and run verification-extra tests and architecture self-audit before release builds.
-- Add eight wrapper regression tests and composite-action FAIL/INCOMPLETE integration checks. Transitive hash locks and actual PyPI publication remain outstanding.
+- Add eight wrapper regression tests and composite-action FAIL/INCOMPLETE integration checks. At that point, transitive hash locks and actual PyPI publication remained outstanding.
 
 ### Changed
 
