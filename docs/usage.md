@@ -278,9 +278,8 @@ on the outputs yourself, set `continue-on-error: true` on the step.
 
 ### Pull request example (Git mode)
 
-The example pins the reviewed v0.3.0 pre-release source revision from PR
-#156. Use an independently verified release commit when upgrading;
-do not assume a pending version tag already exists.
+The example pins the full commit SHA verified to match the published
+v0.3.0 tag. Use an independently verified release commit when upgrading.
 
 ```yaml
 on: pull_request
@@ -294,7 +293,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: ipekgulsencelik/code-audit-harness@4be725d410eb67165a7adbbde3577b711b2d4f5f
+      - uses: ipekgulsencelik/code-audit-harness@23cf7d30c6e48591037e5b2ac6a46a835941e6fc
         with:
           git-base: ${{ github.event.pull_request.base.sha }}
           allow-no-python-changes: true
